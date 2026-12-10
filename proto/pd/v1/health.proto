@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package pd.v1;
+
+// Placeholder so `buf generate` has something to build. Membership and Raft
+// transport RPCs come later.
+service PDService {
+  rpc Ping(PingRequest) returns (PingResponse);
+}
+
+message PingRequest {}
+
+message PingResponse {
+  string pd_id = 1;
+}

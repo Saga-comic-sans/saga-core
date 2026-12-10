@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package node.v1;
+
+// Placeholder so `buf generate` has something to build. The real node service
+// (e.g. GetPatient for on-demand reads from a home hospital) comes later.
+service NodeService {
+  rpc Ping(PingRequest) returns (PingResponse);
+}
+
+message PingRequest {}
+
+message PingResponse {
+  string hospital_id = 1;
+}

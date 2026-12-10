@@ -1,0 +1,15 @@
+version: v2
+managed:
+  enabled: true
+  override:
+    # proto/node/v1/health.proto -> github.com/hikiuzrx/saga/gen/node/v1
+    - file_option: go_package_prefix
+      value: github.com/hikiuzrx/saga/gen
+plugins:
+  # Remote plugins run on the Buf Schema Registry: nothing to install locally.
+  - remote: buf.build/protocolbuffers/go:v1.36.11
+    out: gen
+    opt: paths=source_relative
+  - remote: buf.build/grpc/go:v1.6.1
+    out: gen
+    opt: paths=source_relative
