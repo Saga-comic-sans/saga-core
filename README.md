@@ -1,0 +1,83 @@
+# saga
+
+Distributed, local-first hospital management system. Each hospital runs its own
+stack (Go node, Next.js web, PostgreSQL, NATS JetStream leaf, PD) and syncs with
+the others through a shared NATS hub over mTLS.
+
+> **Status: scaffolding.** Containers, networking, PKI and tooling are in
+> place. Business logic (outbox/inbox, consumers, gRPC services, Raft) comes
+> in later tasks. See [docs/architecture.md](docs/architecture.md).
+
+## Prerequisites
+
+- Docker with Compose v2 (Docker Desktop, colima, ...). The full stack is 19
+  containers; give the VM at least 4 CPUs / 8 GB (e.g. `colima start --cpu 4 --memory 8`).
+- Go 1.27+
+- Node.js 22+ (only to work on `web/` outside Docker)
+- `openssl` and `make`
+
+sqlc and buf run from pinned Docker images, and goose is built into the
+migrate image: nothing else to install.
+
+## Quickstart
+
+```sh
+make certs   # DEV-ONLY CA + mTLS certs into deploy/pki/out/
+make gen     # sqlc + buf code generation
+make up      # build and start hub + hospitals a, b, c; waits until healthy
+make status  # each node's /healthz
+```
+
+Then open http://localhost:3001, :3002 and :3003 (one web console per hospital).
+
+Hub leaf connections: `curl -s localhost:8222/leafz`.
+
+## Makefile targets
+
+| Target | Description |
+|--------|-------------|
+| `make gen` | Generate sqlc (`internal/database/sqlc`) and protobuf/gRPC (`gen/`) code |
+| `make certs` | Generate dev-only CA and certs (idempotent; `deploy/pki/gen-dev-certs.sh --force` to regenerate) |
+| `make build` | `go build ./...` and build all Docker images |
+| `make up` / `make down` | Start (and wait for healthy) / stop the stack, keeping volumes |
+| `make clean` | Stop and **delete all volumes** |
+| `make logs [S=node-a]` | Follow logs, optionally for one service |
+| `make status` | `curl` each node's `/healthz` |
+| `make test` | `go vet ./...` and `go test ./...` |
+| `make partition H=a` / `make heal H=a` | Disconnect / reconnect hospital a's nats, node and pd from the `saga-wan` network |
+| `make hub-stop` / `make hub-start` | Stop / start the shared NATS hub |
+| `make migrate-new NAME=create_x` | New goose SQL migration in `db/migrations/` |
+
+## Ports (host)
+
+| Service | hospital a | hospital b | hospital c |
+|---------|-----------:|-----------:|-----------:|
+| web | 3001 | 3002 | 3003 |
+| node HTTP | 8081 | 8082 | 8083 |
+| pd HTTP | 7081 | 7082 | 7083 |
+| postgres | 5441 | 5442 | 5443 |
+| nats client | 4231 | 4232 | 4233 |
+| nats monitoring | 8231 | 8232 | 8233 |
+
+NATS hub monitoring: **8222**. The hub's client (4222) and leafnode (7422)
+ports are only reachable on the `saga-wan` network.
+
+Postgres credentials (dev): `saga` / `saga`, database `saga`.
+
+## Layout
+
+```
+cmd/{node,pd}            binaries
+internal/node/...        node packages (api, grpc, domain, store, outbox, inbox, workflow)
+internal/pd/...          pd packages (raftnode, transport, fsm, api)
+internal/platform/...    config, log, mtls, hlc, ids
+internal/database/       sqlc queries + generated code
+pkg/{env,uuid,json}      small shared utilities
+db/migrations            goose migrations (also sqlc's schema source)
+proto/, gen/             protobuf sources and generated Go/gRPC code
+events/v1                event JSON schemas
+web/                     Next.js app
+deploy/                  compose, Dockerfiles, NATS configs, dev PKI, backup
+test/{integration,chaos} tests
+docs/                    architecture and ADRs
+```
