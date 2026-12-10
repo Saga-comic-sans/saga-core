@@ -1,0 +1,304 @@
+# saga dev stack: 1 NATS hub + 3 hospitals x (postgres, nats leaf, migrate,
+# node, pd, web) = 19 containers.
+#
+# Networks
+#   saga-hospital-<h>  hospital-private bridge (every service of that hospital)
+#   saga-wan           shared "WAN": hub + each hospital's nats leaf, node, pd
+# Partition a hospital = disconnect its nats/node/pd from saga-wan (make partition H=a).
+# The hospital networks are normal bridges (not `internal: true`) so host port
+# mappings keep working while a hospital is partitioned.
+name: saga
+
+x-postgres: &postgres
+  image: postgres:16-alpine
+  environment:
+    POSTGRES_USER: saga
+    POSTGRES_PASSWORD: saga
+    POSTGRES_DB: saga
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U saga -d saga"]
+    interval: 3s
+    timeout: 3s
+    retries: 20
+  restart: unless-stopped
+
+x-nats-leaf: &nats-leaf
+  image: nats:2.15.3-alpine
+  command: ["nats-server", "--config", "/etc/nats/leaf.conf"]
+  healthcheck:
+    test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+    interval: 3s
+    timeout: 3s
+    retries: 20
+  restart: unless-stopped
+
+x-migrate: &migrate
+  build:
+    context: ../..
+    dockerfile: deploy/docker/migrate.Dockerfile
+  image: saga/migrate:dev
+  restart: "no"
+
+x-node: &node
+  build:
+    context: ../..
+    dockerfile: deploy/docker/node.Dockerfile
+  image: saga/node:dev
+  healthcheck:
+    test: ["CMD", "/node", "healthcheck"]
+    interval: 5s
+    timeout: 3s
+    retries: 20
+  restart: unless-stopped
+
+x-pd: &pd
+  build:
+    context: ../..
+    dockerfile: deploy/docker/pd.Dockerfile
+  image: saga/pd:dev
+  healthcheck:
+    test: ["CMD", "/pd", "healthcheck"]
+    interval: 5s
+    timeout: 3s
+    retries: 20
+  restart: unless-stopped
+
+x-web: &web
+  build:
+    context: ../../web
+    dockerfile: ../deploy/docker/web.Dockerfile
+  image: saga/web:dev
+  healthcheck:
+    test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:3000/ || exit 1"]
+    interval: 5s
+    timeout: 3s
+    retries: 20
+  restart: unless-stopped
+
+services:
+  # --------------------------------------------------------------- hub
+  nats-hub:
+    image: nats:2.15.3-alpine
+    container_name: saga-nats-hub
+    command: ["nats-server", "--config", "/etc/nats/hub.conf"]
+    volumes:
+      - ../nats/hub.conf:/etc/nats/hub.conf:ro
+      - ../pki/out/nats-hub:/certs:ro
+      - hub-data:/data
+    ports:
+      - "8222:8222" # monitoring
+    networks: [wan]
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # --------------------------------------------------------- hospital a
+  postgres-a:
+    <<: *postgres
+    container_name: saga-postgres-a
+    volumes: [pg-a:/var/lib/postgresql/data]
+    ports: ["5441:5432"]
+    networks: [hospital-a]
+
+  nats-a:
+    <<: *nats-leaf
+    container_name: saga-nats-a
+    environment: { NATS_SERVER_NAME: nats-a, JS_DOMAIN: hospital_a, HUB_LEAF_URL: "tls://nats-hub:7422" }
+    volumes:
+      - ../nats/leaf.conf:/etc/nats/leaf.conf:ro
+      - ../pki/out/nats-a:/certs:ro
+      - nats-a:/data
+    ports: ["4231:4222", "8231:8222"]
+    networks:
+      hospital-a: {}
+      wan: { aliases: [nats-a] }
+
+  migrate-a:
+    <<: *migrate
+    container_name: saga-migrate-a
+    environment: { GOOSE_DBSTRING: "postgres://saga:saga@postgres-a:5432/saga?sslmode=disable" }
+    depends_on: { postgres-a: { condition: service_healthy } }
+    networks: [hospital-a]
+
+  node-a:
+    <<: *node
+    container_name: saga-node-a
+    environment:
+      HOSPITAL_ID: hospital_a
+      DATABASE_URL: "postgres://saga:saga@postgres-a:5432/saga?sslmode=disable"
+      NATS_URL: "nats://nats-a:4222"
+    depends_on:
+      postgres-a: { condition: service_healthy }
+      migrate-a: { condition: service_completed_successfully }
+      nats-a: { condition: service_healthy }
+    ports: ["8081:8080"]
+    networks:
+      hospital-a: {}
+      wan: { aliases: [node-a] }
+
+  pd-a:
+    <<: *pd
+    container_name: saga-pd-a
+    environment: { PD_ID: pd-a, PD_DATA_DIR: /data }
+    volumes: [pd-a:/data]
+    ports: ["7081:7080"]
+    networks:
+      hospital-a: {}
+      wan: { aliases: [pd-a] }
+
+  web-a:
+    <<: *web
+    container_name: saga-web-a
+    environment: { NODE_API_URL: "http://node-a:8080" }
+    depends_on: { node-a: { condition: service_healthy } }
+    ports: ["3001:3000"]
+    networks: [hospital-a]
+
+  # --------------------------------------------------------- hospital b
+  postgres-b:
+    <<: *postgres
+    container_name: saga-postgres-b
+    volumes: [pg-b:/var/lib/postgresql/data]
+    ports: ["5442:5432"]
+    networks: [hospital-b]
+
+  nats-b:
+    <<: *nats-leaf
+    container_name: saga-nats-b
+    environment: { NATS_SERVER_NAME: nats-b, JS_DOMAIN: hospital_b, HUB_LEAF_URL: "tls://nats-hub:7422" }
+    volumes:
+      - ../nats/leaf.conf:/etc/nats/leaf.conf:ro
+      - ../pki/out/nats-b:/certs:ro
+      - nats-b:/data
+    ports: ["4232:4222", "8232:8222"]
+    networks:
+      hospital-b: {}
+      wan: { aliases: [nats-b] }
+
+  migrate-b:
+    <<: *migrate
+    container_name: saga-migrate-b
+    environment: { GOOSE_DBSTRING: "postgres://saga:saga@postgres-b:5432/saga?sslmode=disable" }
+    depends_on: { postgres-b: { condition: service_healthy } }
+    networks: [hospital-b]
+
+  node-b:
+    <<: *node
+    container_name: saga-node-b
+    environment:
+      HOSPITAL_ID: hospital_b
+      DATABASE_URL: "postgres://saga:saga@postgres-b:5432/saga?sslmode=disable"
+      NATS_URL: "nats://nats-b:4222"
+    depends_on:
+      postgres-b: { condition: service_healthy }
+      migrate-b: { condition: service_completed_successfully }
+      nats-b: { condition: service_healthy }
+    ports: ["8082:8080"]
+    networks:
+      hospital-b: {}
+      wan: { aliases: [node-b] }
+
+  pd-b:
+    <<: *pd
+    container_name: saga-pd-b
+    environment: { PD_ID: pd-b, PD_DATA_DIR: /data }
+    volumes: [pd-b:/data]
+    ports: ["7082:7080"]
+    networks:
+      hospital-b: {}
+      wan: { aliases: [pd-b] }
+
+  web-b:
+    <<: *web
+    container_name: saga-web-b
+    environment: { NODE_API_URL: "http://node-b:8080" }
+    depends_on: { node-b: { condition: service_healthy } }
+    ports: ["3002:3000"]
+    networks: [hospital-b]
+
+  # --------------------------------------------------------- hospital c
+  postgres-c:
+    <<: *postgres
+    container_name: saga-postgres-c
+    volumes: [pg-c:/var/lib/postgresql/data]
+    ports: ["5443:5432"]
+    networks: [hospital-c]
+
+  nats-c:
+    <<: *nats-leaf
+    container_name: saga-nats-c
+    environment: { NATS_SERVER_NAME: nats-c, JS_DOMAIN: hospital_c, HUB_LEAF_URL: "tls://nats-hub:7422" }
+    volumes:
+      - ../nats/leaf.conf:/etc/nats/leaf.conf:ro
+      - ../pki/out/nats-c:/certs:ro
+      - nats-c:/data
+    ports: ["4233:4222", "8233:8222"]
+    networks:
+      hospital-c: {}
+      wan: { aliases: [nats-c] }
+
+  migrate-c:
+    <<: *migrate
+    container_name: saga-migrate-c
+    environment: { GOOSE_DBSTRING: "postgres://saga:saga@postgres-c:5432/saga?sslmode=disable" }
+    depends_on: { postgres-c: { condition: service_healthy } }
+    networks: [hospital-c]
+
+  node-c:
+    <<: *node
+    container_name: saga-node-c
+    environment:
+      HOSPITAL_ID: hospital_c
+      DATABASE_URL: "postgres://saga:saga@postgres-c:5432/saga?sslmode=disable"
+      NATS_URL: "nats://nats-c:4222"
+    depends_on:
+      postgres-c: { condition: service_healthy }
+      migrate-c: { condition: service_completed_successfully }
+      nats-c: { condition: service_healthy }
+    ports: ["8083:8080"]
+    networks:
+      hospital-c: {}
+      wan: { aliases: [node-c] }
+
+  pd-c:
+    <<: *pd
+    container_name: saga-pd-c
+    environment: { PD_ID: pd-c, PD_DATA_DIR: /data }
+    volumes: [pd-c:/data]
+    ports: ["7083:7080"]
+    networks:
+      hospital-c: {}
+      wan: { aliases: [pd-c] }
+
+  web-c:
+    <<: *web
+    container_name: saga-web-c
+    environment: { NODE_API_URL: "http://node-c:8080" }
+    depends_on: { node-c: { condition: service_healthy } }
+    ports: ["3003:3000"]
+    networks: [hospital-c]
+
+networks:
+  wan:
+    name: saga-wan
+  hospital-a:
+    name: saga-hospital-a
+  hospital-b:
+    name: saga-hospital-b
+  hospital-c:
+    name: saga-hospital-c
+
+volumes:
+  hub-data:
+  pg-a:
+  pg-b:
+  pg-c:
+  nats-a:
+  nats-b:
+  nats-c:
+  pd-a:
+  pd-b:
+  pd-c:
