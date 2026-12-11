@@ -18,6 +18,9 @@ type Querier interface {
 	// Walks the chain in append order (UUIDv7 ids are time-ordered), one page at a time.
 	AuditChainPage(ctx context.Context, arg AuditChainPageParams) ([]AuditEvent, error)
 	ColumnKeyTaken(ctx context.Context, arg ColumnKeyTakenParams) (bool, error)
+	// Admissions of this hospital's own patients per 24 h window ending at `until`
+	// (window 0 = the last 24 h), by diagnosis code. Replicas are not counted.
+	CountAdmissionsByWindow(ctx context.Context, arg CountAdmissionsByWindowParams) ([]CountAdmissionsByWindowRow, error)
 	CountAuditEvents(ctx context.Context) (int64, error)
 	// Counts per status with every filter but the tab.
 	CountPatientsByStatus(ctx context.Context, arg CountPatientsByStatusParams) ([]CountPatientsByStatusRow, error)
@@ -46,6 +49,7 @@ type Querier interface {
 	GetShare(ctx context.Context, arg GetShareParams) (Share, error)
 	GetStaff(ctx context.Context, id uuid.UUID) (GetStaffRow, error)
 	GetStaffByEmail(ctx context.Context, email string) (GetStaffByEmailRow, error)
+	GetSurveillanceAlert(ctx context.Context, id uuid.UUID) (GetSurveillanceAlertRow, error)
 	InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) error
 	InsertColumn(ctx context.Context, arg InsertColumnParams) error
 	InsertComment(ctx context.Context, arg InsertCommentParams) error
@@ -64,6 +68,7 @@ type Querier interface {
 	InsertSession(ctx context.Context, arg InsertSessionParams) error
 	InsertShare(ctx context.Context, arg InsertShareParams) error
 	InsertStaff(ctx context.Context, arg InsertStaffParams) error
+	InsertSurveillanceAlert(ctx context.Context, arg InsertSurveillanceAlertParams) error
 	InsertVital(ctx context.Context, arg InsertVitalParams) error
 	InviteCodeLive(ctx context.Context, arg InviteCodeLiveParams) (bool, error)
 	InviteEmailLive(ctx context.Context, arg InviteEmailLiveParams) (bool, error)
@@ -82,6 +87,7 @@ type Querier interface {
 	ListFiles(ctx context.Context, patientID uuid.UUID) ([]File, error)
 	// The latest reading per label, in the order the labels were first recorded.
 	ListLatestVitals(ctx context.Context, patientID uuid.UUID) ([]Vital, error)
+	ListLiveAlertsOf(ctx context.Context, homePeerID uuid.UUID) ([]SurveillanceAlert, error)
 	ListLiveInvites(ctx context.Context, now time.Time) ([]ListLiveInvitesRow, error)
 	// sort_key is chosen by the caller (name, mrn, dob, ward, status, attending, updated); ties go by id.
 	ListPatients(ctx context.Context, arg ListPatientsParams) ([]ListPatientsRow, error)
@@ -95,15 +101,23 @@ type Querier interface {
 	ListRoles(ctx context.Context) ([]Role, error)
 	ListSecondFactors(ctx context.Context, arg ListSecondFactorsParams) ([]SecondFactor, error)
 	ListStaff(ctx context.Context) ([]ListStaffRow, error)
+	// Live alerts first, then the most recent; this hospital's and the replicas.
+	ListSurveillanceAlerts(ctx context.Context, arg ListSurveillanceAlertsParams) ([]ListSurveillanceAlertsRow, error)
 	ListWards(ctx context.Context, departmentID string) ([]string, error)
 	// Serialises audit writers: the chain has one head, so appends take turns.
 	LockAuditChain(ctx context.Context) error
 	// Serialises MRN allocation: two admissions never take the same number.
 	LockMRN(ctx context.Context) error
+	// Surveillance module: outbreak alerts and the admission counts the detector reads.
+	// Counts are bounded by a time range on patients_admitted_at; alert lists by a limit.
+	// Serialises scans: the ticker and a manual scan never evaluate at the same time.
+	LockSurveillanceScan(ctx context.Context) error
 	MarkInviteUsed(ctx context.Context, arg MarkInviteUsedParams) error
 	MarkSessionSecondFactor(ctx context.Context, id uuid.UUID) error
 	NextColumnPosition(ctx context.Context, departmentID string) (int32, error)
 	NextMRNNumber(ctx context.Context, arg NextMRNNumberParams) (int32, error)
+	// A dismissed alert silences its syndrome for a while, so the next scan does not reopen it.
+	RecentlyDismissed(ctx context.Context, arg RecentlyDismissedParams) (bool, error)
 	RemoveStaff(ctx context.Context, arg RemoveStaffParams) error
 	RevokeAllSessions(ctx context.Context, arg RevokeAllSessionsParams) error
 	RevokeOtherSessions(ctx context.Context, arg RevokeOtherSessionsParams) error
@@ -123,6 +137,7 @@ type Querier interface {
 	UpdatePatient(ctx context.Context, arg UpdatePatientParams) (int64, error)
 	UpdateStaffAssignment(ctx context.Context, arg UpdateStaffAssignmentParams) error
 	UpdateStaffProfile(ctx context.Context, arg UpdateStaffProfileParams) error
+	UpdateSurveillanceAlert(ctx context.Context, arg UpdateSurveillanceAlertParams) (int64, error)
 	UpsertCredentials(ctx context.Context, arg UpsertCredentialsParams) error
 	UpsertNodeSettings(ctx context.Context, arg UpsertNodeSettingsParams) error
 	UpsertPreferences(ctx context.Context, arg UpsertPreferencesParams) error

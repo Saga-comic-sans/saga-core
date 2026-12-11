@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { WarningIcon } from "@phosphor-icons/react";
 import { Map, MapArc, MapControls, MapGeoJSON, MapMarker, MarkerContent, MarkerLabel, useMap, type MapGeoJSONData } from "@/components/ui/map";
 import { LogoMark } from "@/components/brand/logo";
 import { cx } from "@/lib/cx";
@@ -48,10 +49,12 @@ function Links({ hospitals, selected }: { hospitals: Hospital[]; selected: strin
   );
 }
 
-function NodeMarker({ h, selected, onSelect }: { h: Hospital; selected: boolean; onSelect: () => void }) {
+function NodeMarker({ h, selected, onSelect, alertLabel }: { h: Hospital; selected: boolean; onSelect: () => void; alertLabel?: string }) {
   return (
     <MapMarker longitude={h.lng} latitude={h.lat} onClick={onSelect}>
       <MarkerContent>
+        {/* Outbreak alert: a red pulsing ring (clinical risk, always with the label below). */}
+        {alertLabel ? <span className="pointer-events-none absolute left-1/2 top-1/2 size-11 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-alert animate-sync-pulse" aria-hidden /> : null}
         {h.status === "local" ? (
           <span className="relative flex size-[30px] items-center justify-center rounded-[9px] bg-card shadow-island">
             <span className="absolute -inset-3 -z-10 rounded-full bg-subtle/80" />
@@ -73,7 +76,8 @@ function NodeMarker({ h, selected, onSelect }: { h: Hospital; selected: boolean;
           </span>
         )}
         <MarkerLabel position={h.status === "local" ? "bottom" : "top"} className="mb-1.5 mt-2.5">
-          <span className={cx("rounded-[6px] px-1.5 py-0.5 text-chip shadow-field glass-strong", h.status === "offline" && "text-faint-foreground")}>
+          <span className={cx("inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-chip shadow-field glass-strong", h.status === "offline" && "text-faint-foreground")}>
+            {alertLabel ? <WarningIcon size={12} weight="fill" className="text-alert" aria-label={alertLabel} /> : null}
             {h.status === "local" ? `${h.name} · you` : h.name}
           </span>
         </MarkerLabel>
@@ -91,8 +95,25 @@ function FlyTo({ h }: { h?: Hospital }) {
   return null;
 }
 
-/** The SAGA network on mapcn/MapLibre (Figma: Network map). */
-export function NetworkMap({ hospitals, selected, onSelect, children }: { hospitals: Hospital[]; selected: string; onSelect: (id: string) => void; children?: React.ReactNode }) {
+/**
+ * The SAGA network on mapcn/MapLibre (Figma: Network map). alertNodes are the node ids of hospitals with
+ * a live outbreak alert; alertLabel names that state for screen readers.
+ */
+export function NetworkMap({
+  hospitals,
+  selected,
+  onSelect,
+  alertNodes,
+  alertLabel = "Outbreak alert",
+  children,
+}: {
+  hospitals: Hospital[];
+  selected: string;
+  onSelect: (id: string) => void;
+  alertNodes?: ReadonlySet<string>;
+  alertLabel?: string;
+  children?: React.ReactNode;
+}) {
   return (
     <Map
       blank
@@ -107,7 +128,7 @@ export function NetworkMap({ hospitals, selected, onSelect, children }: { hospit
         <Links hospitals={hospitals} selected={selected} />
       </OfflineBasemap>
       {hospitals.map((h) => (
-        <NodeMarker key={h.id} h={h} selected={h.id === selected} onSelect={() => onSelect(h.id)} />
+        <NodeMarker key={h.id} h={h} selected={h.id === selected} onSelect={() => onSelect(h.id)} alertLabel={alertNodes?.has(h.node) ? alertLabel : undefined} />
       ))}
       <FlyTo h={hospitals.find((h) => h.id === selected)} />
       <MapControls position="top-right" showZoom showLocate={false} showFullscreen className="top-4 right-4" />

@@ -4,7 +4,7 @@ import { NavRail } from "./nav-rail";
 import { CommandPalette } from "./command-palette";
 import { ShortcutsDialog, useShortcutsKey } from "./shortcuts";
 
-const GO: Record<string, string> = { p: "/patients", r: "/resources", a: "/analytics", n: "/network", w: "/workflows", i: "/assistant", s: "/settings" };
+const GO: Record<string, string> = { p: "/patients", r: "/resources", a: "/analytics", n: "/network", o: "/surveillance", w: "/workflows", i: "/assistant", s: "/settings" };
 
 /** "G then P" style shortcuts, ignored while typing. */
 function useGoShortcuts() {

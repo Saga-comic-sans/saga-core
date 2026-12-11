@@ -24,6 +24,7 @@ tags:
 - name: assistant
 - name: search
 - name: analytics
+- name: surveillance
 paths:
   /healthz:
     servers:
@@ -2123,6 +2124,99 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '404':
           $ref: '#/components/responses/NotFound'
+  /surveillance/alerts:
+    get:
+      operationId: listSurveillanceAlerts
+      summary: Outbreak alerts of this hospital and the replicas it holds, live first (at most 100)
+      tags:
+      - surveillance
+      parameters:
+      - name: state
+        in: query
+        schema:
+          type: string
+          enum:
+          - live
+          - all
+          default: live
+        description: live keeps open and acknowledged alerts.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SurveillanceAlert'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /surveillance/alerts/{id}:
+    patch:
+      operationId: updateSurveillanceAlert
+      summary: Acknowledge or dismiss a live alert of this hospital
+      tags:
+      - surveillance
+      description: Only the hospital that raised an alert changes it (400 invalid for a replica, a closed alert or a second
+        acknowledgement). A dismissed syndrome does not reopen for 24 h.
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SurveillanceAlertPatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SurveillanceAlert'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /surveillance/signals:
+    get:
+      operationId: listSurveillanceSignals
+      summary: Admissions per syndrome over the last 21 windows of 24 h, with the detector's expected band
+      tags:
+      - surveillance
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SurveillanceSignal'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /surveillance/scan:
+    post:
+      operationId: scanSurveillance
+      summary: Run the outbreak detector now (it also runs on a timer)
+      tags:
+      - surveillance
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SurveillanceScan'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
 components:
   securitySchemes:
     sessionCookie:
@@ -2220,6 +2314,179 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
   schemas:
+    Syndrome:
+      type: string
+      enum:
+      - respiratory
+      - gastrointestinal
+      - fever_sepsis
+      - rash
+      - neurological
+      description: Group of ICD-10 codes watched for outbreaks (acute respiratory infection J00-J22 and U07, gastroenteritis
+        A00-A09, sepsis and fever A40-A41 and R50, fever with rash B01 B05-B06 B09, meningitis A39 A87 G00-G03).
+    SurveillanceAlert:
+      type: object
+      description: A rise of one syndrome at one hospital. Counts only, never patient rows. Only the home hospital writes it.
+      properties:
+        id:
+          type: string
+          format: uuid
+        hospital:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            node:
+              type: string
+            name:
+              type: string
+          required:
+          - id
+          - node
+          - name
+        isLocal:
+          type: boolean
+          description: Raised by this hospital's detector (false for a replica from another hospital).
+        syndrome:
+          $ref: '#/components/schemas/Syndrome'
+        status:
+          type: string
+          enum:
+          - open
+          - acknowledged
+          - resolved
+          - dismissed
+        severity:
+          type: string
+          enum:
+          - moderate
+          - high
+        method:
+          type: string
+          example: ears_c2
+        observed:
+          type: integer
+          description: Admissions in the last evaluated 24 h window.
+        expected:
+          type: number
+          description: Baseline mean of the 7 windows before a 2-window guard.
+        score:
+          type: number
+          description: (observed - expected) / spread; 3 opens an alert, below 2 resolves it.
+        peakObserved:
+          type: integer
+        peakScore:
+          type: number
+        windowEnd:
+          type: string
+          format: date-time
+        detectedAt:
+          type: string
+          format: date-time
+        evaluatedAt:
+          type: string
+          format: date-time
+        acknowledgedAt:
+          type: string
+          format: date-time
+        closedAt:
+          type: string
+          format: date-time
+        sharedAt:
+          type: string
+          format: date-time
+          description: When the alert was sent to the other hospitals. Absent while messaging between hospitals is not built.
+        version:
+          type: integer
+      required:
+      - id
+      - hospital
+      - isLocal
+      - syndrome
+      - status
+      - severity
+      - method
+      - observed
+      - expected
+      - score
+      - peakObserved
+      - peakScore
+      - windowEnd
+      - detectedAt
+      - evaluatedAt
+      - version
+    SurveillanceAlertPatch:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - acknowledged
+          - dismissed
+      required:
+      - status
+    SurveillanceSignal:
+      type: object
+      properties:
+        syndrome:
+          $ref: '#/components/schemas/Syndrome'
+        level:
+          type: string
+          enum:
+          - normal
+          - watch
+          - alert
+        observed:
+          type: integer
+        expected:
+          type: number
+        score:
+          type: number
+        points:
+          type: array
+          description: Oldest first; the last point is the 24 h window ending now.
+          items:
+            type: object
+            properties:
+              end:
+                type: string
+                format: date-time
+              admissions:
+                type: integer
+              expected:
+                type: number
+                description: Absent until the series has a baseline.
+              threshold:
+                type: number
+                description: Smallest count that reaches the alert score.
+            required:
+            - end
+            - admissions
+      required:
+      - syndrome
+      - level
+      - observed
+      - expected
+      - score
+      - points
+    SurveillanceScan:
+      type: object
+      properties:
+        opened:
+          type: integer
+        updated:
+          type: integer
+        resolved:
+          type: integer
+        scannedAt:
+          type: string
+          format: date-time
+      required:
+      - opened
+      - updated
+      - resolved
+      - scannedAt
     Health:
       type: object
       properties:

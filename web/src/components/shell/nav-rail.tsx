@@ -12,6 +12,7 @@ import {
   SignOutIcon,
   SunIcon,
   UsersIcon,
+  VirusIcon,
   type Icon,
 } from "@phosphor-icons/react";
 import { LogoMark } from "@/components/brand/logo";
@@ -20,15 +21,17 @@ import { Tooltip } from "@/components/ui/overlays";
 import { Kbd } from "@/components/ui/badges";
 import { useRequests } from "@/hooks/queries";
 import { useMe, useSignOut } from "@/features/auth";
+import { useLiveAlertCount } from "@/features/surveillance";
 import { useTheme } from "@/stores/ui";
 import { cx } from "@/lib/cx";
 import { useT, type MessageKey } from "@/i18n";
 
-const NAV: { to: "/patients" | "/resources" | "/analytics" | "/network" | "/workflows" | "/assistant"; label: MessageKey; icon: Icon; key: string }[] = [
+const NAV: { to: "/patients" | "/resources" | "/analytics" | "/network" | "/surveillance" | "/workflows" | "/assistant"; label: MessageKey; icon: Icon; key: string }[] = [
   { to: "/patients", label: "nav.patients", icon: UsersIcon, key: "P" },
   { to: "/resources", label: "nav.resources", icon: FirstAidKitIcon, key: "R" },
   { to: "/analytics", label: "nav.analytics", icon: ChartLineUpIcon, key: "A" },
   { to: "/network", label: "nav.network", icon: MapTrifoldIcon, key: "N" },
+  { to: "/surveillance", label: "nav.surveillance", icon: VirusIcon, key: "O" },
   { to: "/workflows", label: "nav.workflows", icon: FlowArrowIcon, key: "W" },
   { to: "/assistant", label: "nav.assistant", icon: ChatCircleDotsIcon, key: "I" },
 ];
@@ -73,6 +76,7 @@ export function NavRail() {
   const signOut = useSignOut();
   const { data: requests } = useRequests();
   const pending = requests?.filter((r) => r.direction === "incoming" && r.status === "pending").length ?? 0;
+  const { data: liveAlerts = 0 } = useLiveAlertCount();
   const dark = theme === "dark" || (theme === "system" && typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches);
 
   return (
@@ -82,7 +86,7 @@ export function NavRail() {
           <LogoMark size={26} className="text-foreground" />
         </Link>
         {NAV.map((n) => (
-          <NavItem key={n.to} to={n.to} label={t(n.label)} icon={n.icon} shortcut={n.key} badge={n.to === "/workflows" ? pending : undefined} />
+          <NavItem key={n.to} to={n.to} label={t(n.label)} icon={n.icon} shortcut={n.key} badge={n.to === "/workflows" ? pending : n.to === "/surveillance" ? liveAlerts : undefined} />
         ))}
         <NavItem to="/settings" label={t("nav.settings")} icon={GearIcon} shortcut="S" />
         <Tooltip placement="end" content={t("nav.newPatient")}>

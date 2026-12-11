@@ -18,6 +18,8 @@ type Node struct {
 	Demo        bool          // SAGA_DEMO=1: demo seeding, /dev/reset, invite codes in responses
 	SessionTTL  time.Duration // sliding session expiry
 	FilesDir    string        // where patient file attachments are stored (a volume per node)
+	// SurveillanceInterval is how often the outbreak detector scans this hospital's admissions.
+	SurveillanceInterval time.Duration
 }
 
 // LoadNode reads Node config from the environment.
@@ -32,6 +34,8 @@ func LoadNode() (Node, error) {
 		Demo:        r.Bool("SAGA_DEMO", false),
 		SessionTTL:  r.Duration("SESSION_TTL", 12*time.Hour),
 		FilesDir:    r.String("FILES_DIR", "./.data/files"),
+
+		SurveillanceInterval: r.Duration("SURVEILLANCE_INTERVAL", 15*time.Minute),
 	}
 	if err := r.Err(); err != nil {
 		return Node{}, fmt.Errorf("node config: %w", err)

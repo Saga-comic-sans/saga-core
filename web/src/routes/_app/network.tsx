@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Button as AriaButton } from "react-aria-components";
 import { toast } from "sonner";
-import { CloudCheckIcon, FlowArrowIcon, HospitalIcon } from "@phosphor-icons/react";
+import { CloudCheckIcon, FlowArrowIcon, HospitalIcon, WarningIcon } from "@phosphor-icons/react";
 import { PageHeader, PageTitle } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/badges";
@@ -13,6 +13,8 @@ import { PageLoader } from "@/components/brand/loader";
 import { NetworkMap } from "@/components/network/network-map";
 import { useHospitals } from "@/hooks/queries";
 import { cx } from "@/lib/cx";
+import { useT } from "@/i18n";
+import { useOutbreakNodes } from "@/features/surveillance";
 import type { Hospital } from "@/mocks/types";
 
 export const Route = createFileRoute("/_app/network")({
@@ -31,7 +33,10 @@ function Glyph({ status }: { status: Hospital["status"] }) {
 function NetworkPage() {
   const { h } = Route.useSearch();
   const navigate = useNavigate();
+  const t = useT();
   const { data: hospitals, isLoading, isError, refetch } = useHospitals();
+  const { data: outbreakNodes } = useOutbreakNodes();
+  const alertLabel = t("surveillance.map.alert");
   const [selected, setSelected] = useState(h ?? "oran");
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState("all");
@@ -54,7 +59,7 @@ function NetworkPage() {
       <div className="relative h-[calc(100dvh-130px)] min-h-[600px] overflow-hidden rounded-card border border-border">
         {isLoading && <div className="absolute inset-0 z-20 bg-muted"><PageLoader label="Connecting to the network" /></div>}
         {hospitals && (
-          <NetworkMap hospitals={hospitals} selected={selected} onSelect={setSelected}>
+          <NetworkMap hospitals={hospitals} selected={selected} onSelect={setSelected} alertNodes={outbreakNodes} alertLabel={alertLabel}>
             <aside className="glass-strong glass-specular absolute left-4 top-4 z-10 flex max-h-[42%] w-[calc(100%-32px)] flex-col sm:w-[344px] lg:max-h-[calc(100%-32px)] gap-3 rounded-card p-3 animate-fade-up" aria-label="Hospitals in network">
               <div className="flex items-center justify-between px-1 pt-1">
                 <span className="flex items-center gap-2 text-section">Hospitals in network <Chip tone="neutral">{hospitals.length}</Chip></span>
@@ -73,7 +78,10 @@ function NetworkPage() {
                     >
                       <Glyph status={x.status} />
                       <span className="flex min-w-0 flex-1 flex-col">
-                        <span className={cx("truncate text-body-strong", x.status === "offline" && "text-muted-foreground")}>{x.name}</span>
+                        <span className={cx("flex items-center gap-1.5 truncate text-body-strong", x.status === "offline" && "text-muted-foreground")}>
+                          {x.name}
+                          {outbreakNodes?.has(x.node) ? <WarningIcon size={14} weight="fill" className="shrink-0 text-alert" aria-label={alertLabel} /> : null}
+                        </span>
                         <span className="truncate text-meta text-faint-foreground">{sub(x)}</span>
                       </span>
                       <span className={cx("text-meta", x.status === "syncing" ? "text-foreground" : "text-faint-foreground")}>
@@ -118,6 +126,7 @@ function NetworkPage() {
                 <span key={s} className="flex items-center gap-1.5"><Glyph status={s} />{s === "local" ? "This hospital" : s[0].toUpperCase() + s.slice(1)}</span>
               ))}
               <span className="flex items-center gap-1.5"><span className="h-px w-4 bg-faint-foreground" />Sync link</span>
+              <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full border-2 border-alert" />{alertLabel}</span>
             </div>
           </NetworkMap>
         )}

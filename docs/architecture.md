@@ -315,6 +315,7 @@ Other targets: `make certs`, `make gen` (sqlc and buf through Docker images),
 | Sagas (`workflow`) | Planned | — |
 | Backups | Planned | — |
 | Audit log, encryption at rest | Planned | — |
+| Outbreak surveillance ([design](outbreak-surveillance.md)) | Implemented (local only) | Detector, alerts, API, screens per hospital; alerts are not sent between hospitals yet |
 | Failure drills (`partition`, `heal`, `hub-stop`, `hub-start`) | Implemented | Makefile targets |
 | Automated tests | Planned | `backend/test/` folders are empty |
 

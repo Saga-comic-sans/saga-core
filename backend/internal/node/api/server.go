@@ -11,6 +11,7 @@ import (
 	patientsapi "github.com/hikiuzrx/saga/internal/node/api/patients"
 	platformapi "github.com/hikiuzrx/saga/internal/node/api/platform"
 	recordsapi "github.com/hikiuzrx/saga/internal/node/api/records"
+	surveillanceapi "github.com/hikiuzrx/saga/internal/node/api/surveillance"
 	"github.com/hikiuzrx/saga/internal/node/domain"
 )
 
@@ -26,6 +27,7 @@ type Server struct {
 	*platformapi.Platform
 	*patientsapi.Patients
 	*recordsapi.Records
+	*surveillanceapi.Surveillance
 	fallback
 }
 

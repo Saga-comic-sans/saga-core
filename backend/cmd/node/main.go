@@ -20,10 +20,12 @@ import (
 	patientsapi "github.com/hikiuzrx/saga/internal/node/api/patients"
 	platformapi "github.com/hikiuzrx/saga/internal/node/api/platform"
 	recordsapi "github.com/hikiuzrx/saga/internal/node/api/records"
+	surveillanceapi "github.com/hikiuzrx/saga/internal/node/api/surveillance"
 	"github.com/hikiuzrx/saga/internal/node/domain"
 	"github.com/hikiuzrx/saga/internal/node/domain/identity"
 	"github.com/hikiuzrx/saga/internal/node/domain/patients"
 	"github.com/hikiuzrx/saga/internal/node/domain/platform"
+	"github.com/hikiuzrx/saga/internal/node/domain/surveillance"
 	"github.com/hikiuzrx/saga/internal/node/seed"
 	"github.com/hikiuzrx/saga/internal/node/store"
 	"github.com/hikiuzrx/saga/internal/platform/config"
@@ -99,10 +101,13 @@ func main() {
 		Reseed: func(ctx context.Context) error { return seed.Run(ctx, db, seedEnv) },
 	})
 	patSvc := patients.NewService(db, db, db, clock, ids.UUIDv7{}, store.Files{Dir: cfg.FilesDir, IDs: ids.UUIDv7{}})
+	// Messaging between hospitals is not built: alerts stay on this node (LocalOnly).
+	survSvc := surveillance.NewService(db, db, db, clock, ids.UUIDv7{}, surveillance.LocalOnly{})
 	server := &api.Server{
 		Identity: identityapi.New(idSvc, clock), Platform: platformapi.New(platSvc, clock, health),
-		Patients: patientsapi.New(patSvc), Records: recordsapi.New(patSvc),
+		Patients: patientsapi.New(patSvc), Records: recordsapi.New(patSvc), Surveillance: surveillanceapi.New(survSvc),
 	}
+	go scanLoop(ctx, logger, survSvc, cfg.SurveillanceInterval)
 
 	mux := http.NewServeMux()
 	mux.Handle(api.BasePath+"/", api.Handler(server, idSvc, logger))
@@ -132,6 +137,32 @@ func main() {
 	})
 
 	serve(ctx, logger, cfg.HTTPAddr, mux)
+}
+
+// scanLoop runs the outbreak detector now and then every interval until ctx
+// is cancelled. A failed scan (database not up yet, no seed) is logged and
+// retried at the next tick. An interval of 0 or less turns the timer off.
+func scanLoop(ctx context.Context, logger *slog.Logger, svc *surveillance.Service, every time.Duration) {
+	if every <= 0 {
+		logger.Info("outbreak scan timer off")
+		return
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		res, err := svc.Scan(ctx)
+		switch {
+		case err != nil:
+			logger.Warn("outbreak scan", "err", err)
+		case res.Opened+res.Updated+res.Resolved > 0:
+			logger.Info("outbreak scan", "opened", res.Opened, "updated", res.Updated, "resolved", res.Resolved)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
 
 // serve runs srv until ctx is cancelled, then shuts down gracefully.
