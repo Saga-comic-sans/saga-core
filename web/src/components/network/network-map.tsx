@@ -1,11 +1,10 @@
-import { useEffect, useState } from "react";
-import { Button as AriaButton } from "react-aria-components";
-import { StackIcon } from "@phosphor-icons/react";
+import { useEffect } from "react";
 import { Map, MapArc, MapControls, MapGeoJSON, MapMarker, MarkerContent, MarkerLabel, useMap, type MapGeoJSONData } from "@/components/ui/map";
 import { LogoMark } from "@/components/brand/logo";
-import { Tooltip } from "@/components/ui/overlays";
 import { cx } from "@/lib/cx";
 import type { Hospital } from "@/mocks/types";
+import countries from "@/mocks/geo/countries.json";
+import wilayas from "@/mocks/geo/wilayas.json";
 
 /** Basemap colours mirror tokens.css (MapLibre paint cannot read CSS variables). */
 const PALETTE = {
@@ -13,41 +12,22 @@ const PALETTE = {
   dark: { land: "#1E2028", border: "#2F3032", admin: "#2A2C33", link: "#A3A3A5", green: "#00D084", home: "#23252D" },
 };
 
-function useGeo(path: string) {
-  const [data, setData] = useState<MapGeoJSONData | null>(null);
-  useEffect(() => {
-    let live = true;
-    fetch(path)
-      .then((r) => r.json())
-      .then((d) => live && setData(d))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [path]);
-  return data;
-}
-
 /** Offline basemap: Natural Earth countries and wilaya borders shipped with the client. */
 function OfflineBasemap({ children }: { children?: React.ReactNode }) {
   const { resolvedTheme } = useMap();
   const c = PALETTE[resolvedTheme];
-  const countries = useGeo("/geo/countries.json");
-  const wilayas = useGeo("/geo/wilayas.json");
   return (
     <>
-      {countries && (
-        <MapGeoJSON
+      <MapGeoJSON
           id="countries"
-          data={countries}
+          data={countries as MapGeoJSONData}
           interactive={false}
           fillPaint={{ "fill-color": ["case", ["get", "home"], c.home, c.land] }}
           linePaint={{ "line-color": c.border, "line-width": 1 }}
         />
-      )}
-      {wilayas && <MapGeoJSON id="wilayas" data={wilayas} interactive={false} fillPaint={false} linePaint={{ "line-color": c.admin, "line-width": 0.8 }} />}
+      <MapGeoJSON id="wilayas" data={wilayas as MapGeoJSONData} interactive={false} fillPaint={false} linePaint={{ "line-color": c.admin, "line-width": 0.8 }} />
       {/* Overlays mount after the basemap so their layers stack on top. */}
-      {countries && wilayas && children}
+      {children}
     </>
   );
 }
@@ -113,36 +93,26 @@ function FlyTo({ h }: { h?: Hospital }) {
 
 /** The SAGA network on mapcn/MapLibre (Figma: Network map). */
 export function NetworkMap({ hospitals, selected, onSelect, children }: { hospitals: Hospital[]; selected: string; onSelect: (id: string) => void; children?: React.ReactNode }) {
-  const [streets, setStreets] = useState(false);
   return (
     <Map
-      className={cx("bg-map-water", streets && "bg-muted")}
+      blank
+      className="bg-map-water"
       center={[3.2, 35.3]}
       zoom={5.35}
       minZoom={3.5}
       maxZoom={11}
       attributionControl={false}
-      {...(streets ? {} : { blank: true })}
     >
-      {streets ? <Links hospitals={hospitals} selected={selected} /> : (
-        <OfflineBasemap>
-          <Links hospitals={hospitals} selected={selected} />
-        </OfflineBasemap>
-      )}
+      <OfflineBasemap>
+        <Links hospitals={hospitals} selected={selected} />
+      </OfflineBasemap>
       {hospitals.map((h) => (
         <NodeMarker key={h.id} h={h} selected={h.id === selected} onSelect={() => onSelect(h.id)} />
       ))}
       <FlyTo h={hospitals.find((h) => h.id === selected)} />
       <MapControls position="top-right" showZoom showLocate={false} showFullscreen className="top-4 right-4" />
-      <div className="absolute right-4 top-[148px] z-10">
-        <Tooltip content={streets ? "Use the offline basemap" : "Show streets (needs internet)"} placement="left">
-          <AriaButton aria-label="Switch basemap" aria-pressed={streets} onPress={() => setStreets((s) => !s)} className={cx("glass glass-specular flex size-10 items-center justify-center rounded-full outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-ring", streets && "text-primary")}>
-            <StackIcon size={18} />
-          </AriaButton>
-        </Tooltip>
-      </div>
       {children}
-      <span className="absolute bottom-2 right-4 z-10 text-[10px] text-faint-foreground">{streets ? "© OpenStreetMap · CARTO" : "Natural Earth"} · MapLibre · mapcn</span>
+      <span className="absolute bottom-2 right-4 z-10 text-[10px] text-faint-foreground">Natural Earth · MapLibre · mapcn</span>
     </Map>
   );
 }

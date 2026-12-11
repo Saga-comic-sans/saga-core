@@ -22,6 +22,8 @@ import { createPortal } from "react-dom";
 import { XIcon as X, MinusIcon as Minus, PlusIcon as Plus, CrosshairIcon as Locate, ArrowsOutIcon as Maximize, CircleNotchIcon as Loader2 } from "@phosphor-icons/react";
 
 import { cx as cn } from "@/lib/cx";
+// Bundled with the app so the map never downloads its worker from a CDN.
+import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 
 type MapLibreModule = typeof MapLibreGL;
 
@@ -30,11 +32,7 @@ let maplibrePromise: Promise<MapLibreModule> | null = null;
 function loadMapLibre() {
   maplibrePromise ??= import("maplibre-gl")
     .then((lib) => {
-      if (!lib.getWorkerUrl()) {
-        lib.setWorkerUrl(
-          `https://unpkg.com/maplibre-gl@${lib.getVersion()}/dist/maplibre-gl-worker.mjs`,
-        );
-      }
+      if (!lib.getWorkerUrl()) lib.setWorkerUrl(maplibreWorkerUrl);
       return lib;
     })
     .catch((error) => {
@@ -45,11 +43,6 @@ function loadMapLibre() {
 }
 
 if (typeof window !== "undefined") loadMapLibre().catch(() => {});
-
-const defaultStyles = {
-  dark: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
-  light: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
-};
 
 // A tile-less, dependency-free style with a transparent background. Use it for
 // data visualizations (choropleths, world arcs, dot maps) where you draw your
@@ -315,15 +308,16 @@ const Map = forwardRef<MapRef, MapProps>(function Map(
     // tile-less basemap; with neither, fall back to the Carto defaults.
     if (stableStyles) {
       return {
-        dark: stableStyles.dark ?? defaultStyles.dark,
-        light: stableStyles.light ?? defaultStyles.light,
+        dark: stableStyles.dark ?? blankMapStyle,
+        light: stableStyles.light ?? blankMapStyle,
       };
     }
     if (blank) {
       const style = isGlobe ? blankGlobeStyle : blankMapStyle;
       return { dark: style, light: style };
     }
-    return defaultStyles;
+    // No remote tile styles: the app works offline, so the default is the blank style.
+    return { dark: blankMapStyle, light: blankMapStyle };
   }, [stableStyles, blank, isGlobe]);
 
   const initOptionsRef = useRef({ props, viewport, resolvedTheme, mapStyles });
