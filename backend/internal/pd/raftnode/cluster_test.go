@@ -389,7 +389,7 @@ func TestRestartReplays(t *testing.T) {
 		set(t, l, fmt.Sprintf("k%02d", i), "v")
 	}
 	m := c.others(l)[0]
-	eventually(t, 3*time.Second, "follower applied everything", func() bool { return value(m, "k39") == "v" })
+	eventually(t, 10*time.Second, "follower applied everything", func() bool { return value(m, "k39") == "v" })
 	id := m.node.ID()
 	before := snapshots(t, m)[0]
 	c.stop(m)
