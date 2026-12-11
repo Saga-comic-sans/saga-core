@@ -3,3 +3,15 @@ package: gen
 output: internal/node/api/gen/api.gen.go
 generate:
   models: true
+output-options:
+  type-mapping:
+    string:
+      formats:
+        uuid:
+          type: string
+        email:
+          type: string
+        date:
+          type: string
+        binary:
+          type: string

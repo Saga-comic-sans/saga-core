@@ -1,46 +1,2147 @@
 # The HTTP contract between the saga node and the web app. This file is the source:
 # Go types and the server interface are generated from it (make gen-openapi),
 # and so are the web TypeScript types (make gen-openapi-ts). Rules: guides/contracts.md.
-# Endpoints are added by issues; the shapes follow the node API document and web/src/mocks/types.ts.
+# Every operation here is in docs/api.md and the other way round; shapes follow web/src/mocks/types.ts.
 openapi: 3.0.3
 info:
   title: saga node API
-  version: 0.1.0
-  description: "HTTP API served by one hospital node. Read-only skeleton: health check and the shared error envelope."
+  version: 0.2.0
+  description: 'HTTP API served by one hospital node, derived from docs/api.md. Conventions: base path /api/v1; camelCase JSON; UUID v7 ids (departments
+    keep their slug); ISO 8601 dates; mutable rows carry version and PATCH/PUT accept If-Match; lists take page and pageSize (default 10, max
+    100); errors use the Error envelope.'
 servers:
-  - url: /api/v1
+- url: /api/v1
+security:
+- sessionCookie: []
+tags:
+- name: platform
+- name: identity
+- name: patients
+- name: records
+- name: resources
+- name: workflows
+- name: notifications
+- name: assistant
+- name: search
+- name: analytics
 paths:
   /healthz:
     servers:
-      - url: /
+    - url: /
     get:
       operationId: getHealth
       summary: Liveness and dependency status of this node
+      tags:
+      - platform
+      security: []
       responses:
-        "200":
+        '200':
           description: The node is up
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Health"
-        "503":
+                $ref: '#/components/schemas/Health'
+        '503':
           description: A dependency is down
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Error"
+                $ref: '#/components/schemas/Error'
+  /hospitals:
+    get:
+      operationId: listHospitals
+      summary: Hospitals of the network; this node has status local
+      tags:
+      - platform
+      responses:
+        '200':
+          description: With offlineMode every other peer is offline
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Hospital'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /hospitals/{id}:
+    get:
+      operationId: getHospital
+      summary: One hospital
+      tags:
+      - platform
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Hospital'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /settings:
+    get:
+      operationId: getSettings
+      summary: Node settings merged with the current user's preferences
+      tags:
+      - platform
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    patch:
+      operationId: updateSettings
+      summary: Update settings
+      tags:
+      - platform
+      parameters:
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettingsPatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /audit:
+    get:
+      operationId: listAudit
+      summary: Audit trail, newest first (admin only)
+      tags:
+      - platform
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /audit/verify:
+    get:
+      operationId: verifyAudit
+      summary: Walk the audit hash chain (admin only)
+      tags:
+      - platform
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditVerify'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /events:
+    get:
+      operationId: streamEvents
+      summary: 'Server-sent events: notification, request, patient, resource, sync'
+      tags:
+      - platform
+      responses:
+        '200':
+          description: Event stream; the web app invalidates queries on each event
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /dev/reset:
+    post:
+      operationId: resetDemoData
+      summary: Truncate and reseed (only when SAGA_DEMO=1)
+      tags:
+      - platform
+      responses:
+        '204':
+          description: Reset
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /auth/sign-in:
+    post:
+      operationId: signIn
+      summary: Sign in; sets the session cookie
+      tags:
+      - identity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignInRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/Validation'
+      security: []
+  /auth/sign-out:
+    post:
+      operationId: signOut
+      summary: Revoke the current session
+      tags:
+      - identity
+      responses:
+        '204':
+          description: OK
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /auth/second-factor:
+    post:
+      operationId: verifySecondFactor
+      summary: Pass the second factor (TOTP code or WebAuthn assertion)
+      tags:
+      - identity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SecondFactorRequest'
+      responses:
+        '204':
+          description: OK
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /auth/join:
+    post:
+      operationId: joinNode
+      summary: Create the staff account from an invite and sign in
+      tags:
+      - identity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JoinRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+      security: []
+  /auth/join/security-key:
+    post:
+      operationId: enrolSecurityKey
+      summary: Enrol the first security key after join
+      tags:
+      - identity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SecurityKeyEnrolment'
+      responses:
+        '204':
+          description: OK
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /me:
+    get:
+      operationId: getMe
+      summary: Current user
+      tags:
+      - identity
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    patch:
+      operationId: updateMe
+      summary: Update the current user's profile
+      tags:
+      - identity
+      parameters:
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MePatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /me/password:
+    put:
+      operationId: changePassword
+      summary: Change the current user's password
+      tags:
+      - identity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+      responses:
+        '204':
+          description: OK
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /me/sessions:
+    get:
+      operationId: listSessions
+      summary: Active sessions of the current user
+      tags:
+      - identity
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Session'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /me/sessions/{id}:
+    delete:
+      operationId: revokeSession
+      summary: Revoke one session
+      tags:
+      - identity
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: OK
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /departments:
+    get:
+      operationId: listDepartments
+      summary: Departments of this hospital
+      tags:
+      - identity
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Department'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /roles:
+    get:
+      operationId: listRoles
+      summary: Configurable staff roles
+      tags:
+      - identity
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Role'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /staff:
+    get:
+      operationId: listStaff
+      summary: Staff of this node
+      tags:
+      - identity
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Staff'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /staff/invites:
+    post:
+      operationId: inviteStaff
+      summary: Invite a staff member (admin only)
+      tags:
+      - identity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteRequest'
+      responses:
+        '201':
+          description: Pending staff and the join code
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /staff/{id}:
+    patch:
+      operationId: updateStaff
+      summary: Change role, department or admin flag (admin only)
+      tags:
+      - identity
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffPatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Staff'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+    delete:
+      operationId: removeStaff
+      summary: Soft-delete a staff member and revoke their sessions (admin only)
+      tags:
+      - identity
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: OK
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /departments/{dept}/patients:
+    get:
+      operationId: listPatients
+      summary: Patients of a department
+      tags:
+      - patients
+      parameters:
+      - $ref: '#/components/parameters/Dept'
+      - name: tab
+        in: query
+        schema:
+          $ref: '#/components/schemas/PatientTab'
+      - name: q
+        in: query
+        schema:
+          type: string
+      - name: ward
+        in: query
+        schema:
+          type: string
+      - name: status
+        in: query
+        schema:
+          type: string
+      - name: attending
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: sort
+        in: query
+        schema:
+          type: string
+          enum:
+          - name
+          - mrn
+          - age
+          - ward
+          - status
+          - attending
+      - name: dir
+        in: query
+        schema:
+          type: string
+          enum:
+          - asc
+          - desc
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise).
+  /patients:
+    post:
+      operationId: createPatient
+      summary: Admit a patient (new MRN, first record version)
+      tags:
+      - patients
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewPatient'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Patient'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise).
+  /patients/import:
+    post:
+      operationId: importPatients
+      summary: Import patients in one transaction; nothing is saved if a row is bad
+      tags:
+      - patients
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/NewPatient'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Validation'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise).
+  /patients/{id}:
+    get:
+      operationId: getPatient
+      summary: Full patient with record, events, comments and versions
+      tags:
+      - patients
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Patient'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise).
+    patch:
+      operationId: updatePatient
+      summary: Update a patient
+      tags:
+      - patients
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientPatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Patient'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise).
+  /departments/{dept}/columns:
+    get:
+      operationId: listColumns
+      summary: Patient table columns, ordered by position
+      tags:
+      - patients
+      parameters:
+      - $ref: '#/components/parameters/Dept'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Column'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: addColumn
+      summary: Add a custom column
+      tags:
+      - patients
+      parameters:
+      - $ref: '#/components/parameters/Dept'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewColumn'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Column'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /departments/{dept}/columns/{key}:
+    patch:
+      operationId: updateColumn
+      summary: Update a column
+      tags:
+      - patients
+      parameters:
+      - $ref: '#/components/parameters/Dept'
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Column key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ColumnPatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Column'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+    delete:
+      operationId: removeColumn
+      summary: Remove a custom column (400 on built-in columns)
+      tags:
+      - patients
+      parameters:
+      - $ref: '#/components/parameters/Dept'
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Column key.
+      responses:
+        '204':
+          description: OK
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /departments/{dept}/patients.csv:
+    get:
+      operationId: exportPatients
+      summary: CSV of the current filter
+      tags:
+      - patients
+      parameters:
+      - $ref: '#/components/parameters/Dept'
+      - name: tab
+        in: query
+        schema:
+          $ref: '#/components/schemas/PatientTab'
+      - name: q
+        in: query
+        schema:
+          type: string
+      - name: ward
+        in: query
+        schema:
+          type: string
+      - name: status
+        in: query
+        schema:
+          type: string
+      - name: attending
+        in: query
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise).
+  /patients/{id}/record:
+    put:
+      operationId: saveRecord
+      summary: Save the live record as a new version
+      tags:
+      - records
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveRecordRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise).
+  /patients/{id}/record/sign:
+    post:
+      operationId: signRecord
+      summary: Sign and lock the live version
+      tags:
+      - records
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordVersion'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise).
+  /patients/{id}/record/versions/{versionId}/restore:
+    post:
+      operationId: restoreRecordVersion
+      summary: Copy an old version into a new live one
+      tags:
+      - records
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: versionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedRecord'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise).
+  /patients/{id}/comments:
+    post:
+      operationId: addComment
+      summary: Add a comment or reply; @name creates mentions and a notification
+      tags:
+      - records
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewComment'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordComment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise).
+  /patients/{id}/comments/{commentId}:
+    patch:
+      operationId: updateComment
+      summary: Resolve or reopen a comment
+      tags:
+      - records
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: commentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentPatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordComment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise).
+  /patients/{id}/vitals:
+    post:
+      operationId: addVital
+      summary: Record a vital sign
+      tags:
+      - records
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Vital'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vital'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise).
+  /patients/{id}/medications:
+    post:
+      operationId: addMedication
+      summary: Prescribe; a dose change is a new row
+      tags:
+      - records
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Medication'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Medication'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise).
+  /patients/{id}/files:
+    get:
+      operationId: listPatientFiles
+      summary: Files attached to a patient
+      tags:
+      - records
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientFile'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise).
+    post:
+      operationId: uploadPatientFile
+      summary: Attach a file
+      tags:
+      - records
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+              - file
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientFile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise).
+  /files/{id}:
+    get:
+      operationId: downloadFile
+      summary: Download a file (audited as a read)
+      tags:
+      - records
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise).
+  /patients/{id}/shares:
+    post:
+      operationId: shareRecord
+      summary: Share the record with a hospital (outbox share.granted)
+      tags:
+      - records
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Patient'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise).
+  /patients/{id}/shares/{shareId}:
+    delete:
+      operationId: revokeShare
+      summary: Revoke a share (outbox share.revoked)
+      tags:
+      - records
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: shareId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: OK
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise).
+  /access-requests:
+    post:
+      operationId: requestAccess
+      summary: Ask another hospital for access; queued when the peer is offline
+      tags:
+      - records
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewAccessRequest'
+      responses:
+        '202':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessRequest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise).
+  /departments/{dept}/resources:
+    get:
+      operationId: listResources
+      summary: Resources of a department with computed levels and KPIs
+      tags:
+      - resources
+      parameters:
+      - $ref: '#/components/parameters/Dept'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceSummary'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /resources:
+    post:
+      operationId: createResource
+      summary: Add a resource
+      tags:
+      - resources
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewResource'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Resource'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /resources/{id}:
+    patch:
+      operationId: updateResource
+      summary: Update status, quantity, location or sub; quantity below threshold sets low
+      tags:
+      - resources
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResourcePatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Resource'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /resources/{id}/shared:
+    put:
+      operationId: setResourceShared
+      summary: Share or unshare with the network (outbox resource.shared_changed)
+      tags:
+      - resources
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SharedRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Resource'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /resources/{id}/loans:
+    post:
+      operationId: createLoan
+      summary: Lend a resource; status becomes on-loan
+      tags:
+      - resources
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewLoan'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Loan'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /loans/{id}/return:
+    post:
+      operationId: returnLoan
+      summary: Close a loan
+      tags:
+      - resources
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Loan'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /workflows:
+    get:
+      operationId: listWorkflows
+      summary: Own and peer-published workflows
+      tags:
+      - workflows
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Workflow'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    post:
+      operationId: createWorkflowDraft
+      summary: New draft with the next WF-### code and the default canvas
+      tags:
+      - workflows
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workflow'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /workflows/{id}:
+    get:
+      operationId: getWorkflow
+      summary: One workflow
+      tags:
+      - workflows
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workflow'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: saveWorkflow
+      summary: Save an own workflow
+      tags:
+      - workflows
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Workflow'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workflow'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /workflows/{id}/publish:
+    post:
+      operationId: publishWorkflow
+      summary: 'Publish: status active, version + 1 (outbox workflow.published)'
+      tags:
+      - workflows
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workflow'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /workflows/{id}/status:
+    patch:
+      operationId: setWorkflowStatus
+      summary: Set active or archived
+      tags:
+      - workflows
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowStatusPatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workflow'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /workflows/{id}/runs:
+    post:
+      operationId: executeWorkflow
+      summary: Launch a workflow; due time is now + responseMinutes (outbox run.created)
+      tags:
+      - workflows
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NetworkRequest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /requests:
+    get:
+      operationId: listRequests
+      summary: Incoming and outgoing network requests
+      tags:
+      - workflows
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NetworkRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /requests/{id}/respond:
+    post:
+      operationId: respondToRequest
+      summary: Accept or decline (a note is required to decline)
+      tags:
+      - workflows
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RespondRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NetworkRequest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /requests/{id}/fulfil:
+    post:
+      operationId: fulfilRequest
+      summary: Requester marks the request fulfilled
+      tags:
+      - workflows
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NetworkRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /notifications:
+    get:
+      operationId: listNotifications
+      summary: Current user's and node-wide notifications
+      tags:
+      - notifications
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Notification'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /notifications/read:
+    post:
+      operationId: markNotificationsRead
+      summary: Mark notifications read; no ids marks all
+      tags:
+      - notifications
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkReadRequest'
+      responses:
+        '204':
+          description: OK
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /assistant/threads:
+    get:
+      operationId: listThreads
+      summary: Current user's threads
+      tags:
+      - assistant
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AssistantThread'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /assistant/threads/{id}:
+    get:
+      operationId: getThread
+      summary: One thread
+      tags:
+      - assistant
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantThread'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: renameThread
+      summary: Rename a thread
+      tags:
+      - assistant
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenameThreadRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantThread'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+    delete:
+      operationId: deleteThread
+      summary: Delete a thread
+      tags:
+      - assistant
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: OK
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /assistant/ask:
+    post:
+      operationId: askAssistant
+      summary: Ask a question; answers from node data only
+      tags:
+      - assistant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantThread'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /search:
+    get:
+      operationId: search
+      summary: Search patients, records, network copies, hospitals, resources and workflows
+      tags:
+      - search
+      parameters:
+      - name: q
+        in: query
+        schema:
+          type: string
+        required: true
+      - name: dept
+        in: query
+        schema:
+          type: string
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SearchHit'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /departments/{dept}/analytics:
+    get:
+      operationId: getAnalytics
+      summary: Department analytics
+      tags:
+      - analytics
+      parameters:
+      - $ref: '#/components/parameters/Dept'
+      - name: period
+        in: query
+        schema:
+          type: string
+          enum:
+          - week
+          - month
+          - year
+          default: month
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Analytics'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /departments/{dept}/analytics.csv:
+    get:
+      operationId: exportAnalytics
+      summary: Analytics report as CSV
+      tags:
+      - analytics
+      parameters:
+      - $ref: '#/components/parameters/Dept'
+      - name: period
+        in: query
+        schema:
+          type: string
+          enum:
+          - week
+          - month
+          - year
+          default: month
+      responses:
+        '200':
+          description: OK
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: saga_session
+      description: HTTP-only session cookie set by POST /auth/sign-in.
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Dept:
+      name: dept
+      in: path
+      required: true
+      schema:
+        type: string
+        example: cardiology
+      description: Department slug.
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 10
+    IfMatch:
+      name: If-Match
+      in: header
+      schema:
+        type: integer
+      description: Row version; 409 when it is stale.
+  responses:
+    BadRequest:
+      description: 'invalid: the request is malformed or not allowed'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthenticated:
+      description: 'unauthenticated: no valid session'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: forbidden or second_factor_required
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: not_found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: 'conflict: stale version or state does not allow it'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Validation:
+      description: 'validation: see fields'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
   schemas:
     Health:
       type: object
-      required: [status]
       properties:
         status:
           type: string
           example: ok
+      required:
+      - status
     Error:
       type: object
-      required: [error, message]
       properties:
         error:
           type: string
@@ -54,3 +2155,1786 @@ components:
           additionalProperties:
             type: string
           description: Field name to message, present on validation errors.
+      required:
+      - error
+      - message
+    Version:
+      type: integer
+      minimum: 1
+      description: Row version for optimistic concurrency; send it as If-Match on PATCH and PUT.
+    NodeStatus:
+      type: string
+      enum:
+      - local
+      - online
+      - syncing
+      - offline
+    Hospital:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        node:
+          type: string
+        name:
+          type: string
+        city:
+          type: string
+        wilaya:
+          type: string
+        lat:
+          type: number
+        lng:
+          type: number
+        status:
+          $ref: '#/components/schemas/NodeStatus'
+        latencyMs:
+          type: integer
+        lastSyncMin:
+          type: integer
+        syncProgress:
+          type: number
+        beds:
+          type: object
+          properties:
+            free:
+              type: integer
+            total:
+              type: integer
+          required:
+          - free
+          - total
+        oNegUnits:
+          type: integer
+        ventilators:
+          type: integer
+        sharedResources:
+          type: integer
+        sharedWorkflows:
+          type: integer
+        departments:
+          type: integer
+      required:
+      - id
+      - node
+      - name
+      - city
+      - wilaya
+      - lat
+      - lng
+      - status
+      - lastSyncMin
+      - beds
+      - oNegUnits
+      - ventilators
+      - sharedResources
+      - sharedWorkflows
+      - departments
+    Settings:
+      type: object
+      properties:
+        hospitalName:
+          type: string
+        node:
+          type: string
+        syncIntervalSec:
+          type: integer
+        shareByDefault:
+          type: boolean
+        offlineMode:
+          type: boolean
+        notifyCritical:
+          type: boolean
+        notifyRequests:
+          type: boolean
+        notifyRecords:
+          type: boolean
+        digest:
+          type: string
+          enum:
+          - 'off'
+          - daily
+          - weekly
+      required:
+      - hospitalName
+      - node
+      - syncIntervalSec
+      - shareByDefault
+      - offlineMode
+      - notifyCritical
+      - notifyRequests
+      - notifyRecords
+      - digest
+    SettingsPatch:
+      type: object
+      properties:
+        hospitalName:
+          type: string
+        node:
+          type: string
+        syncIntervalSec:
+          type: integer
+        shareByDefault:
+          type: boolean
+        offlineMode:
+          type: boolean
+        notifyCritical:
+          type: boolean
+        notifyRequests:
+          type: boolean
+        notifyRecords:
+          type: boolean
+        digest:
+          type: string
+          enum:
+          - 'off'
+          - daily
+          - weekly
+      description: Any subset. Node fields (hospitalName, node, syncIntervalSec, shareByDefault, offlineMode) are admin-only; notification fields
+        are stored as the user's preferences.
+    AuditEntry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        actor:
+          type: string
+        action:
+          type: string
+        target:
+          type: string
+        at:
+          type: string
+          format: date-time
+        node:
+          type: string
+      required:
+      - id
+      - actor
+      - action
+      - target
+      - at
+      - node
+    AuditPage:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEntry'
+        total:
+          type: integer
+      required:
+      - rows
+      - total
+    AuditVerify:
+      type: object
+      properties:
+        valid:
+          type: boolean
+        brokenAt:
+          type: string
+          format: uuid
+          nullable: true
+          description: Id of the first entry whose hash does not match; null when valid.
+      required:
+      - valid
+      - brokenAt
+    Department:
+      type: object
+      properties:
+        id:
+          type: string
+          example: cardiology
+          description: Slug id.
+        name:
+          type: string
+        head:
+          type: string
+        beds:
+          type: integer
+        floor:
+          type: string
+      required:
+      - id
+      - name
+      - head
+      - beds
+      - floor
+    Role:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+      required:
+      - id
+      - name
+    Staff:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        role:
+          type: string
+          description: Role name from GET /roles.
+        departmentId:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        shift:
+          type: string
+          enum:
+          - on-shift
+          - on-call
+          - 'off'
+        admin:
+          type: boolean
+        lastActiveMin:
+          type: integer
+        pending:
+          type: boolean
+          description: True until the invite is accepted.
+      required:
+      - id
+      - name
+      - role
+      - departmentId
+      - email
+      - phone
+      - shift
+      - lastActiveMin
+    CurrentUser:
+      allOf:
+      - $ref: '#/components/schemas/Staff'
+      - type: object
+        properties:
+          title:
+            type: string
+          locale:
+            type: string
+            enum:
+            - en
+            - fr
+            - ar
+        required:
+        - title
+        - locale
+    SignInRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+      required:
+      - email
+      - password
+    SecondFactorRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          description: TOTP code.
+        assertion:
+          type: object
+          additionalProperties: true
+          description: WebAuthn assertion response.
+      description: Send one of code or assertion.
+    JoinRequest:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        departmentId:
+          type: string
+        password:
+          type: string
+          minLength: 12
+      required:
+      - code
+      - name
+      - departmentId
+      - password
+    SecurityKeyEnrolment:
+      type: object
+      properties:
+        credential:
+          type: object
+          additionalProperties: true
+          description: WebAuthn attestation response.
+        label:
+          type: string
+      required:
+      - credential
+    MePatch:
+      type: object
+      properties:
+        name:
+          type: string
+        title:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        locale:
+          type: string
+          enum:
+          - en
+          - fr
+          - ar
+    PasswordChange:
+      type: object
+      properties:
+        current:
+          type: string
+        next:
+          type: string
+          minLength: 12
+      required:
+      - current
+      - next
+    Session:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        lastSeenAt:
+          type: string
+          format: date-time
+        userAgent:
+          type: string
+        current:
+          type: boolean
+        secondFactor:
+          type: boolean
+      required:
+      - id
+      - createdAt
+      - lastSeenAt
+      - current
+    InviteRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+        departmentId:
+          type: string
+      required:
+      - name
+      - email
+      - role
+      - departmentId
+    InviteResult:
+      type: object
+      properties:
+        staff:
+          $ref: '#/components/schemas/Staff'
+        code:
+          type: string
+          description: One-time join code.
+      required:
+      - staff
+      - code
+    StaffPatch:
+      type: object
+      properties:
+        role:
+          type: string
+        departmentId:
+          type: string
+        admin:
+          type: boolean
+    PatientStatus:
+      type: string
+      enum:
+      - admitted
+      - critical
+      - observation
+      - outpatient
+      - discharged
+      - transfer
+    PatientTab:
+      type: string
+      enum:
+      - all
+      - admitted
+      - critical
+      - observation
+      - outpatient
+      - discharged
+      - transfer
+    CustomValue:
+      nullable: true
+      description: 'A custom column value: string, number, boolean or null.'
+    Vital:
+      type: object
+      properties:
+        label:
+          type: string
+        value:
+          type: string
+        unit:
+          type: string
+        range:
+          type: string
+        state:
+          type: string
+          enum:
+          - normal
+          - watch
+          - critical
+      required:
+      - label
+      - value
+      - unit
+      - range
+      - state
+    Medication:
+      type: object
+      properties:
+        name:
+          type: string
+        dose:
+          type: string
+        frequency:
+          type: string
+        prescribedBy:
+          type: string
+        since:
+          type: string
+          format: date
+      required:
+      - name
+      - dose
+      - frequency
+      - prescribedBy
+      - since
+    RecordEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        at:
+          type: string
+          format: date-time
+        actor:
+          type: string
+        kind:
+          type: string
+          enum:
+          - edit
+          - lab
+          - share
+          - sync
+          - admit
+          - comment
+          - transfer
+        text:
+          type: string
+        meta:
+          type: string
+      required:
+      - id
+      - at
+      - actor
+      - kind
+      - text
+    CommentReply:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        author:
+          type: string
+        at:
+          type: string
+          format: date-time
+        body:
+          type: string
+      required:
+      - id
+      - author
+      - at
+      - body
+    RecordComment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        author:
+          type: string
+        at:
+          type: string
+          format: date-time
+        body:
+          type: string
+        section:
+          type: string
+        resolved:
+          type: boolean
+        mentions:
+          type: array
+          items:
+            type: string
+        replies:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommentReply'
+      required:
+      - id
+      - author
+      - at
+      - body
+      - section
+      - replies
+    RecordVersion:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+        at:
+          type: string
+          format: date-time
+        author:
+          type: string
+        summary:
+          type: string
+        signed:
+          type: boolean
+      required:
+      - id
+      - label
+      - at
+      - author
+      - summary
+    PatientSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        mrn:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        sex:
+          type: string
+          enum:
+          - F
+          - M
+        dob:
+          type: string
+          format: date
+        bloodType:
+          type: string
+        departmentId:
+          type: string
+        ward:
+          type: string
+        bed:
+          type: string
+          nullable: true
+        attendingId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/PatientStatus'
+        allergies:
+          type: array
+          items:
+            type: string
+        cnas:
+          type: string
+        phone:
+          type: string
+        wilaya:
+          type: string
+        admittedAt:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        diagnosis:
+          type: object
+          properties:
+            code:
+              type: string
+            label:
+              type: string
+          required:
+          - code
+          - label
+        custom:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/CustomValue'
+        sharedWith:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Hospital ids with an active share.
+        updatedAt:
+          type: string
+          format: date-time
+        version:
+          $ref: '#/components/schemas/Version'
+      required:
+      - id
+      - mrn
+      - firstName
+      - lastName
+      - sex
+      - dob
+      - bloodType
+      - departmentId
+      - ward
+      - bed
+      - attendingId
+      - status
+      - allergies
+      - cnas
+      - phone
+      - wilaya
+      - admittedAt
+      - reason
+      - diagnosis
+      - custom
+      - sharedWith
+      - updatedAt
+      - version
+    Patient:
+      allOf:
+      - $ref: '#/components/schemas/PatientSummary'
+      - type: object
+        properties:
+          vitals:
+            type: array
+            items:
+              $ref: '#/components/schemas/Vital'
+          medications:
+            type: array
+            items:
+              $ref: '#/components/schemas/Medication'
+          recordHtml:
+            type: string
+          events:
+            type: array
+            items:
+              $ref: '#/components/schemas/RecordEvent'
+          comments:
+            type: array
+            items:
+              $ref: '#/components/schemas/RecordComment'
+          versions:
+            type: array
+            items:
+              $ref: '#/components/schemas/RecordVersion'
+        required:
+        - vitals
+        - medications
+        - recordHtml
+        - events
+        - comments
+        - versions
+    PatientPage:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/PatientSummary'
+        total:
+          type: integer
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+          description: Patients per PatientTab value.
+        wards:
+          type: array
+          items:
+            type: string
+        attendings:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+            required:
+            - id
+            - name
+      required:
+      - rows
+      - total
+      - counts
+      - wards
+      - attendings
+    NewPatient:
+      type: object
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        sex:
+          type: string
+          enum:
+          - F
+          - M
+        dob:
+          type: string
+          format: date
+        bloodType:
+          type: string
+        ward:
+          type: string
+        bed:
+          type: string
+          nullable: true
+        attendingId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+        allergies:
+          type: array
+          items:
+            type: string
+        cnas:
+          type: string
+        departmentId:
+          type: string
+        custom:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/CustomValue'
+      required:
+      - firstName
+      - lastName
+      - sex
+      - dob
+      - bloodType
+      - ward
+      - attendingId
+      - reason
+      - allergies
+      - cnas
+      - departmentId
+    PatientPatch:
+      type: object
+      properties:
+        ward:
+          type: string
+        bed:
+          type: string
+          nullable: true
+        status:
+          $ref: '#/components/schemas/PatientStatus'
+        bloodType:
+          type: string
+        attendingId:
+          type: string
+          format: uuid
+        allergies:
+          type: array
+          items:
+            type: string
+        cnas:
+          type: string
+        reason:
+          type: string
+        custom:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/CustomValue'
+      description: Any subset; custom is merged key by key.
+    ColumnType:
+      type: string
+      enum:
+      - text
+      - number
+      - date
+      - select
+      - person
+      - file
+      - checkbox
+    Column:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Column key.
+        label:
+          type: string
+        type:
+          $ref: '#/components/schemas/ColumnType'
+        builtIn:
+          type: boolean
+        visible:
+          type: boolean
+        required:
+          type: boolean
+        shared:
+          type: boolean
+        format:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+        position:
+          type: integer
+      required:
+      - id
+      - label
+      - type
+      - builtIn
+      - visible
+    NewColumn:
+      type: object
+      properties:
+        label:
+          type: string
+        type:
+          $ref: '#/components/schemas/ColumnType'
+        required:
+          type: boolean
+        shared:
+          type: boolean
+        format:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+      required:
+      - label
+      - type
+    ColumnPatch:
+      type: object
+      properties:
+        visible:
+          type: boolean
+        label:
+          type: string
+        required:
+          type: boolean
+        shared:
+          type: boolean
+        position:
+          type: integer
+    SaveRecordRequest:
+      type: object
+      properties:
+        html:
+          type: string
+      required:
+      - html
+    SavedRecord:
+      type: object
+      properties:
+        savedAt:
+          type: string
+          format: date-time
+        version:
+          $ref: '#/components/schemas/Version'
+      required:
+      - savedAt
+      - version
+    NewComment:
+      type: object
+      properties:
+        body:
+          type: string
+        section:
+          type: string
+        parentId:
+          type: string
+          format: uuid
+      required:
+      - body
+      - section
+    CommentPatch:
+      type: object
+      properties:
+        resolved:
+          type: boolean
+      required:
+      - resolved
+    PatientFile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        mime:
+          type: string
+        size:
+          type: integer
+          description: Bytes.
+        uploadedAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - name
+      - mime
+      - size
+      - uploadedAt
+    ShareRequest:
+      type: object
+      properties:
+        hospitalId:
+          type: string
+          format: uuid
+        purpose:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+          description: Defaults to 7 days from now.
+      required:
+      - hospitalId
+      - purpose
+    NewAccessRequest:
+      type: object
+      properties:
+        hospitalId:
+          type: string
+          format: uuid
+        patientRef:
+          type: string
+        reason:
+          type: string
+      required:
+      - hospitalId
+      - patientRef
+      - reason
+    AccessRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - queued
+          - sent
+          - granted
+          - denied
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - status
+      - createdAt
+    ResourceType:
+      type: string
+      enum:
+      - bed
+      - equipment
+      - blood
+      - pharmacy
+    ResourceStatus:
+      type: string
+      enum:
+      - available
+      - in-use
+      - maintenance
+      - reserved
+      - low
+      - ready
+      - on-loan
+    Resource:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        sub:
+          type: string
+        type:
+          $ref: '#/components/schemas/ResourceType'
+        group:
+          type: string
+        location:
+          type: string
+        status:
+          $ref: '#/components/schemas/ResourceStatus'
+        level:
+          type: number
+        levelLabel:
+          type: string
+        quantity:
+          type: integer
+        threshold:
+          type: integer
+        shared:
+          type: boolean
+        departmentId:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+        loanedTo:
+          type: string
+          format: uuid
+          description: Hospital id of the borrower.
+        version:
+          $ref: '#/components/schemas/Version'
+      required:
+      - id
+      - code
+      - name
+      - sub
+      - type
+      - group
+      - location
+      - status
+      - level
+      - levelLabel
+      - shared
+      - departmentId
+      - updatedAt
+      - version
+    ResourceSummary:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Resource'
+        kpis:
+          type: object
+          properties:
+            bedsFree:
+              type: integer
+            bedsTotal:
+              type: integer
+            ventilatorsFree:
+              type: integer
+            ventilatorsTotal:
+              type: integer
+            oNeg:
+              type: integer
+            oNegThreshold:
+              type: integer
+            shared:
+              type: integer
+            onLoan:
+              type: integer
+          required:
+          - bedsFree
+          - bedsTotal
+          - ventilatorsFree
+          - ventilatorsTotal
+          - oNeg
+          - oNegThreshold
+          - shared
+          - onLoan
+      required:
+      - items
+      - kpis
+    NewResource:
+      type: object
+      properties:
+        name:
+          type: string
+        type:
+          $ref: '#/components/schemas/ResourceType'
+        location:
+          type: string
+        quantity:
+          type: integer
+        departmentId:
+          type: string
+        shared:
+          type: boolean
+          description: Defaults to the node setting shareByDefault.
+      required:
+      - name
+      - type
+      - location
+      - departmentId
+    ResourcePatch:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/ResourceStatus'
+        quantity:
+          type: integer
+        location:
+          type: string
+        sub:
+          type: string
+    SharedRequest:
+      type: object
+      properties:
+        shared:
+          type: boolean
+      required:
+      - shared
+    NewLoan:
+      type: object
+      properties:
+        hospitalId:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+        dueAt:
+          type: string
+          format: date-time
+        runId:
+          type: string
+          format: uuid
+      required:
+      - hospitalId
+      - quantity
+      - dueAt
+    Loan:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        resourceId:
+          type: string
+          format: uuid
+        hospitalId:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+        dueAt:
+          type: string
+          format: date-time
+        runId:
+          type: string
+          format: uuid
+        returnedAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - resourceId
+      - hospitalId
+      - quantity
+      - dueAt
+    Danger:
+      type: string
+      enum:
+      - low
+      - medium
+      - high
+      - critical
+    WorkflowField:
+      type: object
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        type:
+          type: string
+          enum:
+          - text
+          - number
+          - select
+          - date
+        required:
+          type: boolean
+        options:
+          type: array
+          items:
+            type: string
+      required:
+      - id
+      - label
+      - type
+      - required
+    FlowNode:
+      type: object
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+          - trigger
+          - executors
+          - data
+          - resource
+          - targets
+          - danger
+          - approval
+          - notify
+          - response
+        x:
+          type: number
+        y:
+          type: number
+      required:
+      - id
+      - kind
+      - x
+      - y
+    WorkflowStatus:
+      type: string
+      enum:
+      - active
+      - draft
+      - archived
+    Workflow:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: WF-016
+        title:
+          type: string
+        description:
+          type: string
+        danger:
+          $ref: '#/components/schemas/Danger'
+        resource:
+          type: string
+        resourceType:
+          type: string
+          enum:
+          - bed
+          - equipment
+          - blood
+          - pharmacy
+          - records
+          - staff
+        targets:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Hospital ids; an empty list means every peer.
+        nearestFirst:
+          type: boolean
+        maxResponders:
+          type: integer
+        roles:
+          type: array
+          items:
+            type: string
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowField'
+        responseMinutes:
+          type: integer
+        escalate:
+          type: boolean
+        escalateTo:
+          type: string
+        notifySms:
+          type: boolean
+        banner:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/WorkflowStatus'
+        definedBy:
+          type: string
+          format: uuid
+        updatedAt:
+          type: string
+          format: date-time
+        runs:
+          type: integer
+        version:
+          $ref: '#/components/schemas/Version'
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/FlowNode'
+      required:
+      - id
+      - code
+      - title
+      - description
+      - danger
+      - resource
+      - resourceType
+      - targets
+      - nearestFirst
+      - maxResponders
+      - roles
+      - fields
+      - responseMinutes
+      - escalate
+      - escalateTo
+      - notifySms
+      - banner
+      - status
+      - definedBy
+      - updatedAt
+      - runs
+      - version
+      - nodes
+    WorkflowStatusPatch:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - active
+          - archived
+      required:
+      - status
+    RunRequest:
+      type: object
+      properties:
+        values:
+          type: object
+          additionalProperties:
+            type: string
+        targets:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+      - values
+    RequestStatus:
+      type: string
+      enum:
+      - pending
+      - accepted
+      - declined
+      - fulfilled
+      - expired
+      - escalated
+      - queued
+    NetworkRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        workflowId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        detail:
+          type: string
+        danger:
+          $ref: '#/components/schemas/Danger'
+        direction:
+          type: string
+          enum:
+          - incoming
+          - outgoing
+        fromHospitalId:
+          type: string
+          format: uuid
+        toHospitalIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        status:
+          $ref: '#/components/schemas/RequestStatus'
+        createdAt:
+          type: string
+          format: date-time
+        dueAt:
+          type: string
+          format: date-time
+        values:
+          type: object
+          additionalProperties:
+            type: string
+        responder:
+          type: string
+        respondedAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - workflowId
+      - title
+      - detail
+      - danger
+      - direction
+      - fromHospitalId
+      - toHospitalIds
+      - status
+      - createdAt
+      - dueAt
+      - values
+    RespondRequest:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - accepted
+          - declined
+        note:
+          type: string
+          description: Required when declining.
+      required:
+      - status
+    Notification:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - request
+          - alert
+          - record
+          - sync
+          - system
+        title:
+          type: string
+        body:
+          type: string
+        at:
+          type: string
+          format: date-time
+        read:
+          type: boolean
+        href:
+          type: string
+      required:
+      - id
+      - kind
+      - title
+      - body
+      - at
+      - read
+    MarkReadRequest:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Omit to mark all read.
+    AssistantSource:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - patient
+          - resource
+          - hospital
+          - request
+        id:
+          type: string
+        label:
+          type: string
+        sub:
+          type: string
+      required:
+      - kind
+      - id
+      - label
+      - sub
+    AssistantMessage:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum:
+          - user
+          - assistant
+        text:
+          type: string
+        at:
+          type: string
+          format: date-time
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssistantSource'
+      required:
+      - id
+      - role
+      - text
+      - at
+    AssistantThread:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        patientId:
+          type: string
+          format: uuid
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssistantMessage'
+      required:
+      - id
+      - title
+      - createdAt
+      - updatedAt
+      - messages
+    AskRequest:
+      type: object
+      properties:
+        question:
+          type: string
+        threadId:
+          type: string
+          format: uuid
+        patientId:
+          type: string
+          format: uuid
+        dept:
+          type: string
+      required:
+      - question
+      - dept
+    RenameThreadRequest:
+      type: object
+      properties:
+        title:
+          type: string
+      required:
+      - title
+    SearchHit:
+      type: object
+      properties:
+        id:
+          type: string
+        group:
+          type: string
+          enum:
+          - Patients
+          - Records & results
+          - Across the network
+          - Resources
+          - Workflows
+        title:
+          type: string
+        detail:
+          type: string
+        href:
+          type: string
+        kind:
+          type: string
+          enum:
+          - patient
+          - record
+          - hospital
+          - resource
+          - workflow
+          - remote
+      required:
+      - id
+      - group
+      - title
+      - detail
+      - href
+      - kind
+    Analytics:
+      type: object
+      properties:
+        kpis:
+          type: object
+          properties:
+            admissions:
+              type: integer
+            admissionsDelta:
+              type: number
+            occupancy:
+              type: number
+            occupancyDelta:
+              type: number
+            avgStay:
+              type: number
+            avgStayDelta:
+              type: number
+            requests:
+              type: integer
+            requestsIncoming:
+              type: integer
+          required:
+          - admissions
+          - admissionsDelta
+          - occupancy
+          - occupancyDelta
+          - avgStay
+          - avgStayDelta
+          - requests
+          - requestsIncoming
+        monthly:
+          type: array
+          items:
+            type: object
+            properties:
+              month:
+                type: string
+              thisYear:
+                type: integer
+              lastYear:
+                type: integer
+            required:
+            - month
+            - thisYear
+            - lastYear
+        wards:
+          type: array
+          items:
+            type: object
+            properties:
+              ward:
+                type: string
+              used:
+                type: integer
+              total:
+                type: integer
+            required:
+            - ward
+            - used
+            - total
+        flow:
+          type: array
+          items:
+            type: object
+            properties:
+              stage:
+                type: string
+              count:
+                type: integer
+              wait:
+                type: string
+            required:
+            - stage
+            - count
+        stay:
+          type: array
+          items:
+            type: object
+            properties:
+              bin:
+                type: string
+              count:
+                type: integer
+            required:
+            - bin
+            - count
+        diagnoses:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              label:
+                type: string
+              count:
+                type: integer
+            required:
+            - code
+            - label
+            - count
+        funnel:
+          type: array
+          items:
+            type: object
+            properties:
+              stage:
+                type: string
+              count:
+                type: integer
+            required:
+            - stage
+            - count
+        byHospital:
+          type: array
+          items:
+            type: object
+            properties:
+              hospitalId:
+                type: string
+                format: uuid
+              sent:
+                type: integer
+              received:
+                type: integer
+            required:
+            - hospitalId
+            - sent
+            - received
+      required:
+      - kpis
+      - monthly
+      - wards
+      - flow
+      - stay
+      - diagnoses
+      - funnel
+      - byHospital
