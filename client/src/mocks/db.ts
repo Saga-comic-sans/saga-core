@@ -10,6 +10,8 @@ import type { AuditEntry, Column, CurrentUser, DepartmentId, Hospital, NetworkRe
  * seeded once, persisted to localStorage so edits survive reloads, and only
  * reached through src/api.
  */
+export type { CurrentUser };
+
 export interface Db {
   version: number;
   seededAt: number;
