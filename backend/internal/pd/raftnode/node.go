@@ -120,8 +120,9 @@ type Node struct {
 	rnode atomic.Pointer[rawBox]
 	rc    *raft.Config
 
-	selfRemoved bool
-	needRestart bool
+	selfRemoved   bool
+	needRestart   bool
+	snapAfterConf bool
 
 	storage     *raft.MemoryStorage
 	wal         *wal.WAL
@@ -131,7 +132,7 @@ type Node struct {
 	confState     *raftpb.ConfState
 	cs            atomic.Pointer[raftpb.ConfState]
 	restarted     bool
-	snapshotIndex uint64
+	snapshotIndex atomic.Uint64
 	appliedIndex  atomic.Uint64
 
 	transport atomic.Pointer[transportBox]
@@ -423,7 +424,7 @@ func (n *Node) openStorage() (restart bool, err error) {
 		}
 		md := snapshot.GetMetadata()
 		n.setConfState(md.GetConfState())
-		n.snapshotIndex = md.GetIndex()
+		n.snapshotIndex.Store(md.GetIndex())
 		n.appliedIndex.Store(md.GetIndex())
 	}
 	if st != nil {
@@ -503,7 +504,7 @@ func (n *Node) handleReady(rd raft.Ready) error {
 		}
 		md := rd.Snapshot.GetMetadata()
 		n.setConfState(md.GetConfState())
-		n.snapshotIndex = md.GetIndex()
+		n.snapshotIndex.Store(md.GetIndex())
 		n.appliedIndex.Store(md.GetIndex())
 		n.signalApplied()
 		if n.cfg.OnConfChange != nil {
@@ -518,7 +519,9 @@ func (n *Node) handleReady(rd raft.Ready) error {
 		return err
 	}
 	n.deliverReads(rd.ReadStates)
-	if err := n.snapshot(false); err != nil {
+	force := n.snapAfterConf
+	n.snapAfterConf = false
+	if err := n.snapshot(force); err != nil {
 		n.log.Warn("snapshot failed", "err", err)
 	}
 	n.rn().Advance()
@@ -537,6 +540,9 @@ func (n *Node) send(msgs []*raftpb.Message) {
 func (n *Node) applyEntries(ents []*raftpb.Entry) error {
 	confChanged := false
 	defer func() {
+		if confChanged {
+			n.snapAfterConf = true
+		}
 		if confChanged && n.cfg.OnConfChange != nil {
 			n.cfg.OnConfChange()
 		}
@@ -599,7 +605,7 @@ func (n *Node) applyEntries(ents []*raftpb.Entry) error {
 
 func (n *Node) snapshot(force bool) error {
 	applied := n.appliedIndex.Load()
-	if applied <= n.snapshotIndex || (!force && applied-n.snapshotIndex < n.cfg.SnapshotCount) {
+	if applied <= n.snapshotIndex.Load() || (!force && applied-n.snapshotIndex.Load() < n.cfg.SnapshotCount) {
 		return nil
 	}
 	data, err := n.fsm.Snapshot()
@@ -623,7 +629,7 @@ func (n *Node) snapshot(force bool) error {
 	if err := n.storage.Compact(compact); err != nil && !errors.Is(err, raft.ErrCompacted) {
 		return err
 	}
-	n.snapshotIndex = applied
+	n.snapshotIndex.Store(applied)
 	n.purgeSnapshots()
 	n.log.Info("snapshot taken", "index", applied, "compacted_to", compact)
 	return nil
@@ -829,7 +835,7 @@ func (n *Node) Status() Status {
 	st := n.rn().Status()
 	return Status{
 		ID: n.id, NodeID: n.cfg.NodeID, Role: roleName(st.RaftState), Leader: st.Lead,
-		Term: st.GetTerm(), Commit: st.GetCommit(), Applied: n.appliedIndex.Load(), Snapshot: n.snapshotIndex,
+		Term: st.GetTerm(), Commit: st.GetCommit(), Applied: n.appliedIndex.Load(), Snapshot: n.snapshotIndex.Load(),
 	}
 }
 

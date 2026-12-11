@@ -465,3 +465,12 @@ func (f *FSM) Restore(data []byte) error {
 	f.notify()
 	return nil
 }
+
+func (f *FSM) SetSoleVoter(node string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for k, m := range f.s.Members {
+		m.Voter = k == node
+		f.s.Members[k] = m
+	}
+}
