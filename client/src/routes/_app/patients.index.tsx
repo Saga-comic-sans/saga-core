@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { PageHeader } from "@/components/shell/page-header";
 
 export const Route = createFileRoute("/_app/patients/")({
-  component: () => <h1 className="text-page-title">Patients</h1>,
+  validateSearch: (s: Record<string, unknown>): { new?: number } => (s.new ? { new: 1 } : {}),
+  component: () => <PageHeader title="Patients" />,
 });
