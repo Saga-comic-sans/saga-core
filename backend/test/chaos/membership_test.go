@@ -42,8 +42,12 @@ func run(t *testing.T, env []string, name string, args ...string) {
 
 func startExtra(t *testing.T) string {
 	t.Helper()
+	return startExtraNamed(t, fmt.Sprintf("node-x%d", time.Now().UnixNano()%1_000_000_000))
+}
+
+func startExtraNamed(t *testing.T, id string) string {
+	t.Helper()
 	ensurePDVoters(t)
-	id := fmt.Sprintf("node-x%d", time.Now().UnixNano()%1_000_000_000)
 	compose := []string{"compose", "-f", "deploy/compose/extra-node.yml"}
 	env := []string{"EXTRA_NODE=" + id}
 	run(t, env, "docker", append(compose, "down", "-v")...)

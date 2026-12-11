@@ -404,7 +404,7 @@ func (a *Agent) dropOldReplicas(ctx context.Context, place Placement) error {
 			continue
 		}
 		held := a.acks.heldBy(old)
-		ready := true
+		var covered []string
 		for _, name := range held {
 			current := 0
 			for _, h := range a.acks.holders(name) {
@@ -412,16 +412,15 @@ func (a *Agent) dropOldReplicas(ctx context.Context, place Placement) error {
 					current++
 				}
 			}
-			if current < need {
-				ready = false
-				break
+			if current >= need {
+				covered = append(covered, name)
 			}
 		}
-		if !ready {
+		if len(covered) == 0 {
 			continue
 		}
-		refs := make([]*backupv1.FileRef, 0, len(held))
-		for _, name := range held {
+		refs := make([]*backupv1.FileRef, 0, len(covered))
+		for _, name := range covered {
 			k, _ := KindOf(name)
 			refs = append(refs, &backupv1.FileRef{Kind: kindProto(k), Name: name})
 		}
@@ -429,8 +428,10 @@ func (a *Agent) dropOldReplicas(ctx context.Context, place Placement) error {
 			errs = append(errs, fmt.Errorf("release old replica %s: %w", old, err))
 			continue
 		}
-		a.acks.dropReplica(old)
-		a.log.Info("old backup replica released after the new replicas confirmed", "replica", old, "files", len(held))
+		for _, name := range covered {
+			a.acks.set(name, old, false)
+		}
+		a.log.Info("old backup replica released the files its successors confirmed", "replica", old, "released", len(covered), "kept_until_retention", len(held)-len(covered))
 	}
 	errs = append(errs, a.acks.save())
 	return errors.Join(errs...)

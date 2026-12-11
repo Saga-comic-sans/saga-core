@@ -377,13 +377,14 @@ func TestReplacementReplicaThenOldReleased(t *testing.T) {
 	a := h.nodes["node-a"]
 	stop := h.run(context.Background(), a)
 	defer stop()
-	base := BaseName(time.Now(), seg(1))
-	h.archive(a, base, []byte("base"))
 	h.archive(a, seg(1), []byte("1"))
+	base := BaseName(time.Now(), seg(2))
+	h.archive(a, base, []byte("base"))
 	h.archive(a, seg(2), []byte("2"))
+	h.archive(a, seg(3), []byte("3"))
 	before := h.members().Placement("node-a").Replicas
 	for _, r := range before {
-		eventually(t, r+" has 3 files", func() bool { return len(stored(h.nodes[r], "node-a")) == 3 })
+		eventually(t, r+" has 4 files", func() bool { return len(stored(h.nodes[r], "node-a")) == 4 })
 	}
 	var newcomer string
 	for i := 0; i < 50 && newcomer == ""; i++ {
@@ -404,10 +405,14 @@ func TestReplacementReplicaThenOldReleased(t *testing.T) {
 			released = r
 		}
 	}
-	eventually(t, newcomer+" receives node-a's backups", func() bool { return len(stored(n, "node-a")) == 3 })
-	eventually(t, released+" released its copy", func() bool { return len(stored(h.nodes[released], "node-a")) == 0 })
+	fromBase := []string{seg(2), seg(3), base}
+	slices.Sort(fromBase)
+	eventually(t, newcomer+" receives the latest base and later wal", func() bool { return slices.Equal(stored(n, "node-a"), fromBase) })
+	eventually(t, released+" released what its successor confirmed", func() bool {
+		return slices.Equal(stored(h.nodes[released], "node-a"), []string{seg(1)})
+	})
 	for _, r := range after {
-		if len(stored(h.nodes[r], "node-a")) != 3 {
+		if r != newcomer && len(stored(h.nodes[r], "node-a")) != 4 {
 			t.Fatalf("%s holds %v after the handover", r, stored(h.nodes[r], "node-a"))
 		}
 	}
