@@ -3,11 +3,15 @@
 Server data is fetched and cached by **TanStack Query** through **one typed API client**. Each feature owns five files under `api/`,
 created by the generator. Types come from `@/shared/api/schema.gen.ts`, generated from the OpenAPI spec ([contracts](../contracts.md)).
 
-## 1. The API client (target)
+## 1. The API client
 
-`src/shared/api/client.ts` is the only code that calls `fetch` (**checked**). It sets the base URL `/api/v1`, sends credentials,
-parses the error envelope into an `ApiError { status, code, message, fields }`, and exposes typed `GET/POST/PATCH/PUT/DELETE`.
-The typed client library is added by a separate issue (needs the owner's yes). Until it lands, features keep using the legacy `src/api` mock layer.
+`src/shared/api/client.ts` is the only code that calls `fetch` (**checked**). It is an `openapi-fetch` client typed by `schema.gen.ts`
+(`createClient<paths>`), with base URL `/api/v1` and `credentials: 'include'`. Import it as `@/shared/api/client`, only in a feature's `api/service.ts`.
+
+- Any non-2xx response is thrown as `ApiError { status, code, message, fields }`, parsed from the error envelope (`fields` on 422).
+- A 401 first calls `redirectToSignIn()` (the single place that sends the user to `/login?next=…`), then throws.
+- So after `await client.GET(...)` returns, `data` is set: the service returns `data!`. Worked example: `features/health`.
+- Legacy features keep using the `src/api` mock layer until they move.
 
 ## 2. The five files
 
