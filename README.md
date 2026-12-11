@@ -78,9 +78,10 @@ backend/                         everything Go (one module: github.com/hikiuzrx/
   proto/, gen/                   protobuf sources and generated Go/gRPC code
   events/v1                      event JSON schemas
   test/{integration,chaos}       tests
+  docker/                        Dockerfiles: node, pd, migrate (build context backend/)
   go.mod, sqlc.yaml, buf.yaml    module and codegen config
 web/                             Next.js app
-deploy/                          compose, Dockerfiles, NATS configs, dev PKI, backup
+deploy/                          compose, web Dockerfile, NATS configs, dev PKI, backup
 docs/                            architecture and ADRs
 Makefile                         entry point for the whole stack (run from the repo root)
 ```

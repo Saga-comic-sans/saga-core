@@ -206,13 +206,14 @@ contracts. They are not internal details of either binary.
 │   ├── test/
 │   │   ├── integration/       integration tests (empty)
 │   │   └── chaos/             failure tests (empty)
+│   ├── docker/                Dockerfiles: node, pd, migrate (build context backend/)
 │   ├── go.mod, go.sum         Go module
 │   ├── sqlc.yaml              sqlc config (pgx/v5, uuid as google/uuid.UUID)
 │   └── buf.yaml, buf.gen.yaml protobuf lint and generation config
 ├── web/                       Next.js app (App Router, TypeScript)
 ├── deploy/
 │   ├── compose/               docker-compose.yml: hub + 3 hospitals, 19 containers
-│   ├── docker/                Dockerfiles: node, pd, migrate (context backend/), web (context web/)
+│   ├── docker/                web Dockerfile (build context web/)
 │   ├── nats/                  hub.conf and leaf.conf
 │   ├── pki/                   gen-dev-certs.sh (output in pki/out, gitignored)
 │   └── backup/                backup tooling (empty)
