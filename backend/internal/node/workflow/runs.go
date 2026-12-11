@@ -391,6 +391,9 @@ func (s *Service) Fulfil(ctx context.Context, id uuid.UUID) (Run, error) {
 		if err != nil {
 			return err
 		}
+		if err := s.requireExecutor(ctx, tx, a, w); err != nil {
+			return err // fulfil runs the workflow's fulfil steps: executors only, like launch and answer
+		}
 		if err := s.d.Repo.SetRunStatus(ctx, tx, id, RunFulfilled, now); err != nil {
 			return err
 		}

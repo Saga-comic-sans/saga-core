@@ -493,6 +493,18 @@ func TestExecutorsOnly(t *testing.T) {
 	if _, err := b.svc.Respond(domain.WithActor(context.Background(), other), run.ID, workflow.RunAccepted, ""); !errors.Is(err, domain.ErrForbidden) {
 		t.Fatalf("answering without the role: want forbidden, got %v", err)
 	}
+	bBanker := domain.Actor{StaffID: uuid.New(), Name: "Head of blood bank, B"}
+	b.roles[bBanker.StaffID] = "Head of blood bank"
+	if _, err := b.svc.Respond(domain.WithActor(context.Background(), bBanker), run.ID, workflow.RunAccepted, ""); err != nil {
+		t.Fatal(err)
+	}
+	deliver(t, net, b)
+	if _, err := a.svc.Fulfil(domain.WithActor(context.Background(), nurse), run.ID); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("nurse fulfilling a blood bank run: want forbidden, got %v", err)
+	}
+	if _, err := a.svc.Fulfil(domain.WithActor(context.Background(), banker), run.ID); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestNearestFirstAsksNextOnDecline(t *testing.T) {
