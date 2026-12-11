@@ -88,7 +88,7 @@ checked). A push is accepted only if every check passes:
 
 | Check | Refusal |
 |---|---|
-| Caller is the owner, or the owner is offline (re-replication by a holder) | `PermissionDenied` |
+| Caller is the owner's `backup` identity (any valid intermediate for that node ID) | `PermissionDenied` |
 | This node is a current replica of the owner | `PermissionDenied` |
 | Received bytes match the sidecar's size and ciphertext SHA-256 | `DataLoss` |
 | `sigs.Verify` with `wantNode = owner` | `PermissionDenied` |
@@ -96,7 +96,12 @@ checked). A push is accepted only if every check passes:
 | Owner quota (`BACKUP_QUOTA_BYTES`) | `ResourceExhausted`, reported in health |
 
 The file and sidecar are fsynced before the ack. `Delete` is accepted from the
-owner only.
+owner only. `ListBackups` and `Fetch` are accepted from the owner's `backup`
+identity (so a re-admitted owner with a new intermediate can read its backups)
+and from current replicas of that owner (re-replication); everyone else is
+refused. Stored files are re-verified on listing against the chain at signing
+time, without the revocation list, so revoking a destroyed node's old
+intermediate does not invalidate the backups it signed before.
 
 The sender keeps one worker per replica with its own capped backoff (1 s to
 30 s), so a slow or absent replica never blocks the others. Acks are persisted
@@ -130,10 +135,10 @@ On every PD snapshot and every 2 s tick:
   the old replica. Files the new replicas never received (older than the latest
   base) stay on the old replica until retention removes them, so no file ever
   drops below RF valid copies.
-- **Owner offline** (removed, revoked, or down longer than `down_grace`): every
-  holder pushes its latest base and later files to the current replicas that
-  lack them; a holder that is no longer a replica deletes its copy only after
-  the current replicas confirm valid copies.
+- **Owner offline** (removed, revoked, or down longer than `down_grace`): each
+  current replica pulls the latest base and later files it lacks from the
+  other holders (`ListBackups` + `Fetch`, verified). Holders that are no longer
+  replicas keep their copies until the owner is back and releases them.
 
 ## Retention
 

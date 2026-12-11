@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -35,6 +36,7 @@ type AgentConfig struct {
 	Queue       Queue
 	Storage     Storage
 	Protector   Protector
+	Roots       *x509.CertPool
 	Members     *Members
 	Dial        Dialer
 	Server      *Server
@@ -455,86 +457,74 @@ func (a *Agent) rereplicate(ctx context.Context) error {
 }
 
 func (a *Agent) rereplicateOwner(ctx context.Context, owner string) error {
-	stored, err := a.cfg.Storage.List(owner)
+	place := a.cfg.Members.Placement(owner)
+	if !slices.Contains(place.Replicas, a.cfg.Self) {
+		return nil
+	}
+	have := map[string]bool{}
+	if stored, err := a.cfg.Storage.List(owner); err == nil {
+		for _, f := range stored {
+			have[f.Name] = true
+		}
+	}
+	var errs []error
+	for _, c := range a.cfg.Members.Candidates() {
+		if c.NodeID == a.cfg.Self || c.NodeID == owner {
+			continue
+		}
+		client, err := a.cfg.Dial.Client(c.NodeID)
+		if err != nil {
+			continue
+		}
+		lctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		resp, err := client.ListBackups(lctx, &backupv1.ListBackupsRequest{Owner: owner})
+		cancel()
+		if err != nil {
+			continue
+		}
+		files := make([]ReadyFile, 0, len(resp.GetEntries()))
+		for _, e := range resp.GetEntries() {
+			if e.GetValid() {
+				files = append(files, ReadyFile{Name: e.GetName(), Kind: kindFrom(e.GetKind()), Size: e.GetSize()})
+			}
+		}
+		SortFiles(files)
+		latest := ""
+		for _, f := range files {
+			if f.Kind == KindBase {
+				latest = f.Name
+			}
+		}
+		for _, f := range files {
+			if have[f.Name] || (latest != "" && sortKey(f.Name) < sortKey(latest)) {
+				continue
+			}
+			if err := a.pull(ctx, client, owner, f); err != nil {
+				errs = append(errs, fmt.Errorf("pull %s/%s from %s: %w", owner, f.Name, c.NodeID, err))
+				break
+			}
+			have[f.Name] = true
+			a.log.Info("backup pulled from a surviving holder", "owner", owner, "holder", c.NodeID, "file", f.Name)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (a *Agent) pull(ctx context.Context, client backupv1.BackupServiceClient, owner string, f ReadyFile) error {
+	tmp, err := os.CreateTemp(a.cfg.Queue.Peers(), ".pull-*")
 	if err != nil {
 		return err
 	}
-	files := make([]ReadyFile, 0, len(stored))
-	for _, s := range stored {
-		files = append(files, ReadyFile{Name: s.Name, Kind: s.Kind, Size: s.Size})
+	defer os.Remove(tmp.Name())
+	defer tmp.Close()
+	sc, err := FetchTo(ctx, client, owner, f.Kind, f.Name, tmp, a.cfg.Roots)
+	if err != nil {
+		return err
 	}
-	SortFiles(files)
-	latest := ""
-	for _, f := range files {
-		if f.Kind == KindBase {
-			latest = f.Name
-		}
+	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+		return err
 	}
-	var wanted []ReadyFile
-	for _, f := range files {
-		if latest == "" || sortKey(f.Name) >= sortKey(latest) {
-			wanted = append(wanted, f)
-		}
-	}
-	place := a.cfg.Members.Placement(owner)
-	copies := map[string]int{}
-	var errs []error
-	for _, r := range place.Replicas {
-		if r == a.cfg.Self {
-			for _, f := range wanted {
-				copies[f.Name]++
-			}
-			continue
-		}
-		have, err := a.listValid(ctx, r, owner)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		client, err := a.cfg.Dial.Client(r)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		for _, f := range wanted {
-			if !have[f.Name] {
-				rd, sc, err := a.cfg.Storage.Get(owner, f.Kind, f.Name)
-				if err != nil {
-					errs = append(errs, err)
-					break
-				}
-				b, _ := json.Marshal(sc)
-				err = pushReader(ctx, client, owner, f.Kind, f.Name, rd, b)
-				rd.Close()
-				if gap, ok := GapFrom(err); ok {
-					errs = append(errs, fmt.Errorf("%s reports a gap at %s", r, gap))
-					break
-				}
-				if err != nil {
-					errs = append(errs, err)
-					break
-				}
-				a.log.Info("backup copied to new replica", "owner", owner, "replica", r, "file", f.Name)
-			}
-			copies[f.Name]++
-		}
-	}
-	if slices.Contains(place.Replicas, a.cfg.Self) || len(errs) > 0 {
-		return errors.Join(errs...)
-	}
-	need := min(place.RF, len(place.Replicas))
-	for _, f := range wanted {
-		if copies[f.Name] < need {
-			return nil
-		}
-	}
-	for _, f := range wanted {
-		if err := a.cfg.Storage.Delete(owner, f.Kind, f.Name); err != nil {
-			return err
-		}
-	}
-	a.log.Info("released copies of an offline owner after its new replicas confirmed", "owner", owner, "files", len(wanted))
-	return nil
+	return a.cfg.Storage.Put(owner, f.Kind, f.Name, tmp, sc.Size, sc)
 }
 
 func (a *Agent) listValid(ctx context.Context, replica, owner string) (map[string]bool, error) {

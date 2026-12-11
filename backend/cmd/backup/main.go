@@ -116,6 +116,7 @@ func run() error {
 	agent, err = backup.NewAgent(backup.AgentConfig{
 		Self: cfg.NodeID, Queue: queue, Storage: storage, Members: members, Dial: dialer, Server: server, Logger: logger,
 		Protector: backup.Protector{Recipient: recipient, Signer: signer, Now: time.Now},
+		Roots:     roots,
 		Report:    pd.report,
 	})
 	if err != nil {

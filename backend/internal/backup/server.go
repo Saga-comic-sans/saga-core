@@ -151,8 +151,8 @@ func (s *Server) receive(stream chunkStream, kind Kind) (string, error) {
 	if k, err := KindOf(name); err != nil || k != kind {
 		return "", status.Errorf(codes.InvalidArgument, "%q is not a %s file", name, kind)
 	}
-	if caller != owner && s.cfg.View.Online(owner) {
-		return "", status.Errorf(codes.PermissionDenied, "%s may not push %s's backups while %s is online", caller, owner, owner)
+	if caller != owner {
+		return "", status.Errorf(codes.PermissionDenied, "only %s may push its backups, not %s", owner, caller)
 	}
 	if !slices.Contains(s.cfg.View.Placement(owner).Replicas, s.cfg.Self) {
 		return "", status.Errorf(codes.PermissionDenied, "%s is not a replica of %s", s.cfg.Self, owner)
@@ -271,11 +271,22 @@ func (s *Server) verify(owner string, f Stored) bool {
 	if _, err := io.Copy(h, r); err != nil {
 		return false
 	}
-	return sigs.Verify(sc, hex.EncodeToString(h.Sum(nil)), s.cfg.Roots, owner, s.cfg.View.CheckRevocation) == nil
+	return sigs.Verify(sc, hex.EncodeToString(h.Sum(nil)), s.cfg.Roots, owner, nil) == nil
+}
+
+func (s *Server) mayRead(ctx context.Context, owner string) error {
+	caller, err := callerNode(ctx)
+	if err != nil {
+		return err
+	}
+	if caller == owner || slices.Contains(s.cfg.View.Placement(owner).Replicas, caller) {
+		return nil
+	}
+	return status.Errorf(codes.PermissionDenied, "%s is neither %s nor one of its current replicas", caller, owner)
 }
 
 func (s *Server) ListBackups(ctx context.Context, req *backupv1.ListBackupsRequest) (*backupv1.ListBackupsResponse, error) {
-	if _, err := callerNode(ctx); err != nil {
+	if err := s.mayRead(ctx, req.GetOwner()); err != nil {
 		return nil, err
 	}
 	files, err := s.cfg.Storage.List(req.GetOwner())
@@ -297,7 +308,7 @@ func (s *Server) ListBackups(ctx context.Context, req *backupv1.ListBackupsReque
 }
 
 func (s *Server) Fetch(req *backupv1.FetchRequest, stream backupv1.BackupService_FetchServer) error {
-	if _, err := callerNode(stream.Context()); err != nil {
+	if err := s.mayRead(stream.Context(), req.GetOwner()); err != nil {
 		return err
 	}
 	kind := kindFrom(req.GetKind())
