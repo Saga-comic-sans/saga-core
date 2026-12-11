@@ -246,7 +246,7 @@ func (s *Server) checkContiguity(owner, seg string) error {
 		return status.Error(codes.Internal, err.Error())
 	}
 	for _, f := range stored {
-		if f.Kind == KindWAL && Timeline(f.Name) == Timeline(seg) && f.Name < seg {
+		if f.Kind == KindWAL && IsSegment(f.Name) && Timeline(f.Name) == Timeline(seg) && f.Name < seg {
 			return status.Error(codes.FailedPrecondition, gapPrefix+prev)
 		}
 	}

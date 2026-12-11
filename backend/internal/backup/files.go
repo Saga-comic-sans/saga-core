@@ -31,7 +31,8 @@ const (
 )
 
 var (
-	walName  = regexp.MustCompile(`^[0-9A-F]{24}$`)
+	walName  = regexp.MustCompile(`^([0-9A-F]{24}(\.[0-9A-F]{8}\.backup|\.partial)?|[0-9A-F]{8}\.history)$`)
+	segName  = regexp.MustCompile(`^[0-9A-F]{24}$`)
 	baseName = regexp.MustCompile(`^base-[0-9]{8}T[0-9]{6}Z-[0-9A-F]{24}$`)
 )
 
@@ -55,7 +56,12 @@ func BaseStart(name string) string { return name[len(name)-24:] }
 
 func Timeline(seg string) string { return seg[:8] }
 
+func IsSegment(name string) bool { return segName.MatchString(name) }
+
 func PrevSegment(seg string) (string, bool) {
+	if !IsSegment(seg) {
+		return "", false
+	}
 	log, err1 := strconv.ParseUint(seg[8:16], 16, 32)
 	n, err2 := strconv.ParseUint(seg[16:24], 16, 32)
 	if err1 != nil || err2 != nil {

@@ -486,3 +486,25 @@ func TestArchiveNeverBlocksOnNetwork(t *testing.T) {
 		return len(files) == 9 && a.agent.Health().QueueSize == 9
 	})
 }
+
+func TestKindOf(t *testing.T) {
+	for name, want := range map[string]Kind{
+		"000000010000000000000004":                       KindWAL,
+		"000000010000000000000004.00000028.backup":       KindWAL,
+		"00000002.history":                               KindWAL,
+		"000000010000000000000004.partial":               KindWAL,
+		"base-20261211T202721Z-000000010000000000000003": KindBase,
+	} {
+		if got, err := KindOf(name); err != nil || got != want {
+			t.Errorf("%s: %v %v", name, got, err)
+		}
+	}
+	for _, bad := range []string{"../etc/passwd", "00000001000000000000000g", "x.history", "base-x"} {
+		if _, err := KindOf(bad); err == nil {
+			t.Errorf("%s accepted", bad)
+		}
+	}
+	if _, ok := PrevSegment("00000002.history"); ok {
+		t.Error("a history file has no previous segment")
+	}
+}
