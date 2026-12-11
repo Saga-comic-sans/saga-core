@@ -244,9 +244,9 @@ func (s *Service) AddComment(ctx context.Context, id uuid.UUID, in NewComment) (
 			return err
 		}
 		for _, m := range c.Mentions {
-			n := Notification{ID: s.ids.New(), StaffID: &m, Kind: "record", Title: a.Name + " mentioned you on " + p.Name(),
-				Body: cut(c.Body, 140), Href: "/patients/" + id.String(), At: now}
-			if err := s.repo.InsertNotification(ctx, tx, n); err != nil {
+			n := domain.Notice{StaffID: &m, Kind: domain.NoticeRecord, Title: a.Name + " mentioned you on " + p.Name(),
+				Body: cut(c.Body, 140), Href: "/patients/" + id.String()}
+			if err := s.notify.Notify(ctx, tx, n); err != nil {
 				return err
 			}
 		}
@@ -316,10 +316,10 @@ func (s *Service) AddVital(ctx context.Context, id uuid.UUID, v Vital) (Vital, e
 			return err
 		}
 		if v.State == "critical" {
-			n := Notification{ID: s.ids.New(), StaffID: p.AttendingID, Kind: "alert",
+			n := domain.Notice{StaffID: p.AttendingID, Kind: domain.NoticeAlert,
 				Title: strings.TrimSpace("Critical " + strings.ToLower(v.Label) + ": " + v.Value + " " + v.Unit),
-				Body:  p.Name() + " · " + p.Ward, Href: "/patients/" + id.String(), At: now}
-			if err := s.repo.InsertNotification(ctx, tx, n); err != nil {
+				Body:  p.Name() + " · " + p.Ward, Href: "/patients/" + id.String()}
+			if err := s.notify.Notify(ctx, tx, n); err != nil {
 				return err
 			}
 		}

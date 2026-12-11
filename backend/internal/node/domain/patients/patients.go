@@ -156,7 +156,7 @@ type Person struct {
 	Name string
 }
 
-// Notification is an in-app notification row.
+// Notification is an in-app notification this module asks the Notifier for.
 type Notification struct {
 	ID          uuid.UUID
 	StaffID     *uuid.UUID // nil = everyone on this node
@@ -243,7 +243,6 @@ type Repo interface {
 	InsertShare(ctx context.Context, tx domain.Tx, s Share) error
 	RevokeShare(ctx context.Context, tx domain.Tx, id uuid.UUID, at time.Time) error
 
-	InsertNotification(ctx context.Context, tx domain.Tx, n Notification) error
 	InsertOutbox(ctx context.Context, tx domain.Tx, e OutboxEvent) error
 }
 
@@ -267,13 +266,15 @@ type Service struct {
 	clock domain.Clock
 	ids   domain.IDs
 	blobs Blobs
+	// notify creates mention and alert notifications (preferences, live event).
+	notify domain.Notifier
 
 	presence presence
 }
 
 // NewService wires the module.
-func NewService(txr domain.TxRunner, repo Repo, audit domain.Auditor, clock domain.Clock, ids domain.IDs, blobs Blobs) *Service {
-	return &Service{txr: txr, repo: repo, audit: audit, clock: clock, ids: ids, blobs: blobs}
+func NewService(txr domain.TxRunner, repo Repo, audit domain.Auditor, clock domain.Clock, ids domain.IDs, blobs Blobs, notify domain.Notifier) *Service {
+	return &Service{txr: txr, repo: repo, audit: audit, clock: clock, ids: ids, blobs: blobs, notify: notify}
 }
 
 // patientEntry is an audit entry by a about patient p.

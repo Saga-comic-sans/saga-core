@@ -6,11 +6,14 @@ import (
 	"log/slog"
 	"net/http"
 
+	eventsapi "github.com/hikiuzrx/saga/internal/node/api/events"
 	"github.com/hikiuzrx/saga/internal/node/api/gen"
 	identityapi "github.com/hikiuzrx/saga/internal/node/api/identity"
+	notificationsapi "github.com/hikiuzrx/saga/internal/node/api/notifications"
 	patientsapi "github.com/hikiuzrx/saga/internal/node/api/patients"
 	platformapi "github.com/hikiuzrx/saga/internal/node/api/platform"
 	recordsapi "github.com/hikiuzrx/saga/internal/node/api/records"
+	resourcesapi "github.com/hikiuzrx/saga/internal/node/api/resources"
 	"github.com/hikiuzrx/saga/internal/node/domain"
 )
 
@@ -24,6 +27,9 @@ const BasePath = "/api/v1"
 type Server struct {
 	*identityapi.Identity
 	*platformapi.Platform
+	*resourcesapi.Resources
+	*notificationsapi.Notifications
+	*eventsapi.Events
 	*patientsapi.Patients
 	*recordsapi.Records
 	fallback

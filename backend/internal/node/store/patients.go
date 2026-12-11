@@ -453,17 +453,6 @@ func (s *Store) RevokeShare(ctx context.Context, tx domain.Tx, id uuid.UUID, now
 	return mapErr(s.Q(tx).RevokeShare(ctx, sqlc.RevokeShareParams{ID: id, RevokedAt: at(now)}))
 }
 
-// InsertNotification implements patients.Repo.
-func (s *Store) InsertNotification(ctx context.Context, tx domain.Tx, n patients.Notification) error {
-	var href *string
-	if n.Href != "" {
-		href = &n.Href
-	}
-	return mapErr(s.Q(tx).InsertNotification(ctx, sqlc.InsertNotificationParams{
-		ID: n.ID, StaffID: pgUUID(n.StaffID), Kind: n.Kind, Title: n.Title, Body: n.Body, Href: href, At: n.At,
-	}))
-}
-
 // InsertOutbox implements patients.Repo.
 func (s *Store) InsertOutbox(ctx context.Context, tx domain.Tx, e patients.OutboxEvent) error {
 	return mapErr(s.Q(tx).InsertOutbox(ctx, sqlc.InsertOutboxParams{

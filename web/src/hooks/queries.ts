@@ -1,6 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import * as resources from "@/api/resources";
 import * as network from "@/api/network";
 import * as workflows from "@/api/workflows";
 import * as insights from "@/api/insights";
@@ -9,13 +8,11 @@ import * as assistant from "@/api/assistant";
 import type { DepartmentId, Workflow } from "@/mocks/types";
 
 export const keys = {
-  resources: (dept: DepartmentId) => ["resources", dept] as const,
   hospitals: ["hospitals"] as const,
   workflows: ["workflows"] as const,
   workflow: (id: string) => ["workflow", id] as const,
   requests: ["requests"] as const,
   analytics: (dept: DepartmentId) => ["analytics", dept] as const,
-  notifications: ["notifications"] as const,
   search: (q: string, dept: DepartmentId) => ["search", q, dept] as const,
   threads: ["threads"] as const,
   thread: (id: string) => ["thread", id] as const,
@@ -24,42 +21,6 @@ export const keys = {
 const fail = (title: string) => (e: unknown) => toast.error(title, { description: e instanceof Error ? e.message : "Try again in a moment." });
 
 /* ----- Resources & network ----- */
-export const useResources = (dept: DepartmentId) => useQuery({ queryKey: keys.resources(dept), queryFn: () => resources.listResources(dept) });
-
-export function useSetShared(dept: DepartmentId) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, shared }: { id: string; shared: boolean }) => resources.setShared(id, shared),
-    onMutate: async ({ id, shared }) => {
-      await qc.cancelQueries({ queryKey: keys.resources(dept) });
-      const prev = qc.getQueryData<resources.ResourceSummary>(keys.resources(dept));
-      if (prev) qc.setQueryData(keys.resources(dept), { ...prev, items: prev.items.map((r) => (r.id === id ? { ...r, shared } : r)) });
-      return { prev };
-    },
-    onError: (e, _v, ctx) => {
-      if (ctx?.prev) qc.setQueryData(keys.resources(dept), ctx.prev);
-      fail("Could not update sharing")(e);
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.resources(dept) }),
-  });
-}
-
-export function useUpdateResource(dept: DepartmentId) {
-  const qc = useQueryClient();
-  return useMutation({ mutationFn: ({ id, patch }: { id: string; patch: Parameters<typeof resources.updateResource>[1] }) => resources.updateResource(id, patch), onSuccess: () => qc.invalidateQueries({ queryKey: keys.resources(dept) }) });
-}
-
-export function useCreateResource(dept: DepartmentId) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: resources.createResource,
-    onSuccess: (r) => {
-      qc.invalidateQueries({ queryKey: keys.resources(dept) });
-      toast.success(`${r.name} added`, { description: `${r.code} · ${r.location}` });
-    },
-  });
-}
-
 export const useHospitals = () => useQuery({ queryKey: keys.hospitals, queryFn: network.listHospitals, refetchInterval: 30_000 });
 
 /* ----- Workflows ----- */
@@ -116,12 +77,6 @@ export function useRespondRequest() {
 
 /* ----- Insights, settings ----- */
 export const useAnalytics = (dept: DepartmentId) => useQuery({ queryKey: keys.analytics(dept), queryFn: () => insights.getAnalytics(dept) });
-export const useNotifications = () => useQuery({ queryKey: keys.notifications, queryFn: insights.listNotifications, refetchInterval: 20_000 });
-
-export function useMarkRead() {
-  const qc = useQueryClient();
-  return useMutation({ mutationFn: insights.markNotificationsRead, onSuccess: () => qc.invalidateQueries({ queryKey: keys.notifications }) });
-}
 
 export const useSearch = (q: string, dept: DepartmentId) => useQuery({ queryKey: keys.search(q, dept), queryFn: () => search(q, dept), enabled: q.trim().length > 0, placeholderData: keepPreviousData });
 
