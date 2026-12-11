@@ -22,14 +22,15 @@ import { signOut } from "@/api/auth";
 import { useMe, useRequests } from "@/hooks/queries";
 import { useTheme } from "@/stores/ui";
 import { cx } from "@/lib/cx";
+import { useT, type MessageKey } from "@/i18n";
 
-const NAV: { to: "/patients" | "/resources" | "/analytics" | "/network" | "/workflows" | "/assistant"; label: string; icon: Icon; key: string }[] = [
-  { to: "/patients", label: "Patients", icon: UsersIcon, key: "P" },
-  { to: "/resources", label: "Resources", icon: FirstAidKitIcon, key: "R" },
-  { to: "/analytics", label: "Analytics", icon: ChartLineUpIcon, key: "A" },
-  { to: "/network", label: "Network", icon: MapTrifoldIcon, key: "N" },
-  { to: "/workflows", label: "Workflows", icon: FlowArrowIcon, key: "W" },
-  { to: "/assistant", label: "Assistant", icon: ChatCircleDotsIcon, key: "I" },
+const NAV: { to: "/patients" | "/resources" | "/analytics" | "/network" | "/workflows" | "/assistant"; label: MessageKey; icon: Icon; key: string }[] = [
+  { to: "/patients", label: "nav.patients", icon: UsersIcon, key: "P" },
+  { to: "/resources", label: "nav.resources", icon: FirstAidKitIcon, key: "R" },
+  { to: "/analytics", label: "nav.analytics", icon: ChartLineUpIcon, key: "A" },
+  { to: "/network", label: "nav.network", icon: MapTrifoldIcon, key: "N" },
+  { to: "/workflows", label: "nav.workflows", icon: FlowArrowIcon, key: "W" },
+  { to: "/assistant", label: "nav.assistant", icon: ChatCircleDotsIcon, key: "I" },
 ];
 
 const item =
@@ -38,7 +39,7 @@ const item =
 function NavItem({ to, label, icon: I, shortcut, badge }: { to: string; label: string; icon: Icon; shortcut?: string; badge?: number }) {
   return (
     <Tooltip
-      placement="right"
+      placement="end"
       content={
         <span className="flex items-center gap-2">
           {label}
@@ -50,9 +51,9 @@ function NavItem({ to, label, icon: I, shortcut, badge }: { to: string; label: s
         {({ isActive }) => (
           <>
             <I size={22} weight={isActive ? "fill" : "regular"} className={isActive ? "text-primary" : undefined} />
-            {isActive && <span className="absolute -right-[11px] top-1/2 h-6 w-1 -translate-y-1/2 rounded-full bg-primary" aria-hidden />}
+            {isActive && <span className="absolute -end-[11px] top-1/2 h-6 w-1 -translate-y-1/2 rounded-full bg-primary" aria-hidden />}
             {!!badge && (
-              <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-micro text-primary-foreground ring-2 ring-card">
+              <span className="absolute end-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-micro text-primary-foreground ring-2 ring-card">
                 {badge}
               </span>
             )}
@@ -65,6 +66,7 @@ function NavItem({ to, label, icon: I, shortcut, badge }: { to: string; label: s
 
 /** The floating glass nav rail (Figma: SAGA/Nav rail). */
 export function NavRail() {
+  const t = useT();
   const navigate = useNavigate();
   const { theme, setTheme } = useTheme();
   const { data: me } = useMe();
@@ -73,18 +75,18 @@ export function NavRail() {
   const dark = theme === "dark" || (theme === "system" && typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches);
 
   return (
-    <nav aria-label="Main" className="fixed bottom-6 left-6 top-6 z-30 flex w-[60px] flex-col justify-between">
+    <nav aria-label={t("nav.main")} className="fixed bottom-6 start-6 top-6 z-30 flex w-[60px] flex-col justify-between">
       <div className="glass glass-specular flex flex-col items-center gap-1.5 rounded-full px-2.5 py-4">
-        <Link to="/patients" aria-label="SAGA home" className="mb-3 rounded-[6px] outline-none focus-visible:outline-2 focus-visible:outline-ring">
+        <Link to="/patients" aria-label={t("nav.home")} className="mb-3 rounded-[6px] outline-none focus-visible:outline-2 focus-visible:outline-ring">
           <LogoMark size={26} className="text-foreground" />
         </Link>
         {NAV.map((n) => (
-          <NavItem key={n.to} to={n.to} label={n.label} icon={n.icon} shortcut={n.key} badge={n.to === "/workflows" ? pending : undefined} />
+          <NavItem key={n.to} to={n.to} label={t(n.label)} icon={n.icon} shortcut={n.key} badge={n.to === "/workflows" ? pending : undefined} />
         ))}
-        <NavItem to="/settings" label="Settings" icon={GearIcon} shortcut="S" />
-        <Tooltip placement="right" content="New patient">
+        <NavItem to="/settings" label={t("nav.settings")} icon={GearIcon} shortcut="S" />
+        <Tooltip placement="end" content={t("nav.newPatient")}>
           <AriaButton
-            aria-label="New patient"
+            aria-label={t("nav.newPatient")}
             onPress={() => navigate({ to: "/patients", search: { new: 1 } })}
             className="mt-2 flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground outline-none transition-transform data-[pressed]:scale-95 data-[hovered]:shadow-island data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-ring"
           >
@@ -94,20 +96,20 @@ export function NavRail() {
       </div>
 
       <div className="glass glass-specular flex flex-col items-center gap-1.5 rounded-full px-2.5 py-3.5">
-        <Tooltip placement="right" content={me ? `${me.name} · ${me.title}` : "Profile"}>
-          <Link to="/settings" search={{ tab: "profile" }} aria-label="Profile" className={cx(item, "hover:bg-transparent")}>
+        <Tooltip placement="end" content={me ? `${me.name} · ${me.title}` : t("nav.profile")}>
+          <Link to="/settings" search={{ tab: "profile" }} aria-label={t("nav.profile")} className={cx(item, "hover:bg-transparent")}>
             {me ? <Avatar name={me.name} size="md" solid /> : <span className="size-8 rounded-full skeleton" />}
           </Link>
         </Tooltip>
         <span className="my-1 h-px w-6 bg-border" aria-hidden />
-        <Tooltip placement="right" content={dark ? "Light mode" : "Dark mode"}>
-          <AriaButton aria-label="Toggle theme" onPress={() => setTheme(dark ? "light" : "dark")} className={item}>
+        <Tooltip placement="end" content={dark ? t("nav.lightMode") : t("nav.darkMode")}>
+          <AriaButton aria-label={dark ? t("nav.lightMode") : t("nav.darkMode")} onPress={() => setTheme(dark ? "light" : "dark")} className={item}>
             {dark ? <SunIcon size={22} /> : <MoonIcon size={22} />}
           </AriaButton>
         </Tooltip>
-        <Tooltip placement="right" content="Sign out">
+        <Tooltip placement="end" content={t("nav.signOut")}>
           <AriaButton
-            aria-label="Sign out"
+            aria-label={t("nav.signOut")}
             onPress={async () => {
               await signOut();
               navigate({ to: "/login" });

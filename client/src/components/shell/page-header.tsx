@@ -21,6 +21,7 @@ import { ago } from "@/lib/format";
 import { useMarkRead, useNotifications } from "@/hooks/queries";
 import { useDepartment, usePalette } from "@/stores/ui";
 import { cx } from "@/lib/cx";
+import { useT, type MessageKey } from "@/i18n";
 import type { DepartmentId, Notification } from "@/mocks/types";
 
 /** Page header (Figma: SAGA/Header): title · ⌘K search · department switcher · notifications. */
@@ -41,27 +42,29 @@ export function PageHeader({ title, children, className }: { title: ReactNode; c
 }
 
 function CommandTrigger() {
+  const t = useT();
   const setOpen = usePalette((s) => s.setOpen);
   return (
     <AriaButton
       onPress={() => setOpen(true)}
-      className="hidden h-9 w-[300px] items-center gap-2 rounded-control border border-border bg-card pl-2.5 pr-1.5 text-body text-faint-foreground shadow-field outline-none transition-colors data-[hovered]:border-input data-[focus-visible]:outline-2 data-[focus-visible]:outline-ring lg:flex"
+      className="hidden h-9 w-[300px] items-center gap-2 rounded-control border border-border bg-card ps-2.5 pe-1.5 text-body text-faint-foreground shadow-field outline-none transition-colors data-[hovered]:border-input data-[focus-visible]:outline-2 data-[focus-visible]:outline-ring lg:flex"
     >
       <MagnifyingGlassIcon size={16} aria-hidden />
-      <span className="flex-1 truncate text-left">Search patients, records, hospitals…</span>
+      <span className="flex-1 truncate text-start">{t("header.search")}</span>
       <Kbd>⌘K</Kbd>
     </AriaButton>
   );
 }
 
 function DepartmentSwitcher() {
+  const t = useT();
   const { dept, setDept } = useDepartment();
   const Icon = DEPT_ICON[dept];
   return (
     <MenuTrigger>
       <AriaButton
-        aria-label="Switch department"
-        className="flex h-9 items-center gap-2 rounded-control border border-border bg-card pl-1.5 pr-2.5 shadow-field outline-none transition-colors data-[hovered]:border-input data-[pressed]:bg-muted data-[focus-visible]:outline-2 data-[focus-visible]:outline-ring"
+        aria-label={t("header.switchDept")}
+        className="flex h-9 items-center gap-2 rounded-control border border-border bg-card ps-1.5 pe-2.5 shadow-field outline-none transition-colors data-[hovered]:border-input data-[pressed]:bg-muted data-[focus-visible]:outline-2 data-[focus-visible]:outline-ring"
       >
         <span className="flex size-6 items-center justify-center rounded-[5px] bg-primary text-primary-foreground">
           <Icon size={14} weight="bold" />
@@ -72,12 +75,12 @@ function DepartmentSwitcher() {
         <CaretUpDownIcon size={14} className="text-faint-foreground" />
       </AriaButton>
       <Popover placement="bottom end" className="w-72">
-        <div className="px-3 pb-1 pt-3 text-label text-faint-foreground">Departments · CHU Alger</div>
+        <div className="px-3 pb-1 pt-3 text-label text-faint-foreground">{t("header.departments", { hospital: "CHU Alger" })}</div>
         <Menu
           aria-label="Departments"
           onAction={(k) => {
             setDept(k as DepartmentId);
-            toast(`Now viewing ${deptName(k as DepartmentId)}`, { description: "Every page is scoped to this department." });
+            toast(t("header.nowViewing", { dept: deptName(k as DepartmentId) }), { description: t("header.scoped") });
           }}
         >
           {departments.map((d) => {
@@ -92,7 +95,7 @@ function DepartmentSwitcher() {
                     <span className="text-body-strong">{d.name}</span>
                     <span className="text-meta text-faint-foreground">{d.beds} beds · {d.head}</span>
                   </span>
-                  {d.id === dept && <CheckIcon size={14} weight="bold" className="ml-auto" />}
+                  {d.id === dept && <CheckIcon size={14} weight="bold" className="ms-auto" />}
                 </span>
               </MenuItem>
             );
@@ -106,6 +109,7 @@ function DepartmentSwitcher() {
 const KIND_ICON = { request: FlowArrowIcon, alert: WarningCircleIcon, record: NotePencilIcon, sync: ShareNetworkIcon, system: ClockCounterClockwiseIcon } as const;
 
 function NotificationBell() {
+  const t = useT();
   const { data, isLoading } = useNotifications();
   const mark = useMarkRead();
   const navigate = useNavigate();
@@ -116,17 +120,17 @@ function NotificationBell() {
   };
   return (
     <DialogTrigger>
-      <AriaButton aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`} className="relative flex size-9 items-center justify-center rounded-full outline-none transition-colors data-[hovered]:bg-subtle data-[focus-visible]:outline-2 data-[focus-visible]:outline-ring">
+      <AriaButton aria-label={`${t("header.notifications")}${unread ? `, ${unread} unread` : ""}`} className="relative flex size-9 items-center justify-center rounded-full outline-none transition-colors data-[hovered]:bg-subtle data-[focus-visible]:outline-2 data-[focus-visible]:outline-ring">
         <BellIcon size={20} />
         {unread > 0 && (
-          <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-micro text-primary-foreground ring-2 ring-background">{unread}</span>
+          <span className="absolute end-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-micro text-primary-foreground ring-2 ring-background">{unread}</span>
         )}
       </AriaButton>
       <Popover placement="bottom end" className="w-[380px]">
         <div className="flex items-center justify-between px-4 pb-2 pt-3.5">
-          <span className="text-section">Notifications</span>
+          <span className="text-section">{t("header.notifications")}</span>
           <AriaButton isDisabled={!unread} onPress={() => mark.mutate(undefined)} className="rounded-control px-2 py-1 text-chip text-muted-foreground outline-none data-[hovered]:bg-subtle data-[disabled]:opacity-40">
-            Mark all as read
+            {t("header.markAllRead")}
           </AriaButton>
         </div>
         <ul className="max-h-[420px] overflow-y-auto px-1.5 pb-1.5">
@@ -159,4 +163,9 @@ function NotificationBell() {
       </Popover>
     </DialogTrigger>
   );
+}
+
+/** A translated page title (so route files stay hook-free at the call site). */
+export function PageTitle({ k }: { k: MessageKey }) {
+  return <>{useT()(k)}</>;
 }

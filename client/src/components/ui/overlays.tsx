@@ -23,7 +23,7 @@ import { IconButton } from "./button";
 
 export { DialogTrigger, MenuTrigger };
 
-export function Tooltip({ content, children, placement = "top", delay = 300 }: { content: ReactNode; children: ReactElement; placement?: "top" | "bottom" | "left" | "right"; delay?: number }) {
+export function Tooltip({ content, children, placement = "top", delay = 300 }: { content: ReactNode; children: ReactElement; placement?: "top" | "bottom" | "left" | "right" | "start" | "end"; delay?: number }) {
   return (
     <TooltipTrigger delay={delay} closeDelay={80}>
       {children}
@@ -32,8 +32,8 @@ export function Tooltip({ content, children, placement = "top", delay = 300 }: {
         offset={8}
         className="max-w-64 rounded-[7px] bg-foreground px-2.5 py-1.5 text-chip text-background shadow-modal data-[entering]:animate-fade-in"
       >
-        <OverlayArrow>
-          <svg width={8} height={8} viewBox="0 0 8 8" className="fill-foreground group-data-[placement=bottom]:rotate-180">
+        <OverlayArrow className="group">
+          <svg width={8} height={8} viewBox="0 0 8 8" className="fill-foreground group-data-[placement=bottom]:rotate-180 group-data-[placement=left]:-rotate-90 group-data-[placement=right]:rotate-90">
             <path d="M0 0 L4 4 L8 0" />
           </svg>
         </OverlayArrow>

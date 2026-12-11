@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { CloudCheckIcon, ExportIcon, FileArrowUpIcon, FunnelIcon, PlusIcon } from "@phosphor-icons/react";
-import { PageHeader } from "@/components/shell/page-header";
+import { PageHeader, PageTitle } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SearchField, Select } from "@/components/ui/fields";
@@ -69,7 +69,7 @@ function PatientsPage() {
 
   return (
     <>
-      <PageHeader title="Patients" />
+      <PageHeader title={<PageTitle k="nav.patients" />} />
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 text-body text-muted-foreground">

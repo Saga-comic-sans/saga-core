@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ArrowUpIcon, ChatCircleDotsIcon, CopyIcon, DropIcon, FirstAidKitIcon, HospitalIcon, NotePencilIcon, PaperPlaneTiltIcon, TrashIcon, UserIcon, XIcon, type Icon } from "@phosphor-icons/react";
-import { PageHeader } from "@/components/shell/page-header";
+import { PageHeader, PageTitle } from "@/components/shell/page-header";
 import { Button, IconButton } from "@/components/ui/button";
 import { Chip } from "@/components/ui/badges";
 import { SkeletonLines } from "@/components/ui/feedback";
@@ -95,7 +95,7 @@ function AssistantPage() {
 
   return (
     <>
-      <PageHeader title="Assistant" />
+      <PageHeader title={<PageTitle k="nav.assistant" />} />
       <div className="grid h-[calc(100dvh-140px)] min-h-[560px] grid-cols-[256px_1fr_300px] gap-4">
         <aside className={PANEL} aria-label="Conversations">
           <div className="p-3">

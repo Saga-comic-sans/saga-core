@@ -34,7 +34,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh bg-background">
       <NavRail />
-      <main className="pb-10 pl-[106px] pr-9 pt-6">{children}</main>
+      <main className="pb-10 ps-[106px] pe-9 pt-6">{children}</main>
       <CommandPalette />
     </div>
   );

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { BedIcon, DropIcon, HeartbeatIcon, PlusIcon, ShareNetworkIcon, StackIcon } from "@phosphor-icons/react";
-import { PageHeader } from "@/components/shell/page-header";
+import { PageHeader, PageTitle } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/badges";
@@ -41,7 +41,7 @@ function ResourcesPage() {
 
   return (
     <>
-      <PageHeader title="Resources" />
+      <PageHeader title={<PageTitle k="nav.resources" />} />
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 text-body text-muted-foreground">

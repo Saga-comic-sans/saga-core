@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Button as AriaButton } from "react-aria-components";
 import { toast } from "sonner";
 import { CloudCheckIcon, FlowArrowIcon, HospitalIcon } from "@phosphor-icons/react";
-import { PageHeader } from "@/components/shell/page-header";
+import { PageHeader, PageTitle } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/badges";
 import { SearchField } from "@/components/ui/fields";
@@ -49,7 +49,7 @@ function NetworkPage() {
 
   return (
     <>
-      <PageHeader title="Network" />
+      <PageHeader title={<PageTitle k="nav.network" />} />
       {isError && <ErrorState onRetry={() => refetch()} />}
       <div className="relative h-[calc(100dvh-130px)] min-h-[600px] overflow-hidden rounded-card border border-border">
         {isLoading && <div className="absolute inset-0 z-20 bg-muted"><PageLoader label="Connecting to the network" /></div>}

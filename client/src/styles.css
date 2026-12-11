@@ -10,6 +10,11 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
+  /* Arabic UI over Latin data (MRN, O−, e-mails, untranslated copy): each run resolves its own direction. */
+  [dir="rtl"] :where(p, span, td, th, li, label, h1, h2, h3, input, textarea, button, a) {
+    unicode-bidi: plaintext;
+  }
+
   *,
   ::before,
   ::after {

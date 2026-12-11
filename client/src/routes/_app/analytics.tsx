@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ArrowsLeftRightIcon, BedIcon, ClockIcon, DownloadSimpleIcon, UserPlusIcon, WarningCircleIcon } from "@phosphor-icons/react";
-import { PageHeader } from "@/components/shell/page-header";
+import { PageHeader, PageTitle } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Chip } from "@/components/ui/badges";
@@ -31,7 +31,7 @@ function AnalyticsPage() {
     toast.success("Report exported", { description: `saga-${dept}-analytics-2026.csv` });
   };
 
-  if (isError) return (<><PageHeader title="Analytics" /><ErrorState onRetry={() => refetch()} /></>);
+  if (isError) return (<><PageHeader title={<PageTitle k="nav.analytics" />} /><ErrorState onRetry={() => refetch()} /></>);
 
   const k = a?.kpis;
   const flowTotal = a?.flow.reduce((s, f) => s + f.count, 0) ?? 0;
@@ -39,7 +39,7 @@ function AnalyticsPage() {
 
   return (
     <>
-      <PageHeader title="Analytics" />
+      <PageHeader title={<PageTitle k="nav.analytics" />} />
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <span className="text-body text-muted-foreground">{deptName(dept)} at CHU Alger · January – December 2026</span>

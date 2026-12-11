@@ -15,7 +15,7 @@ import {
   UsersThreeIcon,
   WarningOctagonIcon,
 } from "@phosphor-icons/react";
-import { PageHeader } from "@/components/shell/page-header";
+import { PageHeader, PageTitle } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip, StatusDot } from "@/components/ui/badges";
@@ -62,7 +62,7 @@ function WorkflowsPage() {
 
   return (
     <>
-      <PageHeader title="Workflows" />
+      <PageHeader title={<PageTitle k="nav.workflows" />} />
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between border-b border-separator">
           <Tabs
