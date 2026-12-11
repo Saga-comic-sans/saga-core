@@ -64,6 +64,10 @@ ports are only reachable on the `saga-wan` network.
 
 Postgres credentials (dev): `saga` / `saga`, database `saga`.
 
+## AI environment
+
+Claude Code works under guardrails: rules in [guides/](guides/README.md) (index [AGENTS.md](AGENTS.md)), hooks in `.claude/`, architecture checkers, git hooks (`make hooks` once per clone) and one gate, `make check`. See [guides/general/ai-workflow.md](guides/general/ai-workflow.md).
+
 ## Layout
 
 ```

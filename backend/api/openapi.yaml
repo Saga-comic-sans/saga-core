@@ -1,0 +1,56 @@
+# The HTTP contract between the saga node and the web app. This file is the source:
+# Go types and the server interface are generated from it (make gen-openapi),
+# and so are the web TypeScript types (make gen-openapi-ts). Rules: guides/contracts.md.
+# Endpoints are added by issues; the shapes follow the node API document and web/src/mocks/types.ts.
+openapi: 3.0.3
+info:
+  title: saga node API
+  version: 0.1.0
+  description: "HTTP API served by one hospital node. Read-only skeleton: health check and the shared error envelope."
+servers:
+  - url: /api/v1
+paths:
+  /healthz:
+    servers:
+      - url: /
+    get:
+      operationId: getHealth
+      summary: Liveness and dependency status of this node
+      responses:
+        "200":
+          description: The node is up
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "503":
+          description: A dependency is down
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          example: ok
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          description: Stable machine code (invalid, unauthenticated, forbidden, second_factor_required, not_found, conflict, validation).
+          example: not_found
+        message:
+          type: string
+          example: Patient was not found on this node
+        fields:
+          type: object
+          additionalProperties:
+            type: string
+          description: Field name to message, present on validation errors.

@@ -1,0 +1,21 @@
+#!/bin/sh
+# Fast, offline gate. The full gate (Go tests, web build) runs in CI and via `make check`.
+# Rules: guides/general/quality-gates.md
+set -e
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$staged" ] && exit 0
+
+# 1. secrets: no env file other than .env.example, no obvious key material in the staged diff
+if printf '%s\n' "$staged" | grep -E '(^|/)\.env($|\.)' | grep -vq '\.env\.example$'; then
+  echo "pre-commit: refusing to commit an env file (only .env.example is tracked)." >&2
+  exit 1
+fi
+# vendored skills and design docs quote example keys on purpose: they are not scanned
+if git diff --cached -U0 -- . ':(exclude).claude/skills' ':(exclude)docs/superpowers' | grep -E '^\+' | grep -Eq -- '-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|sk_live_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{35}'; then
+  echo "pre-commit: the staged diff looks like it contains a secret. Remove it (use .env, never commit it)." >&2
+  exit 1
+fi
+
+echo "pre-commit: check-ai, check-arch, fmt-check"
+make -s check-ai check-arch fmt-check

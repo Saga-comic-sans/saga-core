@@ -1,0 +1,22 @@
+#!/bin/sh
+# Conventional subject line, no attribution trailers. Rules: guides/general/git-and-commits.md
+msg_file="$1"
+subject=$(sed -n '1p' "$msg_file")
+
+case "$subject" in
+  Merge\ *|Revert\ *|fixup!*|squash!*) ;;
+  *)
+    if ! printf '%s' "$subject" | grep -Eq '^(build|chore|ci|docs|feat|fix|hotfix|perf|refactor|revert|style|test)(\([a-z0-9._/-]+\))?!?: .{1,}$'; then
+      echo "commit-msg: subject must be '<type>(<scope>): <description>' (types: build chore ci docs feat fix hotfix perf refactor revert style test)." >&2
+      exit 1
+    fi
+    if [ "$(printf '%s' "$subject" | wc -c)" -gt 100 ]; then
+      echo "commit-msg: subject is longer than 100 characters." >&2
+      exit 1
+    fi
+    ;;
+esac
+if grep -Eiq '^(co-authored-by:|.*generated with \[?claude|🤖)' "$msg_file"; then
+  echo "commit-msg: attribution lines (Co-Authored-By / Generated with ...) are not allowed." >&2
+  exit 1
+fi

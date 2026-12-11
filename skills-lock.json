@@ -1,0 +1,256 @@
+{
+  "skills": {
+    "accessibility": {
+      "source": "addyosmani/web-quality-skills",
+      "commit": "afa8da942115f2961fdbfa80807ea0b232ff6c00",
+      "skillPath": "skills/accessibility",
+      "license": "MIT",
+      "treeHash": "sha256-46f1cb365a13f6b2809afbd78dfe97a8d866aa0eca455eb4391841ef2d7cf6fe"
+    },
+    "api-and-interface-design": {
+      "source": "addyosmani/agent-skills",
+      "commit": "57d90c8b288b6d87787e6451f24af6e095ef4488",
+      "skillPath": "skills/api-and-interface-design",
+      "license": "MIT",
+      "treeHash": "sha256-be61784cffeb20ae4bc8a9cef7ff6021688fe80f9787765bb55084c612e483b9"
+    },
+    "frontend-design": {
+      "source": "anthropics/skills",
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "skillPath": "skills/frontend-design",
+      "license": "Apache-2.0",
+      "treeHash": "sha256-7e9c2af00fd5b3144f49ce6fb1b16037b392ab9c2f049423b0b6114d99381ba2"
+    },
+    "golang-code-style": {
+      "source": "samber/cc-skills-golang",
+      "commit": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "skillPath": "skills/golang-code-style",
+      "license": "MIT",
+      "pruned": [
+        "evals/"
+      ],
+      "treeHash": "sha256-2bde336b2874860bda33620483330cd867238aea047fe1490aeb1318654328a7"
+    },
+    "golang-concurrency": {
+      "source": "samber/cc-skills-golang",
+      "commit": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "skillPath": "skills/golang-concurrency",
+      "license": "MIT",
+      "pruned": [
+        "evals/"
+      ],
+      "treeHash": "sha256-bf71bcc9728d2140d5b0cbc1ebd84f17461b015bb8ab7b8c6270b669e0068291"
+    },
+    "golang-context": {
+      "source": "samber/cc-skills-golang",
+      "commit": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "skillPath": "skills/golang-context",
+      "license": "MIT",
+      "pruned": [
+        "evals/"
+      ],
+      "treeHash": "sha256-28daa5e11973023ca798ae0ec15e632f84e03e9804e3d39cf6f6659c56b3baf0"
+    },
+    "golang-continuous-integration": {
+      "source": "samber/cc-skills-golang",
+      "commit": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "skillPath": "skills/golang-continuous-integration",
+      "license": "MIT",
+      "pruned": [
+        "evals/"
+      ],
+      "treeHash": "sha256-99d8e9dfef7a16bc9319a9383821a60f8befc2020003e491215cd6318aa08b78"
+    },
+    "golang-database": {
+      "source": "samber/cc-skills-golang",
+      "commit": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "skillPath": "skills/golang-database",
+      "license": "MIT",
+      "pruned": [
+        "evals/"
+      ],
+      "treeHash": "sha256-7fff7c83450c07c9fd23b6e30f2fb548e32686055f57645bcd93ae2bae19e53b"
+    },
+    "golang-error-handling": {
+      "source": "samber/cc-skills-golang",
+      "commit": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "skillPath": "skills/golang-error-handling",
+      "license": "MIT",
+      "pruned": [
+        "evals/"
+      ],
+      "treeHash": "sha256-ec1fcf8c2c1cb25f0920e0890344daf6d1e83e7d219aefae7776600bdbbc57a2"
+    },
+    "golang-grpc": {
+      "source": "samber/cc-skills-golang",
+      "commit": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "skillPath": "skills/golang-grpc",
+      "license": "MIT",
+      "pruned": [
+        "evals/"
+      ],
+      "treeHash": "sha256-71e87c23f5b0904262e9c7fdd9b3591ac9a7aeb61457614c62e26e5fa126e4e7"
+    },
+    "golang-lint": {
+      "source": "samber/cc-skills-golang",
+      "commit": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "skillPath": "skills/golang-lint",
+      "license": "MIT",
+      "pruned": [
+        "evals/"
+      ],
+      "treeHash": "sha256-20698b532a8e4cca16adee9e0a46df24558b228ffc21f6d542a2cae5e34b3a1f"
+    },
+    "golang-naming": {
+      "source": "samber/cc-skills-golang",
+      "commit": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "skillPath": "skills/golang-naming",
+      "license": "MIT",
+      "pruned": [
+        "evals/"
+      ],
+      "treeHash": "sha256-b83b340fd03d7749d32a91ee1a2c1b3a6331151624c4cbb786c7ae27d9ddb40b"
+    },
+    "golang-project-layout": {
+      "source": "samber/cc-skills-golang",
+      "commit": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "skillPath": "skills/golang-project-layout",
+      "license": "MIT",
+      "pruned": [
+        "evals/"
+      ],
+      "treeHash": "sha256-31daf3c2c6a388f9c09cf780592a131158048723875a5fb0bfb0255c586183e4"
+    },
+    "golang-security": {
+      "source": "samber/cc-skills-golang",
+      "commit": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "skillPath": "skills/golang-security",
+      "license": "MIT",
+      "pruned": [
+        "evals/"
+      ],
+      "treeHash": "sha256-434050dab20323db24d8ff98c36204085922e187c8ce346e8a6fbea07ace33c1"
+    },
+    "golang-stretchr-testify": {
+      "source": "samber/cc-skills-golang",
+      "commit": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "skillPath": "skills/golang-stretchr-testify",
+      "license": "MIT",
+      "pruned": [
+        "evals/"
+      ],
+      "treeHash": "sha256-0bc2a23bde106db986753735dbf5638f588e68ed46cc3daec331b9c3bfcae013"
+    },
+    "golang-structs-interfaces": {
+      "source": "samber/cc-skills-golang",
+      "commit": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "skillPath": "skills/golang-structs-interfaces",
+      "license": "MIT",
+      "pruned": [
+        "evals/"
+      ],
+      "treeHash": "sha256-182ae9c8950145ce830aabd483c993777c9319e030eb62de05de8f78aefe82d0"
+    },
+    "golang-testing": {
+      "source": "samber/cc-skills-golang",
+      "commit": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "skillPath": "skills/golang-testing",
+      "license": "MIT",
+      "pruned": [
+        "evals/"
+      ],
+      "treeHash": "sha256-068cc31e2c206a316a82ec11f321af97ddecdd34397cc0a82b35b99b4c295082"
+    },
+    "msw": {
+      "source": "thongdn-it/react-agent-skills",
+      "commit": "22b5ec4e4a1077e213bcf368bb2b6ed26c91d8e9",
+      "skillPath": "skills/msw",
+      "license": "MIT",
+      "treeHash": "sha256-5a6c111bd24ec92356a14b7769dd225f585b5b3ce775e651f47f3e25647a5a86"
+    },
+    "playwright-best-practices": {
+      "source": "currents-dev/playwright-best-practices-skill",
+      "commit": "0b75b5835a87de1fdd202ba965f3bc5a27738fdf",
+      "skillPath": "playwright-best-practices",
+      "license": "MIT",
+      "treeHash": "sha256-5cadd66719d7a6485ffee31607776ae794968fe420cf014583da99ab181f6658"
+    },
+    "security-and-hardening": {
+      "source": "addyosmani/agent-skills",
+      "commit": "57d90c8b288b6d87787e6451f24af6e095ef4488",
+      "skillPath": "skills/security-and-hardening",
+      "license": "MIT",
+      "treeHash": "sha256-739f8f5e1ca39ffebf3f231434f6cc7528f45cf48ad0b46543e263620d572b23"
+    },
+    "supabase-postgres-best-practices": {
+      "source": "supabase/agent-skills",
+      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+      "skillPath": "skills/supabase-postgres-best-practices",
+      "license": "MIT",
+      "treeHash": "sha256-56a677595f69b5245e2852a8d3cb3b1b3fb2dd6a9376639c506b5f80fb02bb6b"
+    },
+    "tailwind-design-system": {
+      "source": "wshobson/agents",
+      "commit": "31c8c6b062bfdd68486c5af0792d050ea0157213",
+      "skillPath": "plugins/frontend-mobile-development/skills/tailwind-design-system",
+      "license": "MIT",
+      "treeHash": "sha256-47868b5b958c05e6ad910e465fe24fa653ce51cbc0073e929209874db32ecf16"
+    },
+    "tanstack-query-best-practices": {
+      "source": "DeckardGer/tanstack-agent-skills",
+      "commit": "b2fc14c974b2ca09b38de09c28237f240175205b",
+      "skillPath": "skills/tanstack-query",
+      "license": "MIT",
+      "treeHash": "sha256-4736a8cd7f1a511b8ed28624ea3a76aa008b5615e538b057deea1a41bf35dc2c"
+    },
+    "tanstack-router": {
+      "source": "tanstack-skills/tanstack-skills",
+      "commit": "6f5521ecbdfbfa3d54d335eba6c8b4df0b804c03",
+      "skillPath": "plugins/tanstack-router/skills/tanstack-router",
+      "license": "MIT",
+      "treeHash": "sha256-5e6ecbc3cabf69fe3a5525cb450fa376be20b9947e15624d777557789df5a4bf"
+    },
+    "typescript-advanced-types": {
+      "source": "wshobson/agents",
+      "commit": "31c8c6b062bfdd68486c5af0792d050ea0157213",
+      "skillPath": "plugins/javascript-typescript/skills/typescript-advanced-types",
+      "license": "MIT",
+      "treeHash": "sha256-6e6bce7f80d501a855b9aa95c78c1507244f5f1588ecd999768a6faf8283670c"
+    },
+    "vercel-composition-patterns": {
+      "source": "vercel-labs/agent-skills",
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "skillPath": "skills/composition-patterns",
+      "license": "no LICENSE file in the upstream repo",
+      "treeHash": "sha256-646f870906914c3787efa7403ec4716dfddf78fc17a12ec1f0556caf2143ac66"
+    },
+    "vercel-react-best-practices": {
+      "source": "vercel-labs/agent-skills",
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "skillPath": "skills/react-best-practices",
+      "license": "no LICENSE file in the upstream repo",
+      "treeHash": "sha256-e3f2294574b469c7c198373a443a86571012769d0bbeed68854bd55642ec0d7b"
+    },
+    "vitest": {
+      "source": "antfu/skills",
+      "commit": "4d26183aa3b91563455ad335ddaecd110711b59c",
+      "skillPath": "skills/vitest",
+      "license": "MIT",
+      "treeHash": "sha256-b6d203b067ca674eae24c4fd80aa0acacdfc965951d2c7c55f84d2eb06052b7a"
+    },
+    "web-design-guidelines": {
+      "source": "vercel-labs/agent-skills",
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "skillPath": "skills/web-design-guidelines",
+      "license": "no LICENSE file in the upstream repo",
+      "treeHash": "sha256-fcbcb524bfd79565d5140f0e6e29d36a88359b408551f1d27240b6c9cdb5b130"
+    },
+    "zod": {
+      "source": "pproenca/dot-skills",
+      "commit": "cf93c57cac89d6fc3e4194686000411567f5caf3",
+      "skillPath": "skills/.curated/zod",
+      "license": "MIT",
+      "treeHash": "sha256-30fe1f92006c7780c819f297b7ffbce213053ceb6698c8e883186c2bd4975a47"
+    }
+  }
+}

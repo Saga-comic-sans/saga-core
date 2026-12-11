@@ -6,7 +6,9 @@
     "dev": "vite --port 3000",
     "build": "vite build && tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "preview": "vite preview --port 3000"
+    "preview": "vite preview --port 3000",
+    "check:arch": "node scripts/check-architecture.mjs",
+    "new:feature": "node scripts/new-feature.mjs"
   },
   "packageManager": "pnpm@10.16.0",
   "dependencies": {
