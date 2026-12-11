@@ -14,17 +14,10 @@ deploy/pki/out/
 
 # Web
 web/node_modules/
-web/.next/
-web/out/
-web/next-env.d.ts
+web/dist/
 web/*.tsbuildinfo
 
 # OS / editors
 .DS_Store
 .idea/
 .vscode/
-
-# Client
-client/node_modules/
-client/dist/
-client/*.tsbuildinfo
