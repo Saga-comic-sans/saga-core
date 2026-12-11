@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://saga.local/events/v1/run.responded.schema.json",
+  "title": "run.responded data",
+  "description": "A target's answer. Sent to the requester.",
+  "type": "object",
+  "required": [
+    "runId",
+    "decision",
+    "responder",
+    "answeredAt"
+  ],
+  "properties": {
+    "runId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "decision": {
+      "enum": [
+        "accepted",
+        "declined"
+      ]
+    },
+    "note": {
+      "type": "string",
+      "description": "Required when declined."
+    },
+    "responder": {
+      "type": "string"
+    },
+    "answeredAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

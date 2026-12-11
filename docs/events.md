@@ -34,7 +34,10 @@ deduplicated on its own.
 ## Type registry
 
 `outbox.DefaultRegistry` maps each type the node may emit to its schema
-version. `Emit` refuses an unregistered type. Today it holds only `ping`.
+version. `Emit` refuses an unregistered type. Today it holds `ping`, `workflow.published`, `run.created`,
+`run.responded`, `run.fulfilled` and `run.cancelled` (schemas in `backend/events/v1/`; handlers in
+`backend/internal/node/workflow`, registered for every type of `workflow.EventTypes` in `cmd/node`).
+Payloads name hospitals by node id: peer ids are local to each node.
 
 To add a type:
 

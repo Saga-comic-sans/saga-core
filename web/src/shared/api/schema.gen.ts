@@ -972,7 +972,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Publish: status active, version + 1 (outbox workflow.published) */
+        /** Publish: status active, publishedVersion + 1 (outbox workflow.published) */
         post: operations["publishWorkflow"];
         delete?: never;
         options?: never;
@@ -1006,7 +1006,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Launch a workflow; due time is now + responseMinutes (outbox run.created) */
+        /** Launch a workflow; due time is now + responseMinutes (outbox run.created). Executors only: the workflow's roles, or an administrator */
         post: operations["executeWorkflow"];
         delete?: never;
         options?: never;
@@ -1023,6 +1023,23 @@ export interface paths {
         };
         /** Incoming and outgoing network requests */
         get: operations["listRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requests/{id}/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything this run did on this node, oldest first */
+        get: operations["getRequestLog"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1957,7 +1974,7 @@ export interface components {
         FlowNode: {
             id: string;
             /** @enum {string} */
-            kind: "trigger" | "executors" | "data" | "resource" | "targets" | "danger" | "approval" | "notify" | "response";
+            kind: "trigger" | "executors" | "data" | "resource" | "targets" | "danger" | "approval" | "notify" | "response" | "action";
             x: number;
             y: number;
         };
@@ -1986,13 +2003,74 @@ export interface components {
             notifySms: boolean;
             banner: boolean;
             status: components["schemas"]["WorkflowStatus"];
-            /** Format: uuid */
+            /** @description Name of the staff member who last saved or published it. */
             definedBy: string;
+            /**
+             * Format: uuid
+             * @description The defining hospital.
+             */
+            hospitalId: string;
+            /** @description Defined by this hospital; only own workflows can be edited. */
+            own: boolean;
             /** Format: date-time */
             updatedAt: string;
             runs: number;
             version: components["schemas"]["Version"];
+            /** @description Published version shown as v3; 0 for a draft never published. Publish adds 1. */
+            publishedVersion: number;
             nodes: components["schemas"]["FlowNode"][];
+            scope: components["schemas"]["WorkflowScope"];
+            actions: components["schemas"]["WorkflowAction"][];
+        };
+        /**
+         * @description external asks other hospitals, internal asks this hospital's executors, both does the two.
+         * @enum {string}
+         */
+        WorkflowScope: "external" | "internal" | "both";
+        /**
+         * @description A step that changes this node's data when the run reaches a moment. Text values may name a
+         *     run field as {{fieldId}}; {{requester}} is the launching hospital. Steps run through the
+         *     domain services (validation, audit, versions), in the transaction of the launch, answer or fulfil.
+         *     A workflow defined by another hospital may only run resource and notify steps here.
+         */
+        WorkflowAction: {
+            id: string;
+            /**
+             * @description launch and fulfil run at the launching hospital, accept at the hospital that accepts.
+             * @enum {string}
+             */
+            on: "launch" | "accept" | "fulfil";
+            /** @enum {string} */
+            kind: "resource" | "patient" | "notify" | "row";
+            /** @description resource: status, decrease, increase or lend. patient: status, ward, bed, attending or custom. */
+            op?: string;
+            /** @description Resource code, e.g. BLO-0042. */
+            resource?: string;
+            /** @description Patient MRN; default {{mrn}}. */
+            patient?: string;
+            /** @description patient custom: the column key. row: the column. */
+            field?: string;
+            /** @description row: the table. */
+            table?: string;
+            /** @description row: the row id. */
+            row?: string;
+            value?: string;
+            /** @description notify: the role told; empty tells the launcher. */
+            role?: string;
+            /** @description notify: the text. */
+            message?: string;
+        };
+        RunLogEntry: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            /** @example delivered */
+            kind: string;
+            /** @description The other hospital concerned, empty when none. */
+            hospital: string;
+            actor: string;
+            message: string;
         };
         WorkflowStatusPatch: {
             /** @enum {string} */
@@ -2005,7 +2083,7 @@ export interface components {
             targets?: string[];
         };
         /** @enum {string} */
-        RequestStatus: "pending" | "accepted" | "declined" | "fulfilled" | "expired" | "escalated" | "queued";
+        RequestStatus: "pending" | "accepted" | "declined" | "fulfilled" | "expired" | "escalated" | "queued" | "cancelled";
         NetworkRequest: {
             /** Format: uuid */
             id: string;
@@ -2030,6 +2108,10 @@ export interface components {
             responder?: string;
             /** Format: date-time */
             respondedAt?: string;
+            /** @description The answer's note (the reason, when declined). */
+            note?: string;
+            /** @description This hospital's own executors answer it (scope internal or both). */
+            internal: boolean;
         };
         RespondRequest: {
             /** @enum {string} */
@@ -3988,6 +4070,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Validation"];
         };
@@ -4011,6 +4094,30 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+        };
+    };
+    getRequestLog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunLogEntry"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
         };
     };
     respondToRequest: {
@@ -4039,6 +4146,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Validation"];

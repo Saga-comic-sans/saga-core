@@ -16,6 +16,7 @@ import (
 	resourcesapi "github.com/hikiuzrx/saga/internal/node/api/resources"
 	searchapi "github.com/hikiuzrx/saga/internal/node/api/search"
 	surveillanceapi "github.com/hikiuzrx/saga/internal/node/api/surveillance"
+	workflowsapi "github.com/hikiuzrx/saga/internal/node/api/workflows"
 	"github.com/hikiuzrx/saga/internal/node/domain"
 )
 
@@ -33,6 +34,7 @@ type Server struct {
 	*surveillanceapi.Surveillance
 	*searchapi.Palette
 	*analyticsapi.Analytics
+	*workflowsapi.Workflows
 	fallback
 }
 

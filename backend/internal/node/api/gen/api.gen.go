@@ -185,6 +185,7 @@ func (e Danger) Valid() bool {
 
 // Defines values for FlowNodeKind.
 const (
+	FlowNodeKindAction    FlowNodeKind = "action"
 	FlowNodeKindApproval  FlowNodeKind = "approval"
 	FlowNodeKindDanger    FlowNodeKind = "danger"
 	FlowNodeKindData      FlowNodeKind = "data"
@@ -199,6 +200,8 @@ const (
 // Valid indicates whether the value is a known member of the FlowNodeKind enum.
 func (e FlowNodeKind) Valid() bool {
 	switch e {
+	case FlowNodeKindAction:
+		return true
 	case FlowNodeKindApproval:
 		return true
 	case FlowNodeKindDanger:
@@ -465,6 +468,7 @@ func (e RecordEventKind) Valid() bool {
 // Defines values for RequestStatus.
 const (
 	RequestStatusAccepted  RequestStatus = "accepted"
+	RequestStatusCancelled RequestStatus = "cancelled"
 	RequestStatusDeclined  RequestStatus = "declined"
 	RequestStatusEscalated RequestStatus = "escalated"
 	RequestStatusExpired   RequestStatus = "expired"
@@ -477,6 +481,8 @@ const (
 func (e RequestStatus) Valid() bool {
 	switch e {
 	case RequestStatusAccepted:
+		return true
+	case RequestStatusCancelled:
 		return true
 	case RequestStatusDeclined:
 		return true
@@ -849,6 +855,51 @@ func (e WorkflowResourceType) Valid() bool {
 	}
 }
 
+// Defines values for WorkflowActionKind.
+const (
+	WorkflowActionKindNotify   WorkflowActionKind = "notify"
+	WorkflowActionKindPatient  WorkflowActionKind = "patient"
+	WorkflowActionKindResource WorkflowActionKind = "resource"
+	WorkflowActionKindRow      WorkflowActionKind = "row"
+)
+
+// Valid indicates whether the value is a known member of the WorkflowActionKind enum.
+func (e WorkflowActionKind) Valid() bool {
+	switch e {
+	case WorkflowActionKindNotify:
+		return true
+	case WorkflowActionKindPatient:
+		return true
+	case WorkflowActionKindResource:
+		return true
+	case WorkflowActionKindRow:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkflowActionOn.
+const (
+	Accept WorkflowActionOn = "accept"
+	Fulfil WorkflowActionOn = "fulfil"
+	Launch WorkflowActionOn = "launch"
+)
+
+// Valid indicates whether the value is a known member of the WorkflowActionOn enum.
+func (e WorkflowActionOn) Valid() bool {
+	switch e {
+	case Accept:
+		return true
+	case Fulfil:
+		return true
+	case Launch:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WorkflowFieldType.
 const (
 	WorkflowFieldTypeDate   WorkflowFieldType = "date"
@@ -867,6 +918,27 @@ func (e WorkflowFieldType) Valid() bool {
 	case WorkflowFieldTypeSelect:
 		return true
 	case WorkflowFieldTypeText:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkflowScope.
+const (
+	Both     WorkflowScope = "both"
+	External WorkflowScope = "external"
+	Internal WorkflowScope = "internal"
+)
+
+// Valid indicates whether the value is a known member of the WorkflowScope enum.
+func (e WorkflowScope) Valid() bool {
+	switch e {
+	case Both:
+		return true
+	case External:
+		return true
+	case Internal:
 		return true
 	default:
 		return false
@@ -1375,13 +1447,19 @@ type NetworkRequest struct {
 	DueAt          time.Time               `json:"dueAt"`
 	FromHospitalId string                  `json:"fromHospitalId"`
 	Id             string                  `json:"id"`
-	RespondedAt    *time.Time              `json:"respondedAt,omitempty"`
-	Responder      *string                 `json:"responder,omitempty"`
-	Status         RequestStatus           `json:"status"`
-	Title          string                  `json:"title"`
-	ToHospitalIds  []string                `json:"toHospitalIds"`
-	Values         map[string]string       `json:"values"`
-	WorkflowId     string                  `json:"workflowId"`
+
+	// Internal This hospital's own executors answer it (scope internal or both).
+	Internal bool `json:"internal"`
+
+	// Note The answer's note (the reason, when declined).
+	Note          *string           `json:"note,omitempty"`
+	RespondedAt   *time.Time        `json:"respondedAt,omitempty"`
+	Responder     *string           `json:"responder,omitempty"`
+	Status        RequestStatus     `json:"status"`
+	Title         string            `json:"title"`
+	ToHospitalIds []string          `json:"toHospitalIds"`
+	Values        map[string]string `json:"values"`
+	WorkflowId    string            `json:"workflowId"`
 }
 
 // NetworkRequestDirection defines model for NetworkRequest.Direction.
@@ -1773,6 +1851,20 @@ type Role struct {
 	Name string `json:"name"`
 }
 
+// RunLogEntry defines model for RunLogEntry.
+type RunLogEntry struct {
+	Actor string    `json:"actor"`
+	At    time.Time `json:"at"`
+
+	// Hospital The other hospital concerned, empty when none.
+	Hospital string `json:"hospital"`
+	Id       string `json:"id"`
+
+	// Kind Example: delivered
+	Kind    string `json:"kind"`
+	Message string `json:"message"`
+}
+
 // RunRequest defines model for RunRequest.
 type RunRequest struct {
 	Targets *[]string         `json:"targets,omitempty"`
@@ -2024,27 +2116,42 @@ type VitalState string
 
 // Workflow defines model for Workflow.
 type Workflow struct {
-	Banner bool `json:"banner"`
+	Actions []WorkflowAction `json:"actions"`
+	Banner  bool             `json:"banner"`
 
 	// Code Example: WF-016
-	Code            string               `json:"code"`
-	Danger          Danger               `json:"danger"`
-	DefinedBy       string               `json:"definedBy"`
-	Description     string               `json:"description"`
-	Escalate        bool                 `json:"escalate"`
-	EscalateTo      string               `json:"escalateTo"`
-	Fields          []WorkflowField      `json:"fields"`
-	Id              string               `json:"id"`
-	MaxResponders   int                  `json:"maxResponders"`
-	NearestFirst    bool                 `json:"nearestFirst"`
-	Nodes           []FlowNode           `json:"nodes"`
-	NotifySms       bool                 `json:"notifySms"`
-	Resource        string               `json:"resource"`
-	ResourceType    WorkflowResourceType `json:"resourceType"`
-	ResponseMinutes int                  `json:"responseMinutes"`
-	Roles           []string             `json:"roles"`
-	Runs            int                  `json:"runs"`
-	Status          WorkflowStatus       `json:"status"`
+	Code   string `json:"code"`
+	Danger Danger `json:"danger"`
+
+	// DefinedBy Name of the staff member who last saved or published it.
+	DefinedBy   string          `json:"definedBy"`
+	Description string          `json:"description"`
+	Escalate    bool            `json:"escalate"`
+	EscalateTo  string          `json:"escalateTo"`
+	Fields      []WorkflowField `json:"fields"`
+
+	// HospitalId The defining hospital.
+	HospitalId    string     `json:"hospitalId"`
+	Id            string     `json:"id"`
+	MaxResponders int        `json:"maxResponders"`
+	NearestFirst  bool       `json:"nearestFirst"`
+	Nodes         []FlowNode `json:"nodes"`
+	NotifySms     bool       `json:"notifySms"`
+
+	// Own Defined by this hospital; only own workflows can be edited.
+	Own bool `json:"own"`
+
+	// PublishedVersion Published version shown as v3; 0 for a draft never published. Publish adds 1.
+	PublishedVersion int                  `json:"publishedVersion"`
+	Resource         string               `json:"resource"`
+	ResourceType     WorkflowResourceType `json:"resourceType"`
+	ResponseMinutes  int                  `json:"responseMinutes"`
+	Roles            []string             `json:"roles"`
+	Runs             int                  `json:"runs"`
+
+	// Scope external asks other hospitals, internal asks this hospital's executors, both does the two.
+	Scope  WorkflowScope  `json:"scope"`
+	Status WorkflowStatus `json:"status"`
 
 	// Targets Hospital ids; an empty list means every peer.
 	Targets   []string  `json:"targets"`
@@ -2058,6 +2165,48 @@ type Workflow struct {
 // WorkflowResourceType defines model for Workflow.ResourceType.
 type WorkflowResourceType string
 
+// WorkflowAction A step that changes this node's data when the run reaches a moment. Text values may name a
+// run field as {{fieldId}}; {{requester}} is the launching hospital. Steps run through the
+// domain services (validation, audit, versions), in the transaction of the launch, answer or fulfil.
+// A workflow defined by another hospital may only run resource and notify steps here.
+type WorkflowAction struct {
+	// Field patient custom: the column key. row: the column.
+	Field *string            `json:"field,omitempty"`
+	Id    string             `json:"id"`
+	Kind  WorkflowActionKind `json:"kind"`
+
+	// Message notify: the text.
+	Message *string `json:"message,omitempty"`
+
+	// On launch and fulfil run at the launching hospital, accept at the hospital that accepts.
+	On WorkflowActionOn `json:"on"`
+
+	// Op resource: status, decrease, increase or lend. patient: status, ward, bed, attending or custom.
+	Op *string `json:"op,omitempty"`
+
+	// Patient Patient MRN; default {{mrn}}.
+	Patient *string `json:"patient,omitempty"`
+
+	// Resource Resource code, e.g. BLO-0042.
+	Resource *string `json:"resource,omitempty"`
+
+	// Role notify: the role told; empty tells the launcher.
+	Role *string `json:"role,omitempty"`
+
+	// Row row: the row id.
+	Row *string `json:"row,omitempty"`
+
+	// Table row: the table.
+	Table *string `json:"table,omitempty"`
+	Value *string `json:"value,omitempty"`
+}
+
+// WorkflowActionKind defines model for WorkflowAction.Kind.
+type WorkflowActionKind string
+
+// WorkflowActionOn launch and fulfil run at the launching hospital, accept at the hospital that accepts.
+type WorkflowActionOn string
+
 // WorkflowField defines model for WorkflowField.
 type WorkflowField struct {
 	Id       string            `json:"id"`
@@ -2069,6 +2218,9 @@ type WorkflowField struct {
 
 // WorkflowFieldType defines model for WorkflowField.Type.
 type WorkflowFieldType string
+
+// WorkflowScope external asks other hospitals, internal asks this hospital's executors, both does the two.
+type WorkflowScope string
 
 // WorkflowStatus defines model for WorkflowStatus.
 type WorkflowStatus string
@@ -2519,6 +2671,9 @@ type ServerInterface interface {
 	// FulfilRequest Requester marks the request fulfilled
 	// (POST /requests/{id}/fulfil)
 	FulfilRequest(w http.ResponseWriter, r *http.Request, id string)
+	// GetRequestLog Everything this run did on this node, oldest first
+	// (GET /requests/{id}/log)
+	GetRequestLog(w http.ResponseWriter, r *http.Request, id string)
 	// RespondToRequest Accept or decline (a note is required to decline)
 	// (POST /requests/{id}/respond)
 	RespondToRequest(w http.ResponseWriter, r *http.Request, id string)
@@ -2582,10 +2737,10 @@ type ServerInterface interface {
 	// SaveWorkflow Save an own workflow
 	// (PUT /workflows/{id})
 	SaveWorkflow(w http.ResponseWriter, r *http.Request, id string, params SaveWorkflowParams)
-	// PublishWorkflow Publish: status active, version + 1 (outbox workflow.published)
+	// PublishWorkflow Publish: status active, publishedVersion + 1 (outbox workflow.published)
 	// (POST /workflows/{id}/publish)
 	PublishWorkflow(w http.ResponseWriter, r *http.Request, id string)
-	// ExecuteWorkflow Launch a workflow; due time is now + responseMinutes (outbox run.created)
+	// ExecuteWorkflow Launch a workflow; due time is now + responseMinutes (outbox run.created). Executors only: the workflow's roles, or an administrator
 	// (POST /workflows/{id}/runs)
 	ExecuteWorkflow(w http.ResponseWriter, r *http.Request, id string)
 	// SetWorkflowStatus Set active or archived
@@ -4144,6 +4299,32 @@ func (siw *ServerInterfaceWrapper) FulfilRequest(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// GetRequestLog operation middleware
+func (siw *ServerInterfaceWrapper) GetRequestLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRequestLog(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RespondToRequest operation middleware
 func (siw *ServerInterfaceWrapper) RespondToRequest(w http.ResponseWriter, r *http.Request) {
 
@@ -4983,6 +5164,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/workflows/{id}/status", wrapper.SetWorkflowStatus)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/workflows/{id}/runs", wrapper.ExecuteWorkflow)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/requests", wrapper.ListRequests)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/requests/{id}/log", wrapper.GetRequestLog)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/requests/{id}/respond", wrapper.RespondToRequest)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/requests/{id}/fulfil", wrapper.FulfilRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notifications", wrapper.ListNotifications)
@@ -8903,6 +9085,56 @@ func (response FulfilRequest409JSONResponse) VisitFulfilRequestResponse(w http.R
 	return err
 }
 
+type GetRequestLogRequestObject struct {
+	Id string `json:"id"`
+}
+
+type GetRequestLogResponseObject interface {
+	VisitGetRequestLogResponse(w http.ResponseWriter) error
+}
+
+type GetRequestLog200JSONResponse []RunLogEntry
+
+func (response GetRequestLog200JSONResponse) VisitGetRequestLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRequestLog401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetRequestLog401JSONResponse) VisitGetRequestLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRequestLog404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetRequestLog404JSONResponse) VisitGetRequestLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RespondToRequestRequestObject struct {
 	Id   string `json:"id"`
 	Body *RespondToRequestJSONRequestBody
@@ -8950,6 +9182,20 @@ func (response RespondToRequest401JSONResponse) VisitRespondToRequestResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RespondToRequest403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RespondToRequest403JSONResponse) VisitRespondToRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10431,6 +10677,20 @@ func (response ExecuteWorkflow401JSONResponse) VisitExecuteWorkflowResponse(w ht
 	return err
 }
 
+type ExecuteWorkflow403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ExecuteWorkflow403JSONResponse) VisitExecuteWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ExecuteWorkflow404JSONResponse struct{ NotFoundJSONResponse }
 
 func (response ExecuteWorkflow404JSONResponse) VisitExecuteWorkflowResponse(w http.ResponseWriter) error {
@@ -10725,6 +10985,9 @@ type StrictServerInterface interface {
 	// FulfilRequest Requester marks the request fulfilled
 	// (POST /requests/{id}/fulfil)
 	FulfilRequest(ctx context.Context, request FulfilRequestRequestObject) (FulfilRequestResponseObject, error)
+	// GetRequestLog Everything this run did on this node, oldest first
+	// (GET /requests/{id}/log)
+	GetRequestLog(ctx context.Context, request GetRequestLogRequestObject) (GetRequestLogResponseObject, error)
 	// RespondToRequest Accept or decline (a note is required to decline)
 	// (POST /requests/{id}/respond)
 	RespondToRequest(ctx context.Context, request RespondToRequestRequestObject) (RespondToRequestResponseObject, error)
@@ -10788,10 +11051,10 @@ type StrictServerInterface interface {
 	// SaveWorkflow Save an own workflow
 	// (PUT /workflows/{id})
 	SaveWorkflow(ctx context.Context, request SaveWorkflowRequestObject) (SaveWorkflowResponseObject, error)
-	// PublishWorkflow Publish: status active, version + 1 (outbox workflow.published)
+	// PublishWorkflow Publish: status active, publishedVersion + 1 (outbox workflow.published)
 	// (POST /workflows/{id}/publish)
 	PublishWorkflow(ctx context.Context, request PublishWorkflowRequestObject) (PublishWorkflowResponseObject, error)
-	// ExecuteWorkflow Launch a workflow; due time is now + responseMinutes (outbox run.created)
+	// ExecuteWorkflow Launch a workflow; due time is now + responseMinutes (outbox run.created). Executors only: the workflow's roles, or an administrator
 	// (POST /workflows/{id}/runs)
 	ExecuteWorkflow(ctx context.Context, request ExecuteWorkflowRequestObject) (ExecuteWorkflowResponseObject, error)
 	// SetWorkflowStatus Set active or archived
@@ -12447,6 +12710,32 @@ func (sh *strictHandler) FulfilRequest(w http.ResponseWriter, r *http.Request, i
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(FulfilRequestResponseObject); ok {
 		if err := validResponse.VisitFulfilRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRequestLog operation middleware
+func (sh *strictHandler) GetRequestLog(w http.ResponseWriter, r *http.Request, id string) {
+	var request GetRequestLogRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRequestLog(ctx, request.(GetRequestLogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRequestLog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRequestLogResponseObject); ok {
+		if err := validResponse.VisitGetRequestLogResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

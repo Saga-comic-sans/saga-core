@@ -93,7 +93,15 @@ func MsgID(e Event, target string) string {
 type Registry map[string]int
 
 // DefaultRegistry is the set of event types this node may emit.
-var DefaultRegistry = Registry{TypePing: 1}
+var DefaultRegistry = Registry{
+	TypePing:             1,
+	"workflow.published": 1,
+	"run.created":        1,
+	"run.responded":      1,
+	"run.fulfilled":      1,
+	"run.cancelled":      1,
+	"run.received":       1,
+}
 
 // SchemaVersion returns the version of a registered type.
 func (r Registry) SchemaVersion(typ string) (int, error) {

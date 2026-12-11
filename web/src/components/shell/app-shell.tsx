@@ -7,13 +7,13 @@ import { notificationsKeys } from "@/features/notifications";
 import { patientsKeys } from "@/features/patients";
 import { resourcesKeys } from "@/features/resources";
 import { useServerEvents, type ServerEventKeys } from "@/shared/lib/use-server-events";
-import { keys } from "@/hooks/queries";
+import { workflowsKeys } from "@/features/workflows";
 
 const LIVE_KEYS: ServerEventKeys = {
   notification: [notificationsKeys.all],
   resource: [resourcesKeys.all],
   patient: [patientsKeys.all, patientsKeys.records],
-  request: [keys.requests],
+  request: [workflowsKeys.requests, workflowsKeys.all],
 };
 
 const GO: Record<string, string> = { p: "/patients", r: "/resources", a: "/analytics", n: "/network", o: "/surveillance", w: "/workflows", i: "/assistant", s: "/settings" };

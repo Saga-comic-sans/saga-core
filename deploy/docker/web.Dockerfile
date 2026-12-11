@@ -13,6 +13,8 @@ server {
     listen 3000;
     root /usr/share/nginx/html;
     location /assets/ { expires 1y; add_header Cache-Control "public, immutable"; }
+    # nginx's mime.types has no .mjs: served as octet-stream, the MapLibre worker refuses to start.
+    location ~* \.mjs$ { types { text/javascript mjs; } expires 1y; add_header Cache-Control "public, immutable"; }
     location /api/ {
         proxy_pass http://${NODE_UPSTREAM};
         proxy_set_header Host $host;

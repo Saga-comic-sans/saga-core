@@ -31,7 +31,8 @@ let maplibrePromise: Promise<MapLibreModule> | null = null;
 function loadMapLibre() {
   maplibrePromise ??= import("maplibre-gl")
     .then((lib) => {
-      if (!lib.getWorkerUrl()) lib.setWorkerUrl(maplibreWorkerUrl);
+      // ?v=2: browsers cached this worker as octet-stream (immutable) before nginx served .mjs as JavaScript.
+      if (!lib.getWorkerUrl()) lib.setWorkerUrl(`${maplibreWorkerUrl}?v=2`);
       return lib;
     })
     .catch((error) => {
