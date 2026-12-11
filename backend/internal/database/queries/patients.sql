@@ -1,6 +1,6 @@
 -- Patients module: patients, the per-department patient columns, MRNs.
 -- Lists are paged or bounded by one department's size and backed by
--- patients_department, the primary keys or the (home_peer_id, mrn) key.
+-- patients_department, the primary keys or the patients_local_mrn key.
 
 -- name: GetDepartment :one
 SELECT * FROM departments WHERE id = $1;
@@ -43,10 +43,10 @@ SELECT pg_advisory_xact_lock(7340043);
 -- name: NextMRNNumber :one
 SELECT (coalesce(max(substring(mrn FROM '-([0-9]+)$')::int), 7999) + 1)::int
 FROM patients
-WHERE home_peer_id = $1 AND mrn ~ ('^' || sqlc.arg(prefix)::text || '-[0-9]+$');
+WHERE origin_peer_id IS NULL AND mrn ~ ('^' || sqlc.arg(prefix)::text || '-[0-9]+$');
 
 -- name: InsertPatient :exec
-INSERT INTO patients (id, home_peer_id, mrn, first_name, last_name, sex, dob, blood_type, phone, wilaya, allergies,
+INSERT INTO patients (id, origin_peer_id, mrn, first_name, last_name, sex, dob, blood_type, phone, wilaya, allergies,
                       department_id, ward, bed, attending_id, status, admitted_at, reason, diagnosis_code, diagnosis_label,
                       custom, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23);

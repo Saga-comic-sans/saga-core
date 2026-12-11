@@ -114,8 +114,12 @@ func (s *Service) SignRecord(ctx context.Context, id uuid.UUID) (Version, error)
 		if live.Signed() {
 			return domain.ErrConflict
 		}
-		if err := s.repo.SignVersion(ctx, tx, live.ID, a.StaffID, now); err != nil {
+		ok, err := s.repo.SignVersion(ctx, tx, live, a.StaffID, now)
+		if err != nil {
 			return err
+		}
+		if !ok {
+			return domain.ErrConflict
 		}
 		live.SignedByID, live.SignedAt = &a.StaffID, &now
 		e := Event{ID: s.ids.New(), Kind: "edit", Actor: a.Name, Text: fmt.Sprintf("signed v%d", live.Number), Meta: ptr("Locked"), At: now}
@@ -600,7 +604,7 @@ func grantedData(self Peer, p Patient, sh Share, cols []Column) map[string]any {
 	return map[string]any{
 		"origin": self.Node, "shareId": sh.ID, "mode": "read_only", "purpose": sh.Purpose, "grantedAt": sh.GrantedAt, "expiresAt": sh.ExpiresAt,
 		"patient": map[string]any{
-			"id": p.ID, "homePeerId": p.HomePeerID, "mrn": p.MRN, "firstName": p.FirstName, "lastName": p.LastName,
+			"id": p.ID, "mrn": p.MRN, "firstName": p.FirstName, "lastName": p.LastName,
 			"sex": p.Sex, "dob": p.DOB.Format(time.DateOnly), "custom": custom,
 		},
 	}

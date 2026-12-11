@@ -43,7 +43,7 @@ func main() {
 		slog.Error("config", "err", err)
 		os.Exit(1)
 	}
-	logger := log.New("node", cfg.LogLevel).With("hospital_id", cfg.HospitalID)
+	logger := log.New("node", cfg.LogLevel).With("node_id", cfg.NodeID)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -57,7 +57,11 @@ func main() {
 	defer pool.Close()
 
 	db := store.New(pool, ids.UUIDv7{})
-	seedEnv := seed.Env{Demo: cfg.Demo, Clock: domain.SystemClock{}, IDs: ids.UUIDv7{}, Hospital: cfg.HospitalID}
+	if err := syncPeers(ctx, logger, db, cfg); err != nil {
+		logger.Error("peers", "err", err)
+		os.Exit(1)
+	}
+	seedEnv := seed.Env{Demo: cfg.Demo, Clock: domain.SystemClock{}, IDs: ids.UUIDv7{}, Node: cfg.NodeID}
 	if len(os.Args) > 1 && os.Args[1] == "seed" {
 		if err := seed.Run(ctx, db, seedEnv); err != nil {
 			logger.Error("seed", "err", err)
@@ -69,7 +73,7 @@ func main() {
 
 	// Keep retrying forever: the local leaf may start after us.
 	nc, err := nats.Connect(cfg.NATSURL,
-		nats.Name("saga-node-"+cfg.HospitalID),
+		nats.Name("saga-"+cfg.NodeID),
 		nats.RetryOnFailedConnect(true),
 		nats.MaxReconnects(-1),
 		nats.ReconnectWait(time.Second),
@@ -124,14 +128,33 @@ func main() {
 			code, status = http.StatusServiceUnavailable, "degraded"
 		}
 		json.Write(w, code, map[string]string{
-			"status":      status,
-			"hospital_id": cfg.HospitalID,
-			"db":          dbStatus,
-			"nats":        natsStatus,
+			"status":  status,
+			"node_id": cfg.NodeID,
+			"db":      dbStatus,
+			"nats":    natsStatus,
 		})
 	})
 
 	serve(ctx, logger, cfg.HTTPAddr, mux)
+}
+
+// syncPeers projects NODE_ID and PEERS into the peers table before anything
+// reads it. Postgres may still be starting, so it retries for a while.
+func syncPeers(ctx context.Context, logger *slog.Logger, db *store.Store, cfg config.Node) error {
+	var err error
+	for attempt := 1; attempt <= 30; attempt++ {
+		if err = db.SyncPeers(ctx, cfg.NodeID, cfg.Peers, time.Now()); err == nil {
+			logger.Info("peers synced", "peers", len(cfg.Peers))
+			return nil
+		}
+		logger.Warn("peers sync failed, retrying", "attempt", attempt, "err", err)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+	return err
 }
 
 // serve runs srv until ctx is cancelled, then shuts down gracefully.

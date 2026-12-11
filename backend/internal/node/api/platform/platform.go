@@ -86,7 +86,7 @@ func (h *Platform) GetSettings(ctx context.Context, _ gen.GetSettingsRequestObje
 func (h *Platform) UpdateSettings(ctx context.Context, req gen.UpdateSettingsRequestObject) (gen.UpdateSettingsResponseObject, error) {
 	b := req.Body
 	p := platform.SettingsPatch{
-		HospitalName: b.HospitalName, Node: b.Node, SyncIntervalSec: b.SyncIntervalSec, ShareByDefault: b.ShareByDefault,
+		HospitalName: b.HospitalName, Node: b.Node, ShareByDefault: b.ShareByDefault,
 		OfflineMode: b.OfflineMode, NotifyRequests: b.NotifyRequests, NotifyRecords: b.NotifyRecords,
 	}
 	if b.Digest != nil {
@@ -102,7 +102,7 @@ func (h *Platform) UpdateSettings(ctx context.Context, req gen.UpdateSettingsReq
 
 func toSettings(s platform.Settings) gen.Settings {
 	return gen.Settings{
-		HospitalName: s.HospitalName, Node: s.Node, SyncIntervalSec: s.SyncIntervalSec, ShareByDefault: s.ShareByDefault,
+		HospitalName: s.HospitalName, Node: s.Node, ShareByDefault: s.ShareByDefault,
 		OfflineMode: s.OfflineMode, NotifyCritical: true, NotifyRequests: s.NotifyRequests, NotifyRecords: s.NotifyRecords,
 		Digest: gen.SettingsDigest(s.Digest),
 	}

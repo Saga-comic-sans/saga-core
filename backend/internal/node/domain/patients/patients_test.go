@@ -18,6 +18,7 @@ import (
 // panic through the embedded nil interface.
 type fakeRepo struct {
 	patients.Repo
+	signRace bool // another writer changes the version row between read and sign
 	self     patients.Peer
 	peers    map[uuid.UUID]patients.Peer
 	staff    []patients.Person
@@ -103,7 +104,7 @@ func (f *fakeRepo) DeleteColumn(_ context.Context, _ domain.Tx, dept, key string
 }
 func (f *fakeRepo) AddCustomKey(context.Context, domain.Tx, string, string) error { return nil }
 func (f *fakeRepo) LockMRN(context.Context, domain.Tx) error                      { return nil }
-func (f *fakeRepo) NextMRNNumber(_ context.Context, _ domain.Tx, _ uuid.UUID, prefix string) (int, error) {
+func (f *fakeRepo) NextMRNNumber(_ context.Context, _ domain.Tx, prefix string) (int, error) {
 	n := 8000
 	for _, p := range f.pats {
 		var x int
@@ -171,15 +172,22 @@ func (f *fakeRepo) InsertVersion(_ context.Context, _ domain.Tx, p patients.Pati
 	f.versions[p.ID] = append(f.versions[p.ID], v)
 	return nil
 }
-func (f *fakeRepo) SignVersion(_ context.Context, _ domain.Tx, id, by uuid.UUID, at time.Time) error {
+func (f *fakeRepo) SignVersion(_ context.Context, _ domain.Tx, v patients.Version, by uuid.UUID, at time.Time) (bool, error) {
 	for pid, vs := range f.versions {
 		for i := range vs {
-			if vs[i].ID == id {
+			if vs[i].ID == v.ID {
+				if f.signRace {
+					f.versions[pid][i].RowVersion++
+				}
+				if vs[i].RowVersion != v.RowVersion {
+					return false, nil
+				}
 				f.versions[pid][i].SignedByID, f.versions[pid][i].SignedAt = &by, &at
+				f.versions[pid][i].RowVersion++
 			}
 		}
 	}
-	return nil
+	return true, nil
 }
 func (f *fakeRepo) Events(context.Context, domain.Tx, uuid.UUID) ([]patients.Event, error) {
 	return f.events, nil
@@ -401,6 +409,20 @@ func TestUpdateVersion(t *testing.T) {
 	}
 	if _, ok := got.Custom["cnas"]; !ok {
 		t.Fatal("custom must be merged, not replaced")
+	}
+}
+
+func TestSignRecordLostRace(t *testing.T) {
+	t.Parallel()
+	f := newFixture()
+	r, _ := f.svc.Admit(as(f.head), newPatient())
+	f.repo.signRace = true
+	if _, err := f.svc.SignRecord(as(f.head), r.ID); !errors.Is(err, domain.ErrConflict) {
+		t.Fatalf("sign after a concurrent change: %v, want conflict", err)
+	}
+	f.repo.signRace = false
+	if _, err := f.svc.SignRecord(as(f.head), r.ID); err != nil {
+		t.Fatalf("sign again with the fresh version: %v", err)
 	}
 }
 

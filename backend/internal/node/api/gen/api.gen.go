@@ -1672,31 +1672,29 @@ type Session struct {
 
 // Settings defines model for Settings.
 type Settings struct {
-	Digest          SettingsDigest `json:"digest"`
-	HospitalName    string         `json:"hospitalName"`
-	Node            string         `json:"node"`
-	NotifyCritical  bool           `json:"notifyCritical"`
-	NotifyRecords   bool           `json:"notifyRecords"`
-	NotifyRequests  bool           `json:"notifyRequests"`
-	OfflineMode     bool           `json:"offlineMode"`
-	ShareByDefault  bool           `json:"shareByDefault"`
-	SyncIntervalSec int            `json:"syncIntervalSec"`
+	Digest         SettingsDigest `json:"digest"`
+	HospitalName   string         `json:"hospitalName"`
+	Node           string         `json:"node"`
+	NotifyCritical bool           `json:"notifyCritical"`
+	NotifyRecords  bool           `json:"notifyRecords"`
+	NotifyRequests bool           `json:"notifyRequests"`
+	OfflineMode    bool           `json:"offlineMode"`
+	ShareByDefault bool           `json:"shareByDefault"`
 }
 
 // SettingsDigest defines model for Settings.Digest.
 type SettingsDigest string
 
-// SettingsPatch Any subset. Node fields (hospitalName, node, syncIntervalSec, shareByDefault, offlineMode) are admin-only; notification fields are stored as the user's preferences.
+// SettingsPatch Any subset. Node fields (hospitalName, node, shareByDefault, offlineMode) are admin-only; notification fields are stored as the user's preferences.
 type SettingsPatch struct {
-	Digest          *SettingsPatchDigest `json:"digest,omitempty"`
-	HospitalName    *string              `json:"hospitalName,omitempty"`
-	Node            *string              `json:"node,omitempty"`
-	NotifyCritical  *bool                `json:"notifyCritical,omitempty"`
-	NotifyRecords   *bool                `json:"notifyRecords,omitempty"`
-	NotifyRequests  *bool                `json:"notifyRequests,omitempty"`
-	OfflineMode     *bool                `json:"offlineMode,omitempty"`
-	ShareByDefault  *bool                `json:"shareByDefault,omitempty"`
-	SyncIntervalSec *int                 `json:"syncIntervalSec,omitempty"`
+	Digest         *SettingsPatchDigest `json:"digest,omitempty"`
+	HospitalName   *string              `json:"hospitalName,omitempty"`
+	Node           *string              `json:"node,omitempty"`
+	NotifyCritical *bool                `json:"notifyCritical,omitempty"`
+	NotifyRecords  *bool                `json:"notifyRecords,omitempty"`
+	NotifyRequests *bool                `json:"notifyRequests,omitempty"`
+	OfflineMode    *bool                `json:"offlineMode,omitempty"`
+	ShareByDefault *bool                `json:"shareByDefault,omitempty"`
 }
 
 // SettingsPatchDigest defines model for SettingsPatch.Digest.

@@ -113,8 +113,8 @@ func (s *Store) LockMRN(ctx context.Context, tx domain.Tx) error {
 }
 
 // NextMRNNumber implements patients.Repo.
-func (s *Store) NextMRNNumber(ctx context.Context, tx domain.Tx, peer uuid.UUID, prefix string) (int, error) {
-	n, err := s.Q(tx).NextMRNNumber(ctx, sqlc.NextMRNNumberParams{HomePeerID: peer, Prefix: prefix})
+func (s *Store) NextMRNNumber(ctx context.Context, tx domain.Tx, prefix string) (int, error) {
+	n, err := s.Q(tx).NextMRNNumber(ctx, prefix)
 	return int(n), mapErr(err)
 }
 
@@ -126,7 +126,7 @@ func toPatient(p sqlc.Patient) (patients.Patient, error) {
 		}
 	}
 	return patients.Patient{
-		ID: p.ID, HomePeerID: p.HomePeerID, MRN: p.Mrn, FirstName: p.FirstName, LastName: p.LastName, Sex: p.Sex, DOB: p.Dob,
+		ID: p.ID, OriginPeerID: fromPgUUID(p.OriginPeerID), MRN: p.Mrn, FirstName: p.FirstName, LastName: p.LastName, Sex: p.Sex, DOB: p.Dob,
 		BloodType: p.BloodType, Phone: p.Phone, Wilaya: p.Wilaya, Allergies: p.Allergies, DepartmentID: p.DepartmentID,
 		Ward: p.Ward, Bed: p.Bed, AttendingID: fromPgUUID(p.AttendingID), Status: p.Status, AdmittedAt: p.AdmittedAt,
 		DischargedAt: fromPgTime(p.DischargedAt), Reason: p.Reason, DiagnosisCode: p.DiagnosisCode, DiagnosisLabel: p.DiagnosisLabel,
@@ -148,7 +148,7 @@ func (s *Store) InsertPatient(ctx context.Context, tx domain.Tx, p patients.Pati
 		return err
 	}
 	return mapErr(s.Q(tx).InsertPatient(ctx, sqlc.InsertPatientParams{
-		ID: p.ID, HomePeerID: p.HomePeerID, Mrn: p.MRN, FirstName: p.FirstName, LastName: p.LastName, Sex: p.Sex, Dob: p.DOB,
+		ID: p.ID, OriginPeerID: pgUUID(p.OriginPeerID), Mrn: p.MRN, FirstName: p.FirstName, LastName: p.LastName, Sex: p.Sex, Dob: p.DOB,
 		BloodType: p.BloodType, Phone: p.Phone, Wilaya: p.Wilaya, Allergies: p.Allergies, DepartmentID: p.DepartmentID, Ward: p.Ward,
 		Bed: p.Bed, AttendingID: pgUUID(p.AttendingID), Status: p.Status, AdmittedAt: p.AdmittedAt, Reason: p.Reason,
 		DiagnosisCode: p.DiagnosisCode, DiagnosisLabel: p.DiagnosisLabel, Custom: custom, CreatedAt: now, UpdatedAt: p.UpdatedAt,
@@ -180,7 +180,7 @@ func (s *Store) UpdatePatient(ctx context.Context, tx domain.Tx, p patients.Pati
 		return false, err
 	}
 	n, err := s.Q(tx).UpdatePatient(ctx, sqlc.UpdatePatientParams{
-		ID: p.ID, Version: int32(version), Ward: p.Ward, Bed: p.Bed, Status: p.Status, BloodType: p.BloodType,
+		ID: p.ID, Version: int64(version), Ward: p.Ward, Bed: p.Bed, Status: p.Status, BloodType: p.BloodType,
 		AttendingID: pgUUID(p.AttendingID), Allergies: p.Allergies, Reason: p.Reason, Custom: custom,
 		DischargedAt: pgTime(p.DischargedAt), UpdatedAt: now,
 	})
@@ -259,6 +259,7 @@ func toVersion(v sqlc.RecordVersion) patients.Version {
 	return patients.Version{
 		ID: v.ID, Number: int(v.Number), HTML: v.Html, Summary: v.Summary, AuthorID: fromPgUUID(v.AuthorID), AuthorName: v.AuthorName,
 		SignedByID: fromPgUUID(v.SignedByID), SignedAt: fromPgTime(v.SignedAt), RestoredFrom: fromPgUUID(v.RestoredFrom), CreatedAt: v.CreatedAt,
+		RowVersion: v.Version,
 	}
 }
 
@@ -287,14 +288,17 @@ func (s *Store) Version(ctx context.Context, tx domain.Tx, id, pid uuid.UUID) (p
 // InsertVersion implements patients.Repo.
 func (s *Store) InsertVersion(ctx context.Context, tx domain.Tx, p patients.Patient, v patients.Version) error {
 	return mapErr(s.Q(tx).InsertRecordVersion(ctx, sqlc.InsertRecordVersionParams{
-		ID: v.ID, PatientID: p.ID, HomePeerID: p.HomePeerID, Number: int32(v.Number), Html: v.HTML, Summary: v.Summary,
+		ID: v.ID, PatientID: p.ID, OriginPeerID: pgUUID(p.OriginPeerID), Number: int32(v.Number), Html: v.HTML, Summary: v.Summary,
 		AuthorID: pgUUID(v.AuthorID), AuthorName: v.AuthorName, RestoredFrom: pgUUID(v.RestoredFrom), CreatedAt: v.CreatedAt,
 	}))
 }
 
-// SignVersion implements patients.Repo.
-func (s *Store) SignVersion(ctx context.Context, tx domain.Tx, id, by uuid.UUID, now time.Time) error {
-	return mapErr(s.Q(tx).SignRecordVersion(ctx, sqlc.SignRecordVersionParams{ID: id, SignedByID: pgUUID(&by), SignedAt: at(now)}))
+// SignVersion implements patients.Repo; false when the row version is stale.
+func (s *Store) SignVersion(ctx context.Context, tx domain.Tx, v patients.Version, by uuid.UUID, now time.Time) (bool, error) {
+	n, err := s.Q(tx).SignRecordVersion(ctx, sqlc.SignRecordVersionParams{
+		ID: v.ID, SignedByID: pgUUID(&by), SignedAt: at(now), Version: v.RowVersion,
+	})
+	return n == 1, mapErr(err)
 }
 
 // Events implements patients.Repo.

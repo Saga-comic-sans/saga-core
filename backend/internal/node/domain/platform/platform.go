@@ -36,11 +36,10 @@ func (h Hospital) LastSyncMin(now time.Time) int {
 
 // NodeSettings is this node's single settings row.
 type NodeSettings struct {
-	HospitalName    string
-	Node            string
-	SyncIntervalSec int
-	ShareByDefault  bool
-	OfflineMode     bool // demo flag: simulate an outage
+	HospitalName   string
+	Node           string
+	ShareByDefault bool
+	OfflineMode    bool // demo flag: simulate an outage
 }
 
 // Settings is the node settings merged with the member's preferences.
@@ -156,14 +155,13 @@ func (s *Service) settings(ctx context.Context, tx domain.Tx, staffID uuid.UUID)
 // SettingsPatch changes settings; nil fields stay. Node fields are admin only.
 type SettingsPatch struct {
 	HospitalName, Node            *string
-	SyncIntervalSec               *int
 	ShareByDefault, OfflineMode   *bool
 	NotifyRequests, NotifyRecords *bool
 	Digest                        *string
 }
 
 func (p SettingsPatch) touchesNode() bool {
-	return p.HospitalName != nil || p.Node != nil || p.SyncIntervalSec != nil || p.ShareByDefault != nil || p.OfflineMode != nil
+	return p.HospitalName != nil || p.Node != nil || p.ShareByDefault != nil || p.OfflineMode != nil
 }
 
 var digests = map[string]bool{"off": true, "daily": true, "weekly": true}
@@ -186,9 +184,6 @@ func (s *Service) UpdateSettings(ctx context.Context, p SettingsPatch) (Settings
 	if p.Node != nil && strings.TrimSpace(*p.Node) == "" {
 		fields["node"] = "Required"
 	}
-	if p.SyncIntervalSec != nil && *p.SyncIntervalSec < 1 {
-		fields["syncIntervalSec"] = "Use at least 1 second"
-	}
 	if p.Digest != nil && !digests[*p.Digest] {
 		fields["digest"] = "Use off, daily or weekly"
 	}
@@ -204,7 +199,6 @@ func (s *Service) UpdateSettings(ctx context.Context, p SettingsPatch) (Settings
 		}
 		set(&cur.HospitalName, p.HospitalName)
 		set(&cur.Node, p.Node)
-		set(&cur.SyncIntervalSec, p.SyncIntervalSec)
 		set(&cur.ShareByDefault, p.ShareByDefault)
 		set(&cur.OfflineMode, p.OfflineMode)
 		set(&cur.NotifyRequests, p.NotifyRequests)

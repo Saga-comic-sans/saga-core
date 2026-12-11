@@ -29,7 +29,7 @@ type Querier interface {
 	GetCredentials(ctx context.Context, staffID uuid.UUID) (Credential, error)
 	// Patients module: patients, the per-department patient columns, MRNs.
 	// Lists are paged or bounded by one department's size and backed by
-	// patients_department, the primary keys or the (home_peer_id, mrn) key.
+	// patients_department, the primary keys or the patients_local_mrn key.
 	GetDepartment(ctx context.Context, id string) (Department, error)
 	GetFile(ctx context.Context, id uuid.UUID) (File, error)
 	GetLiveInviteByCode(ctx context.Context, arg GetLiveInviteByCodeParams) (Invite, error)
@@ -56,11 +56,11 @@ type Querier interface {
 	InsertNotification(ctx context.Context, arg InsertNotificationParams) error
 	InsertOutbox(ctx context.Context, arg InsertOutboxParams) error
 	InsertPatient(ctx context.Context, arg InsertPatientParams) error
-	InsertPeer(ctx context.Context, arg InsertPeerParams) error
 	InsertRecordEvent(ctx context.Context, arg InsertRecordEventParams) error
 	InsertRecordVersion(ctx context.Context, arg InsertRecordVersionParams) error
 	InsertRole(ctx context.Context, arg InsertRoleParams) error
 	InsertSecondFactor(ctx context.Context, arg InsertSecondFactorParams) error
+	InsertSelfPeer(ctx context.Context, arg InsertSelfPeerParams) error
 	InsertSession(ctx context.Context, arg InsertSessionParams) error
 	InsertShare(ctx context.Context, arg InsertShareParams) error
 	InsertStaff(ctx context.Context, arg InsertStaffParams) error
@@ -86,6 +86,9 @@ type Querier interface {
 	// sort_key is chosen by the caller (name, mrn, dob, ward, status, attending, updated); ties go by id.
 	ListPatients(ctx context.Context, arg ListPatientsParams) ([]ListPatientsRow, error)
 	// Platform module: peers (hospitals), node settings, audit log.
+	// peers is a local projection of membership: this node (is_self, from NODE_ID)
+	// and the other nodes from the static PEERS config (PD later). Rows are never
+	// deleted; a node that leaves PEERS gets removed_at.
 	ListPeers(ctx context.Context) ([]Peer, error)
 	ListRecordEvents(ctx context.Context, patientID uuid.UUID) ([]RecordEvent, error)
 	// Records module: versions, activity, comments, vitals, medications, files,
@@ -101,16 +104,25 @@ type Querier interface {
 	// Serialises MRN allocation: two admissions never take the same number.
 	LockMRN(ctx context.Context) error
 	MarkInviteUsed(ctx context.Context, arg MarkInviteUsedParams) error
+	// Peers no longer in PEERS: kept (shares and history point at them), marked removed.
+	MarkMissingPeersRemoved(ctx context.Context, arg MarkMissingPeersRemovedParams) error
 	MarkSessionSecondFactor(ctx context.Context, id uuid.UUID) error
 	NextColumnPosition(ctx context.Context, departmentID string) (int32, error)
-	NextMRNNumber(ctx context.Context, arg NextMRNNumberParams) (int32, error)
+	NextMRNNumber(ctx context.Context, prefix string) (int32, error)
 	RemoveStaff(ctx context.Context, arg RemoveStaffParams) error
+	// The self row is found by is_self, so a NODE_ID change renames it.
+	RenameSelfPeer(ctx context.Context, arg RenameSelfPeerParams) (int64, error)
 	RevokeAllSessions(ctx context.Context, arg RevokeAllSessionsParams) error
 	RevokeOtherSessions(ctx context.Context, arg RevokeOtherSessionsParams) error
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) (int64, error)
 	RevokeShare(ctx context.Context, arg RevokeShareParams) error
 	SetCommentResolved(ctx context.Context, arg SetCommentResolvedParams) error
-	SignRecordVersion(ctx context.Context, arg SignRecordVersionParams) error
+	// Display profile of a peer. For this node it is its own data; for other nodes
+	// it is temporary demo data (profile_is_demo), until PD (static profile) and
+	// gRPC (live capacity) provide it.
+	SetPeerProfile(ctx context.Context, arg SetPeerProfileParams) (int64, error)
+	// Optimistic lock: 0 rows means the version changed since it was read.
+	SignRecordVersion(ctx context.Context, arg SignRecordVersionParams) (int64, error)
 	StaffEmailTaken(ctx context.Context, arg StaffEmailTakenParams) (bool, error)
 	StopMedication(ctx context.Context, arg StopMedicationParams) error
 	TouchPatient(ctx context.Context, arg TouchPatientParams) error
@@ -118,6 +130,7 @@ type Querier interface {
 	TouchStaff(ctx context.Context, arg TouchStaffParams) error
 	TruncateIdentity(ctx context.Context) error
 	TruncatePatients(ctx context.Context) error
+	// peers stay: they come from NODE_ID and PEERS, not from the demo seed.
 	TruncatePlatform(ctx context.Context) error
 	UpdateColumn(ctx context.Context, arg UpdateColumnParams) error
 	UpdatePatient(ctx context.Context, arg UpdatePatientParams) (int64, error)
@@ -125,6 +138,9 @@ type Querier interface {
 	UpdateStaffProfile(ctx context.Context, arg UpdateStaffProfileParams) error
 	UpsertCredentials(ctx context.Context, arg UpsertCredentialsParams) error
 	UpsertNodeSettings(ctx context.Context, arg UpsertNodeSettingsParams) error
+	// A peer from PEERS: new rows start offline; known rows get their addresses
+	// updated and are restored if they had been removed. Never touches the self row.
+	UpsertPeer(ctx context.Context, arg UpsertPeerParams) error
 	UpsertPreferences(ctx context.Context, arg UpsertPreferencesParams) error
 }
 

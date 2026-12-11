@@ -2326,8 +2326,6 @@ components:
           type: string
         node:
           type: string
-        syncIntervalSec:
-          type: integer
         shareByDefault:
           type: boolean
         offlineMode:
@@ -2347,7 +2345,6 @@ components:
       required:
       - hospitalName
       - node
-      - syncIntervalSec
       - shareByDefault
       - offlineMode
       - notifyCritical
@@ -2361,8 +2358,6 @@ components:
           type: string
         node:
           type: string
-        syncIntervalSec:
-          type: integer
         shareByDefault:
           type: boolean
         offlineMode:
@@ -2379,7 +2374,7 @@ components:
           - 'off'
           - daily
           - weekly
-      description: Any subset. Node fields (hospitalName, node, syncIntervalSec, shareByDefault, offlineMode) are admin-only; notification fields
+      description: Any subset. Node fields (hospitalName, node, shareByDefault, offlineMode) are admin-only; notification fields
         are stored as the user's preferences.
     AuditEntry:
       type: object

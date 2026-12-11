@@ -12,11 +12,12 @@ SELECT * FROM record_versions WHERE patient_id = $1 ORDER BY number DESC LIMIT 1
 SELECT * FROM record_versions WHERE id = $1 AND patient_id = $2;
 
 -- name: InsertRecordVersion :exec
-INSERT INTO record_versions (id, patient_id, home_peer_id, number, html, summary, author_id, author_name, restored_from, created_at)
+INSERT INTO record_versions (id, patient_id, origin_peer_id, number, html, summary, author_id, author_name, restored_from, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
 
--- name: SignRecordVersion :exec
-UPDATE record_versions SET signed_by_id = $2, signed_at = $3 WHERE id = $1;
+-- name: SignRecordVersion :execrows
+-- Optimistic lock: 0 rows means the version changed since it was read.
+UPDATE record_versions SET signed_by_id = $2, signed_at = $3, version = version + 1 WHERE id = $1 AND version = $4;
 
 -- name: ListRecordEvents :many
 SELECT * FROM record_events WHERE patient_id = $1 ORDER BY at DESC, id DESC LIMIT 50;

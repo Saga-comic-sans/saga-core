@@ -29,7 +29,6 @@ export interface Db {
   settings: {
     hospitalName: string;
     node: string;
-    syncIntervalSec: number;
     shareByDefault: boolean;
     offlineMode: boolean;
     notifyCritical: boolean;
@@ -61,7 +60,6 @@ function seed(): Db {
     settings: {
       hospitalName: "CHU Alger",
       node: "node-03",
-      syncIntervalSec: 5,
       shareByDefault: false,
       offlineMode: false,
       notifyCritical: true,

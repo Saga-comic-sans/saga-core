@@ -27,7 +27,7 @@ type Column struct {
 // Patient is a patient row (the current stay included).
 type Patient struct {
 	ID             uuid.UUID
-	HomePeerID     uuid.UUID
+	OriginPeerID   *uuid.UUID // the node that sent it; nil = created here (there are no replicas)
 	MRN            string
 	FirstName      string
 	LastName       string
@@ -68,6 +68,7 @@ type Version struct {
 	SignedAt     *time.Time
 	RestoredFrom *uuid.UUID
 	CreatedAt    time.Time
+	RowVersion   int64 // optimistic-locking counter of the row, not the record version number
 }
 
 // Signed tells whether the version is locked.
@@ -207,7 +208,7 @@ type Repo interface {
 	AddCustomKey(ctx context.Context, tx domain.Tx, dept, key string) error
 
 	LockMRN(ctx context.Context, tx domain.Tx) error
-	NextMRNNumber(ctx context.Context, tx domain.Tx, homePeer uuid.UUID, prefix string) (int, error)
+	NextMRNNumber(ctx context.Context, tx domain.Tx, prefix string) (int, error)
 	InsertPatient(ctx context.Context, tx domain.Tx, p Patient, at time.Time) error
 	Patient(ctx context.Context, tx domain.Tx, id uuid.UUID) (Patient, error)
 	PatientForUpdate(ctx context.Context, tx domain.Tx, id uuid.UUID) (Patient, error)
@@ -223,7 +224,8 @@ type Repo interface {
 	LiveVersion(ctx context.Context, tx domain.Tx, patientID uuid.UUID) (Version, error)
 	Version(ctx context.Context, tx domain.Tx, id, patientID uuid.UUID) (Version, error)
 	InsertVersion(ctx context.Context, tx domain.Tx, p Patient, v Version) error
-	SignVersion(ctx context.Context, tx domain.Tx, id, by uuid.UUID, at time.Time) error
+	// SignVersion signs v if its row version is unchanged; false when it changed since it was read.
+	SignVersion(ctx context.Context, tx domain.Tx, v Version, by uuid.UUID, at time.Time) (bool, error)
 	Events(ctx context.Context, tx domain.Tx, patientID uuid.UUID) ([]Event, error)
 	InsertEvent(ctx context.Context, tx domain.Tx, patientID uuid.UUID, e Event) error
 	Comments(ctx context.Context, tx domain.Tx, patientID uuid.UUID) ([]Comment, error)

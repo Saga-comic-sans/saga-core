@@ -6,7 +6,7 @@
 //	make up   # or: docker compose -f deploy/compose/docker-compose.yml up -d --wait postgres-a migrate-a
 //	cd backend && go test -tags integration ./test/integration
 //
-// SAGA_TEST_DATABASE_URL overrides the database.
+// It runs against a dedicated test database (testdb_test.go), never the dev stack's.
 package integration
 
 import (
@@ -18,7 +18,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -36,8 +35,15 @@ import (
 	"github.com/hikiuzrx/saga/internal/node/domain/platform"
 	"github.com/hikiuzrx/saga/internal/node/seed"
 	"github.com/hikiuzrx/saga/internal/node/store"
+	"github.com/hikiuzrx/saga/internal/platform/config"
 	"github.com/hikiuzrx/saga/internal/platform/ids"
 )
+
+// testPeers is the PEERS of node-a in the dev stack.
+var testPeers = []config.Peer{
+	{NodeID: "node-b", GRPCAddr: "grpc.node-b.saga:9090", NATSURL: "nats://nats.node-b.saga:4222"},
+	{NodeID: "node-c", GRPCAddr: "grpc.node-c.saga:9090", NATSURL: "nats://nats.node-c.saga:4222"},
+}
 
 const (
 	admin    = "yacine.haddad@chu-alger.dz"
@@ -54,10 +60,7 @@ type env struct {
 
 func setup(t *testing.T) *env {
 	t.Helper()
-	url := os.Getenv("SAGA_TEST_DATABASE_URL")
-	if url == "" {
-		url = "postgres://saga:saga@localhost:5441/saga?sslmode=disable"
-	}
+	url := testDatabaseURL(t)
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, url)
 	if err != nil {
@@ -70,7 +73,10 @@ func setup(t *testing.T) *env {
 
 	db := store.New(pool, ids.UUIDv7{})
 	clock := domain.SystemClock{}
-	senv := seed.Env{Demo: true, Clock: clock, IDs: ids.UUIDv7{}, Hospital: "hospital_a"}
+	if err := db.SyncPeers(ctx, "node-a", testPeers, clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	senv := seed.Env{Demo: true, Clock: clock, IDs: ids.UUIDv7{}, Node: "node-a"}
 	idSvc := identity.NewService(db, db, db, clock, ids.UUIDv7{}, identity.Config{SessionTTL: time.Hour, Demo: true})
 	platSvc := platform.NewService(db, db, db, clock, platform.Config{
 		Demo: true, Reseed: func(ctx context.Context) error { return seed.Run(ctx, db, senv) },
@@ -278,7 +284,7 @@ func TestIdentity(t *testing.T) {
 	t.Run("lists", func(t *testing.T) {
 		e.seed()
 		c := e.signedIn(t, nurse)
-		for path, n := range map[string]int{"/departments": 7, "/roles": 8, "/hospitals": 8} {
+		for path, n := range map[string]int{"/departments": 7, "/roles": 8, "/hospitals": 3} {
 			st, b := c.do("GET", path, nil)
 			want(t, st, b, 200, "")
 			if got := len(b["list"].([]any)); got != n {
@@ -392,7 +398,7 @@ func TestIdentity(t *testing.T) {
 		want(t, st, b, 403, "forbidden")
 		st, b = n.do("PATCH", "/settings", map[string]any{"digest": "weekly"})
 		want(t, st, b, 200, "")
-		st, b = a.do("PATCH", "/settings", map[string]any{"syncIntervalSec": 0})
+		st, b = a.do("PATCH", "/settings", map[string]any{"digest": "hourly"})
 		want(t, st, b, 422, "validation")
 		st, b = a.do("PATCH", "/settings", "{")
 		want(t, st, b, 400, "invalid")

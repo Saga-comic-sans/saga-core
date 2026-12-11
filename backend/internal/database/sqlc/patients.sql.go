@@ -143,7 +143,7 @@ SELECT id, name, head, beds, floor, created_at FROM departments WHERE id = $1
 
 // Patients module: patients, the per-department patient columns, MRNs.
 // Lists are paged or bounded by one department's size and backed by
-// patients_department, the primary keys or the (home_peer_id, mrn) key.
+// patients_department, the primary keys or the patients_local_mrn key.
 func (q *Queries) GetDepartment(ctx context.Context, id string) (Department, error) {
 	row := q.db.QueryRow(ctx, getDepartment, id)
 	var i Department
@@ -159,7 +159,7 @@ func (q *Queries) GetDepartment(ctx context.Context, id string) (Department, err
 }
 
 const getPatient = `-- name: GetPatient :one
-SELECT id, home_peer_id, mrn, nin, first_name, last_name, sex, dob, blood_type, phone, wilaya, allergies, identity_status, merged_into_id, department_id, ward, bed, attending_id, status, admitted_at, discharged_at, reason, diagnosis_code, diagnosis_label, custom, version, hlc, last_synced_at, created_at, updated_at FROM patients WHERE id = $1
+SELECT id, mrn, nin, first_name, last_name, sex, dob, blood_type, phone, wilaya, allergies, identity_status, merged_into_id, department_id, ward, bed, attending_id, status, admitted_at, discharged_at, reason, diagnosis_code, diagnosis_label, custom, version, created_at, updated_at, origin_peer_id FROM patients WHERE id = $1
 `
 
 func (q *Queries) GetPatient(ctx context.Context, id uuid.UUID) (Patient, error) {
@@ -167,7 +167,6 @@ func (q *Queries) GetPatient(ctx context.Context, id uuid.UUID) (Patient, error)
 	var i Patient
 	err := row.Scan(
 		&i.ID,
-		&i.HomePeerID,
 		&i.Mrn,
 		&i.Nin,
 		&i.FirstName,
@@ -192,16 +191,15 @@ func (q *Queries) GetPatient(ctx context.Context, id uuid.UUID) (Patient, error)
 		&i.DiagnosisLabel,
 		&i.Custom,
 		&i.Version,
-		&i.Hlc,
-		&i.LastSyncedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OriginPeerID,
 	)
 	return i, err
 }
 
 const getPatientForUpdate = `-- name: GetPatientForUpdate :one
-SELECT id, home_peer_id, mrn, nin, first_name, last_name, sex, dob, blood_type, phone, wilaya, allergies, identity_status, merged_into_id, department_id, ward, bed, attending_id, status, admitted_at, discharged_at, reason, diagnosis_code, diagnosis_label, custom, version, hlc, last_synced_at, created_at, updated_at FROM patients WHERE id = $1 FOR UPDATE
+SELECT id, mrn, nin, first_name, last_name, sex, dob, blood_type, phone, wilaya, allergies, identity_status, merged_into_id, department_id, ward, bed, attending_id, status, admitted_at, discharged_at, reason, diagnosis_code, diagnosis_label, custom, version, created_at, updated_at, origin_peer_id FROM patients WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetPatientForUpdate(ctx context.Context, id uuid.UUID) (Patient, error) {
@@ -209,7 +207,6 @@ func (q *Queries) GetPatientForUpdate(ctx context.Context, id uuid.UUID) (Patien
 	var i Patient
 	err := row.Scan(
 		&i.ID,
-		&i.HomePeerID,
 		&i.Mrn,
 		&i.Nin,
 		&i.FirstName,
@@ -234,16 +231,15 @@ func (q *Queries) GetPatientForUpdate(ctx context.Context, id uuid.UUID) (Patien
 		&i.DiagnosisLabel,
 		&i.Custom,
 		&i.Version,
-		&i.Hlc,
-		&i.LastSyncedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OriginPeerID,
 	)
 	return i, err
 }
 
 const getSelfPeer = `-- name: GetSelfPeer :one
-SELECT id, node_id, name, kind, tier, city, wilaya, lat, lng, is_self, is_coordinator, status, latency_ms, sync_progress, last_sync_at, last_seen_at, beds_free, beds_total, o_neg_units, ventilators, shared_resources, shared_workflows, departments, created_at, updated_at FROM peers WHERE is_self
+SELECT id, node_id, name, kind, tier, city, wilaya, lat, lng, is_self, status, latency_ms, sync_progress, last_sync_at, last_seen_at, beds_free, beds_total, o_neg_units, ventilators, shared_resources, shared_workflows, departments, created_at, updated_at, grpc_addr, nats_url, removed_at, profile_is_demo FROM peers WHERE is_self
 `
 
 func (q *Queries) GetSelfPeer(ctx context.Context) (Peer, error) {
@@ -260,7 +256,6 @@ func (q *Queries) GetSelfPeer(ctx context.Context) (Peer, error) {
 		&i.Lat,
 		&i.Lng,
 		&i.IsSelf,
-		&i.IsCoordinator,
 		&i.Status,
 		&i.LatencyMs,
 		&i.SyncProgress,
@@ -275,6 +270,10 @@ func (q *Queries) GetSelfPeer(ctx context.Context) (Peer, error) {
 		&i.Departments,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GrpcAddr,
+		&i.NatsUrl,
+		&i.RemovedAt,
+		&i.ProfileIsDemo,
 	)
 	return i, err
 }
@@ -318,7 +317,7 @@ func (q *Queries) InsertColumn(ctx context.Context, arg InsertColumnParams) erro
 }
 
 const insertPatient = `-- name: InsertPatient :exec
-INSERT INTO patients (id, home_peer_id, mrn, first_name, last_name, sex, dob, blood_type, phone, wilaya, allergies,
+INSERT INTO patients (id, origin_peer_id, mrn, first_name, last_name, sex, dob, blood_type, phone, wilaya, allergies,
                       department_id, ward, bed, attending_id, status, admitted_at, reason, diagnosis_code, diagnosis_label,
                       custom, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
@@ -326,7 +325,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $
 
 type InsertPatientParams struct {
 	ID             uuid.UUID
-	HomePeerID     uuid.UUID
+	OriginPeerID   pgtype.UUID
 	Mrn            string
 	FirstName      string
 	LastName       string
@@ -353,7 +352,7 @@ type InsertPatientParams struct {
 func (q *Queries) InsertPatient(ctx context.Context, arg InsertPatientParams) error {
 	_, err := q.db.Exec(ctx, insertPatient,
 		arg.ID,
-		arg.HomePeerID,
+		arg.OriginPeerID,
 		arg.Mrn,
 		arg.FirstName,
 		arg.LastName,
@@ -447,7 +446,7 @@ func (q *Queries) ListColumns(ctx context.Context, departmentID string) ([]Patie
 }
 
 const listPatients = `-- name: ListPatients :many
-SELECT p.id, p.home_peer_id, p.mrn, p.nin, p.first_name, p.last_name, p.sex, p.dob, p.blood_type, p.phone, p.wilaya, p.allergies, p.identity_status, p.merged_into_id, p.department_id, p.ward, p.bed, p.attending_id, p.status, p.admitted_at, p.discharged_at, p.reason, p.diagnosis_code, p.diagnosis_label, p.custom, p.version, p.hlc, p.last_synced_at, p.created_at, p.updated_at FROM patients p
+SELECT p.id, p.mrn, p.nin, p.first_name, p.last_name, p.sex, p.dob, p.blood_type, p.phone, p.wilaya, p.allergies, p.identity_status, p.merged_into_id, p.department_id, p.ward, p.bed, p.attending_id, p.status, p.admitted_at, p.discharged_at, p.reason, p.diagnosis_code, p.diagnosis_label, p.custom, p.version, p.created_at, p.updated_at, p.origin_peer_id FROM patients p
 LEFT JOIN staff s ON s.id = p.attending_id
 WHERE p.department_id = $1
   AND ($2::text IS NULL OR p.status = $2)
@@ -520,7 +519,6 @@ func (q *Queries) ListPatients(ctx context.Context, arg ListPatientsParams) ([]L
 		var i ListPatientsRow
 		if err := rows.Scan(
 			&i.Patient.ID,
-			&i.Patient.HomePeerID,
 			&i.Patient.Mrn,
 			&i.Patient.Nin,
 			&i.Patient.FirstName,
@@ -545,10 +543,9 @@ func (q *Queries) ListPatients(ctx context.Context, arg ListPatientsParams) ([]L
 			&i.Patient.DiagnosisLabel,
 			&i.Patient.Custom,
 			&i.Patient.Version,
-			&i.Patient.Hlc,
-			&i.Patient.LastSyncedAt,
 			&i.Patient.CreatedAt,
 			&i.Patient.UpdatedAt,
+			&i.Patient.OriginPeerID,
 		); err != nil {
 			return nil, err
 		}
@@ -608,16 +605,11 @@ func (q *Queries) NextColumnPosition(ctx context.Context, departmentID string) (
 const nextMRNNumber = `-- name: NextMRNNumber :one
 SELECT (coalesce(max(substring(mrn FROM '-([0-9]+)$')::int), 7999) + 1)::int
 FROM patients
-WHERE home_peer_id = $1 AND mrn ~ ('^' || $2::text || '-[0-9]+$')
+WHERE origin_peer_id IS NULL AND mrn ~ ('^' || $1::text || '-[0-9]+$')
 `
 
-type NextMRNNumberParams struct {
-	HomePeerID uuid.UUID
-	Prefix     string
-}
-
-func (q *Queries) NextMRNNumber(ctx context.Context, arg NextMRNNumberParams) (int32, error) {
-	row := q.db.QueryRow(ctx, nextMRNNumber, arg.HomePeerID, arg.Prefix)
+func (q *Queries) NextMRNNumber(ctx context.Context, prefix string) (int32, error) {
+	row := q.db.QueryRow(ctx, nextMRNNumber, prefix)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -683,7 +675,7 @@ WHERE id = $1 AND version = $2
 
 type UpdatePatientParams struct {
 	ID           uuid.UUID
-	Version      int32
+	Version      int64
 	Ward         string
 	Bed          *string
 	Status       string

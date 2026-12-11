@@ -335,11 +335,11 @@ func (s *Service) Import(ctx context.Context, rows []NewPatient) ([]Patient, err
 	return out, err
 }
 
-// mrnPrefix is the node number zero-padded to 4 digits: node-03 -> 0003.
+// mrnPrefix is the node id's suffix read in base 36, zero-padded to 4 digits:
+// node-03 -> 0003, node-a -> 0010, node-b -> 0011.
 func mrnPrefix(node string) string {
-	digits := strings.TrimLeftFunc(node, func(r rune) bool { return r < '0' || r > '9' })
-	n, _ := strconv.Atoi(digits)
-	return fmt.Sprintf("%04d", n)
+	n, _ := strconv.ParseUint(strings.TrimPrefix(node, "node-"), 36, 64)
+	return fmt.Sprintf("%04d", n%10000)
 }
 
 // admit inserts the admissions under the MRN lock, in order.
@@ -352,7 +352,7 @@ func (s *Service) admit(ctx context.Context, tx domain.Tx, a domain.Actor, ads [
 		return nil, err
 	}
 	prefix := mrnPrefix(self.Node)
-	next, err := s.repo.NextMRNNumber(ctx, tx, self.ID, prefix)
+	next, err := s.repo.NextMRNNumber(ctx, tx, prefix)
 	if err != nil {
 		return nil, err
 	}
@@ -364,7 +364,7 @@ func (s *Service) admit(ctx context.Context, tx domain.Tx, a domain.Actor, ads [
 			bed = ptr(strings.TrimSpace(*in.Bed))
 		}
 		p := Patient{
-			ID: s.ids.New(), HomePeerID: self.ID, MRN: fmt.Sprintf("%s-%d", prefix, next+i),
+			ID: s.ids.New(), MRN: fmt.Sprintf("%s-%d", prefix, next+i),
 			FirstName: strings.TrimSpace(in.FirstName), LastName: strings.TrimSpace(in.LastName), Sex: in.Sex, DOB: ad.dob,
 			BloodType: in.BloodType, Allergies: nonNil(in.Allergies), DepartmentID: in.DepartmentID, Ward: strings.TrimSpace(in.Ward),
 			Bed: bed, Status: "admitted", AdmittedAt: now, Reason: strings.TrimSpace(in.Reason),
@@ -523,16 +523,7 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version *int, p Pati
 // writable loads a patient for a write (row locked). Only the home hospital
 // writes a record; a replica is read-only (domain.ErrForbidden).
 func (s *Service) writable(ctx context.Context, tx domain.Tx, id uuid.UUID) (Patient, error) {
-	p, err := s.repo.PatientForUpdate(ctx, tx, id)
-	if err != nil {
-		return Patient{}, err
-	}
-	self, err := s.repo.Self(ctx, tx)
-	if err != nil {
-		return Patient{}, err
-	}
-	if p.HomePeerID != self.ID {
-		return Patient{}, domain.ErrForbidden
-	}
-	return p, nil
+	// No ownership check: there are no replicas, so every patient row here is
+	// this node's own (received ones too, with OriginPeerID set).
+	return s.repo.PatientForUpdate(ctx, tx, id)
 }

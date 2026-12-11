@@ -53,7 +53,7 @@ func (s *Store) Peer(ctx context.Context, tx domain.Tx, id uuid.UUID) (platform.
 func (s *Store) NodeSettings(ctx context.Context, tx domain.Tx) (platform.NodeSettings, error) {
 	n, err := s.Q(tx).GetNodeSettings(ctx)
 	return platform.NodeSettings{
-		HospitalName: n.HospitalName, Node: n.NodeID, SyncIntervalSec: int(n.SyncIntervalSec),
+		HospitalName: n.HospitalName, Node: n.NodeID,
 		ShareByDefault: n.ShareByDefault, OfflineMode: n.OfflineMode,
 	}, mapErr(err)
 }
@@ -61,7 +61,7 @@ func (s *Store) NodeSettings(ctx context.Context, tx domain.Tx) (platform.NodeSe
 // SetNodeSettings implements platform.Repo.
 func (s *Store) SetNodeSettings(ctx context.Context, tx domain.Tx, n platform.NodeSettings, now time.Time) error {
 	return mapErr(s.Q(tx).UpsertNodeSettings(ctx, sqlc.UpsertNodeSettingsParams{
-		HospitalName: n.HospitalName, NodeID: n.Node, SyncIntervalSec: int32(n.SyncIntervalSec),
+		HospitalName: n.HospitalName, NodeID: n.Node,
 		ShareByDefault: n.ShareByDefault, OfflineMode: n.OfflineMode, UpdatedAt: now,
 	}))
 }

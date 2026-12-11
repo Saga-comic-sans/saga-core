@@ -198,12 +198,7 @@ export function SyncSettings() {
   const peers = hospitals?.filter((h) => h.status !== "local");
   return (
     <>
-      <SettingsCard title="Network and sync" description="Every change is saved here first, then replicated to the hospitals that need it.">
-        <SettingRow title="Sync interval" hint="How often outgoing changes are flushed when the link is up">
-          <Why reason={adminOnly}>
-            <Select aria-label="Sync interval" className="w-40" isDisabled={!!adminOnly} selectedKey={String(s.syncIntervalSec)} onSelectionChange={(k) => update.mutate({ syncIntervalSec: Number(k) })} options={[[2, "2 seconds"], [5, "5 seconds"], [30, "30 seconds"], [300, "5 minutes"]].map(([v, l]) => ({ id: String(v), label: l as string }))} />
-          </Why>
-        </SettingRow>
+      <SettingsCard title="Network and sync" description="Every change is saved here first, then sent to the hospitals that need it.">
         <SettingRow title="Share new resources by default" hint="Free beds and idle equipment are offered to the network as soon as they are added">
           <Why reason={adminOnly}><Switch aria-label="Share by default" isDisabled={!!adminOnly} isSelected={s.shareByDefault} onChange={(v) => update.mutate({ shareByDefault: v })} /></Why>
         </SettingRow>

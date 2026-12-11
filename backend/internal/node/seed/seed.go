@@ -19,16 +19,26 @@ var ErrNotDemo = errors.New("seed: refusing to run without SAGA_DEMO=1")
 
 // Env is what every seeder shares.
 type Env struct {
-	Demo     bool
-	Clock    domain.Clock
-	IDs      domain.IDs
-	Hospital string               // HOSPITAL_ID: hospital_a, hospital_b, hospital_c
-	ByMock   map[string]uuid.UUID // mock id (s-haddad, oran) -> UUIDv7, so references line up
-	now      time.Time
+	Demo      bool
+	Clock     domain.Clock
+	IDs       domain.IDs
+	Node      string               // NODE_ID: node-a, node-b, node-c
+	ByMock    map[string]uuid.UUID // mock id (s-haddad, oran) -> UUIDv7, so references line up
+	peerMocks map[string]bool      // mock hospitals played by a peer row
+	now       time.Time
 }
 
-// selfByHospital maps HOSPITAL_ID to the mock hospital this node plays.
-var selfByHospital = map[string]string{"hospital_a": "alger", "hospital_b": "oran", "hospital_c": "constantine"}
+// mockByNode maps a node id to the mock hospital it plays in the demo.
+var mockByNode = map[string]string{"node-a": "alger", "node-b": "oran", "node-c": "constantine"}
+
+// peerID is the peers row of a mock hospital, if a node plays it here.
+func (e *Env) peerID(mock string) (uuid.UUID, bool) {
+	if _, ok := e.peerMocks[mock]; !ok {
+		return uuid.UUID{}, false
+	}
+	id, ok := e.ByMock[mock]
+	return id, ok
+}
 
 // id returns the UUID of a mock id, making one the first time.
 func (e *Env) id(mock string) uuid.UUID {
@@ -52,11 +62,11 @@ func Run(ctx context.Context, st *store.Store, env Env) error {
 	if !env.Demo {
 		return ErrNotDemo
 	}
-	self, ok := selfByHospital[env.Hospital]
+	self, ok := mockByNode[env.Node]
 	if !ok {
-		return fmt.Errorf("seed: unknown HOSPITAL_ID %q (want hospital_a, hospital_b or hospital_c)", env.Hospital)
+		return fmt.Errorf("seed: no demo hospital for NODE_ID %q (want node-a, node-b or node-c)", env.Node)
 	}
-	env.ByMock, env.now = map[string]uuid.UUID{}, env.Clock.Now()
+	env.ByMock, env.peerMocks, env.now = map[string]uuid.UUID{}, map[string]bool{}, env.Clock.Now()
 	return st.InTx(ctx, func(ctx context.Context, tx domain.Tx) error {
 		q := st.Q(tx)
 		steps := []struct {

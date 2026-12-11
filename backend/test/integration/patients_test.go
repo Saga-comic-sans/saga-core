@@ -220,7 +220,7 @@ func TestPatients(t *testing.T) {
 			t.Fatalf("default page: first %v, %d rows", first["mrn"], len(list(b, "rows")))
 		}
 		shared := list(list(b, "rows")[0].(map[string]any), "sharedWith")
-		if len(shared) != 1 || shared[0] != e.hospital(t, "node-07") {
+		if len(shared) != 1 || shared[0] != e.hospital(t, "node-b") {
 			t.Fatalf("sharedWith = %v", shared)
 		}
 		st, b = c.do("GET", "/departments/cardiology/patients?sort=name&dir=desc&pageSize=3&page=2", nil)
@@ -332,7 +332,7 @@ func TestPatients(t *testing.T) {
 			st, b = c.do("POST", "/patients", newPatient(e, t))
 			want(t, st, b, 201, "")
 		})
-		if b["mrn"] != "0003-8000" || b["status"] != "admitted" || b["recordVersion"].(float64) != 1 {
+		if b["mrn"] != "0010-8000" || b["status"] != "admitted" || b["recordVersion"].(float64) != 1 {
 			t.Fatalf("patient = %v %v %v", b["mrn"], b["status"], b["recordVersion"])
 		}
 		if !strings.HasPrefix(b["recordHtml"].(string), "<h3>Admission note</h3>") || list(b, "events")[0].(map[string]any)["kind"] != "admit" {
@@ -651,7 +651,7 @@ func TestPatients(t *testing.T) {
 		e.seed()
 		a := e.secure(t, admin)
 		id := e.patientID(t, "0042-7790") // no share in the mock
-		oran, self := e.hospital(t, "node-07"), e.hospital(t, "node-03")
+		oran, self := e.hospital(t, "node-b"), e.hospital(t, "node-a")
 		_, err := e.pool.Exec(ctx, `INSERT INTO shares (id, patient_id, peer_id, purpose, granted_at, expires_at)
 			VALUES ('01a263f6-a229-7a35-89f2-462762179132', $1, $2, 'Second opinion', now() - interval '8 days', now() - interval '1 day')`, id, oran)
 		if err != nil {
