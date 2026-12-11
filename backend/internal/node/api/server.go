@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	analyticsapi "github.com/hikiuzrx/saga/internal/node/api/analytics"
+	assistantapi "github.com/hikiuzrx/saga/internal/node/api/assistant"
 	eventsapi "github.com/hikiuzrx/saga/internal/node/api/events"
 	"github.com/hikiuzrx/saga/internal/node/api/gen"
 	identityapi "github.com/hikiuzrx/saga/internal/node/api/identity"
@@ -21,6 +22,7 @@ import (
 const BasePath = "/api/v1"
 
 type Server struct {
+	*assistantapi.Assistant
 	*identityapi.Identity
 	*platformapi.Platform
 	*resourcesapi.Resources

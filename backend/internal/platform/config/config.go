@@ -31,6 +31,11 @@ type Node struct {
 	FilesDir     string
 
 	SurveillanceInterval time.Duration
+
+	GridAPIKey       string
+	GridBaseURL      string
+	GridModel        string
+	AssistantTimeout time.Duration
 }
 
 type Peer struct {
@@ -56,6 +61,10 @@ func LoadNode() (Node, error) {
 		FilesDir:     r.String("FILES_DIR", "./.data/files"),
 
 		SurveillanceInterval: r.Duration("SURVEILLANCE_INTERVAL", 15*time.Minute),
+		GridAPIKey:           r.String("GRID_API_KEY", ""),
+		GridBaseURL:          r.String("GRID_BASE_URL", "https://app.ai-grid.io/v1"),
+		GridModel:            r.String("GRID_MODEL", "Qwen/Qwen3.8-27B"),
+		AssistantTimeout:     r.Duration("ASSISTANT_TIMEOUT", 90*time.Second),
 	}
 	peers := r.String("PEERS", "")
 	if err := r.Err(); err != nil {

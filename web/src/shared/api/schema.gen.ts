@@ -2069,6 +2069,17 @@ export interface components {
             /** Format: date-time */
             at: string;
             sources?: components["schemas"]["AssistantSource"][];
+            /** @description UI components the answer shows below its text (assistant messages only). */
+            components?: components["schemas"]["AssistantComponent"][];
+        };
+        /** @description One UI component of an answer: a self-contained HTML document rendered by the node (inline styles and scripts, no network access). The web app shows it in a sandboxed iframe; the component talks to the page only through postMessage (`saga:resize`, `saga:submit`). New types are added on the node without a spec change. */
+        AssistantComponent: {
+            id: string;
+            /** @description Component type, e.g. patient_form, vitals_analysis, patient_images. */
+            type: string;
+            title: string;
+            /** @description Full HTML document for the iframe's srcdoc. */
+            html: string;
         };
         AssistantThread: {
             /** Format: uuid */

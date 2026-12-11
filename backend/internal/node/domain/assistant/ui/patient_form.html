@@ -1,0 +1,34 @@
+{{define "body"}}
+<form class="card" data-saga-form="{{.Form}}" novalidate>
+  <div class="head">
+    <div>
+      <p class="title">{{.Spec.Title}}</p>
+      <div class="meta">{{.Patient.FirstName}} {{.Patient.LastName}} · {{.Age}} {{.Patient.Sex}} · MRN <span class="mono">{{.Patient.MRN}}</span>{{if .Patient.Ward}} · {{.Patient.Ward}}{{end}}{{if .Patient.Bed}}, bed {{.Patient.Bed}}{{end}}</div>
+    </div>
+    <span class="chip">Mockup</span>
+  </div>
+  {{if .Patient.Allergies}}<p class="chip critical" style="margin:0 0 12px">Allergies: {{join .Patient.Allergies ", "}}</p>{{end}}
+  <input type="hidden" name="patient_id" value="{{.Patient.ID}}">
+  <div class="grid">
+    {{range .Spec.Fields}}
+    <label{{if .Wide}} style="grid-column: 1 / -1"{{end}}>
+      <span>{{.Label}}{{if .Unit}} ({{.Unit}}){{end}}{{if .Required}} *{{end}}</span>
+      {{if eq .Type "textarea"}}
+        <textarea name="{{.Name}}"{{if .Required}} required{{end}}></textarea>
+      {{else if eq .Type "select"}}
+        <select name="{{.Name}}"{{if .Required}} required{{end}}>
+          {{range .Options}}<option>{{.}}</option>{{end}}
+        </select>
+      {{else}}
+        <input type="{{.Type}}" name="{{.Name}}"{{if .Min}} min="{{.Min}}"{{end}}{{if .Max}} max="{{.Max}}"{{end}}{{if .Step}} step="{{.Step}}"{{end}}{{if .Required}} required{{end}}{{with index $.Latest .Name}} placeholder="last: {{.}}"{{end}}>
+      {{end}}
+    </label>
+    {{end}}
+  </div>
+  <div class="row" style="margin-top:14px">
+    <span class="faint" data-saga-status hidden>Sent to the assistant. Nothing was saved to the record.</span>
+    <span class="spacer"></span>
+    <button type="button" class="primary" data-saga-submit>{{.Spec.Submit}}</button>
+  </div>
+</form>
+{{end}}
