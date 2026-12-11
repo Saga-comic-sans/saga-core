@@ -217,26 +217,8 @@ func (a *Agent) runWorker(ctx context.Context, w *worker) {
 	}
 }
 
-func (a *Agent) want(replica string, files []ReadyFile) []ReadyFile {
-	if a.acks.any(replica) {
-		return files
-	}
-	latest := ""
-	for _, f := range files {
-		if f.Kind == KindBase {
-			latest = f.Name
-		}
-	}
-	if latest == "" {
-		return files
-	}
-	var out []ReadyFile
-	for _, f := range files {
-		if sortKey(f.Name) >= sortKey(latest) {
-			out = append(out, f)
-		}
-	}
-	return out
+func (a *Agent) want(_ string, files []ReadyFile) []ReadyFile {
+	return files
 }
 
 func (a *Agent) pushPending(ctx context.Context, replica string, synced *bool) error {

@@ -106,8 +106,7 @@ intermediate does not invalidate the backups it signed before.
 The sender keeps one worker per replica with its own capped backoff (1 s to
 30 s), so a slow or absent replica never blocks the others. Acks are persisted
 (`state/acks.json`); on (re)connect a worker lists what the replica already
-holds and resumes in order. A new replica receives the latest base backup and
-all later files.
+holds and resumes in order. A new replica receives every retained file.
 
 ## Durability
 
@@ -132,9 +131,7 @@ On every PD snapshot and every 2 s tick:
 - **Owner online:** the owner pushes to its current replicas. A replica that
   left the placement keeps each file until the current replicas hold at least
   `min(rf, replicas)` valid copies of it; the owner then deletes those files on
-  the old replica. Files the new replicas never received (older than the latest
-  base) stay on the old replica until retention removes them, so no file ever
-  drops below RF valid copies.
+  the old replica, so no file ever drops below RF valid copies.
 - **Owner offline** (removed, revoked, or down longer than `down_grace`): each
   current replica pulls the latest base and later files it lacks from the
   other holders (`ListBackups` + `Fetch`, verified). Holders that are no longer
