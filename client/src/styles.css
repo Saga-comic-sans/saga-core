@@ -5,6 +5,7 @@
 @import "./styles/typography.css";
 @import "./styles/glass.css";
 @import "./styles/motion.css";
+@import "./styles/record.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
