@@ -29,6 +29,8 @@ type Querier interface {
 	CountAuditEvents(ctx context.Context) (int64, error)
 	CountPatientsByStatus(ctx context.Context, arg CountPatientsByStatusParams) ([]CountPatientsByStatusRow, error)
 	DeleteColumn(ctx context.Context, arg DeleteColumnParams) error
+	DeleteInboxOlderThan(ctx context.Context, arg DeleteInboxOlderThanParams) (int64, error)
+	DeletePublishedOutboxOlderThan(ctx context.Context, arg DeletePublishedOutboxOlderThanParams) (int64, error)
 	DepartmentExists(ctx context.Context, id string) (bool, error)
 	ExtendSession(ctx context.Context, arg ExtendSessionParams) error
 	GetColumn(ctx context.Context, arg GetColumnParams) (PatientColumn, error)
@@ -58,11 +60,13 @@ type Querier interface {
 	InsertComment(ctx context.Context, arg InsertCommentParams) error
 	InsertDepartment(ctx context.Context, arg InsertDepartmentParams) error
 	InsertFile(ctx context.Context, arg InsertFileParams) error
+	InsertInboxIfAbsent(ctx context.Context, arg InsertInboxIfAbsentParams) (int64, error)
 	InsertInvite(ctx context.Context, arg InsertInviteParams) error
 	InsertLoan(ctx context.Context, arg InsertLoanParams) error
 	InsertMedication(ctx context.Context, arg InsertMedicationParams) error
 	InsertNotification(ctx context.Context, arg InsertNotificationParams) error
 	InsertOutbox(ctx context.Context, arg InsertOutboxParams) error
+	InsertOutboxEvent(ctx context.Context, arg InsertOutboxEventParams) error
 	InsertPatient(ctx context.Context, arg InsertPatientParams) error
 	InsertRecordEvent(ctx context.Context, arg InsertRecordEventParams) error
 	InsertRecordVersion(ctx context.Context, arg InsertRecordVersionParams) error
@@ -97,8 +101,10 @@ type Querier interface {
 	ListRoles(ctx context.Context) ([]Role, error)
 	ListSecondFactors(ctx context.Context, arg ListSecondFactorsParams) ([]SecondFactor, error)
 	ListStaff(ctx context.Context) ([]ListStaffRow, error)
+	ListUnpublishedOutbox(ctx context.Context, batchSize int32) ([]ListUnpublishedOutboxRow, error)
 	ListWards(ctx context.Context, departmentID string) ([]string, error)
 	ListenEvents(ctx context.Context) error
+	ListenOutbox(ctx context.Context) error
 	LiveVersions(ctx context.Context, patientIds []uuid.UUID) ([]LiveVersionsRow, error)
 	LockAuditChain(ctx context.Context) error
 	LockMRN(ctx context.Context) error
@@ -106,13 +112,17 @@ type Querier interface {
 	MarkInviteUsed(ctx context.Context, arg MarkInviteUsedParams) error
 	MarkMissingPeersRemoved(ctx context.Context, arg MarkMissingPeersRemovedParams) error
 	MarkNotificationsRead(ctx context.Context, arg MarkNotificationsReadParams) (int64, error)
+	MarkOutboxPublished(ctx context.Context, arg MarkOutboxPublishedParams) error
 	MarkSessionSecondFactor(ctx context.Context, id uuid.UUID) error
+	MaxHLC(ctx context.Context) (int64, error)
 	NextColumnPosition(ctx context.Context, departmentID string) (int32, error)
 	NextMRNNumber(ctx context.Context, prefix string) (int32, error)
+	OutboxStats(ctx context.Context, now time.Time) (OutboxStatsRow, error)
 	PublishEvent(ctx context.Context, payload string) error
 	RecountSelfCapacity(ctx context.Context, updatedAt time.Time) error
 	RemoveStaff(ctx context.Context, arg RemoveStaffParams) error
 	RenameSelfPeer(ctx context.Context, arg RenameSelfPeerParams) (int64, error)
+	ResolveOutboxTargets(ctx context.Context, nodeIds []string) ([]ResolveOutboxTargetsRow, error)
 	ResourceCodeTaken(ctx context.Context, code string) (bool, error)
 	ResourceKPIs(ctx context.Context, dept string) (ResourceKPIsRow, error)
 	RevokeAllSessions(ctx context.Context, arg RevokeAllSessionsParams) error
@@ -137,6 +147,7 @@ type Querier interface {
 	TruncatePatients(ctx context.Context) error
 	TruncatePlatform(ctx context.Context) error
 	TruncateResources(ctx context.Context) error
+	TryOutboxRelayLock(ctx context.Context) (bool, error)
 	UpdateColumn(ctx context.Context, arg UpdateColumnParams) error
 	UpdatePatient(ctx context.Context, arg UpdatePatientParams) (int64, error)
 	UpdateResource(ctx context.Context, arg UpdateResourceParams) (int64, error)
