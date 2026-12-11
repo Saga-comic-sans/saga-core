@@ -121,6 +121,7 @@ services:
       DATABASE_URL: "postgres://saga:saga@postgres-a:5432/saga?sslmode=disable"
       NATS_URL: "nats://nats-a:4222"
       SAGA_DEMO: "1"
+      DEV_ENDPOINTS: "true"
       SESSION_TTL: 12h
       FILES_DIR: /data/files
     volumes: [files-a:/data/files]
@@ -189,6 +190,7 @@ services:
       DATABASE_URL: "postgres://saga:saga@postgres-b:5432/saga?sslmode=disable"
       NATS_URL: "nats://nats-b:4222"
       SAGA_DEMO: "1"
+      DEV_ENDPOINTS: "true"
       SESSION_TTL: 12h
       FILES_DIR: /data/files
     volumes: [files-b:/data/files]
@@ -257,6 +259,7 @@ services:
       DATABASE_URL: "postgres://saga:saga@postgres-c:5432/saga?sslmode=disable"
       NATS_URL: "nats://nats-c:4222"
       SAGA_DEMO: "1"
+      DEV_ENDPOINTS: "true"
       SESSION_TTL: 12h
       FILES_DIR: /data/files
     volumes: [files-c:/data/files]
