@@ -18,13 +18,13 @@ failures, trade-offs and alternatives. For the overall system, see
 [architecture.md](architecture.md).
 
 > **Status.** Implemented: the event envelope, the outbox write helper, the
-> relay, the inbox helper and static `PEERS` ([events.md](events.md)), and the
-> direct mesh: one standalone NATS server per node with mTLS and
-> `verify_and_map` permissions, the `OUT_<NODE>` stream and `to-<peer>`
-> consumers, the NATS publisher and the peer consumers
-> (`backend/internal/node/natsio`, `deploy/nats/entrypoint.sh`). **Planned:**
-> PD, dynamic membership and business event handlers. See
-> [Open questions](#open-questions).
+> relay and the inbox helper ([events.md](events.md)), and the direct mesh: one
+> standalone NATS server per node with mTLS and `verify_and_map` permissions,
+> the `OUT_<NODE>` stream and `to-<peer>` consumers, the NATS publisher and the
+> peer consumers (`backend/internal/node/natsio`, `deploy/nats/entrypoint.sh`).
+> Membership, consumers and peer permissions follow PD (#30,
+> [ADR-006](adr/006-nats-permissions-follow-pd.md)). **Planned:** business
+> event handlers. See [Open questions](#open-questions).
 
 ## 1. Requests vs sends
 
@@ -138,16 +138,21 @@ sequenceDiagram
 
 ## 5. Membership and discovery
 
-- **`peers` table** is a local projection of membership. It is filled from the
-  static `PEERS` config now (node ID, NATS URL, gRPC URL per peer) and from PD
-  later. No node is a coordinator.
-- **PD (Planned)** stores metadata only: node ID, NATS URL, gRPC URL,
-  certificate fingerprint, liveness lease and backup locations. Its leader is
-  elected and can move. See [service-discovery.md](service-discovery.md).
-- When membership changes, the node creates or removes its `to-<self>`
-  consumers on peers and the permissions peers have on its own server.
+- **`peers` table** is a local projection of PD membership, reconciled from
+  the node's PD snapshot (profile, addresses, online or offline); removed and
+  revoked members get `removed_at`. Rows are never deleted. No node is a
+  coordinator. A static `PEERS` list (`PEERS_STATIC=true`) remains for tests
+  and dev setups without PD only.
+- **PD** stores metadata only: node ID, addresses, profile, certificate
+  fingerprint, liveness lease. Its leader is elected and can move. See
+  [service-discovery.md](service-discovery.md).
+- When membership changes, the node's reconciler creates or deletes the
+  `to-<peer>` consumers on its own stream, starts or stops its peer
+  connections, and rewrites the peer users of its own NATS server, which
+  reloads ([ADR-006](adr/006-nats-permissions-follow-pd.md)). A down member
+  keeps its consumer and its access.
 - **PD without quorum:** nodes keep sending and receiving with their cached
-  peer list; only membership changes wait.
+  snapshot (`/healthz` `cluster.source = cache`); only membership changes wait.
 
 ## 6. Security and network
 
@@ -156,8 +161,8 @@ sequenceDiagram
   SAN is its NATS user:
   - `grpc.<self>.saga`, the node's own backend: full permissions on its own
     server;
-  - `grpc.<peer>.saga`, each peer's backend (generated from `PEERS` by
-    `deploy/nats/entrypoint.sh`): only
+  - `grpc.<peer>.saga`, each approved member's backend (rendered from the PD
+    snapshot by the node backend into `users.conf`, reloaded by NATS): only
 
     | Direction | Subject |
     |---|---|
@@ -170,8 +175,9 @@ sequenceDiagram
     peer's consumer or create consumers. A connection without a client
     certificate is refused.
 - **The sender creates the consumers.** At startup each node creates its own
-  stream and one durable consumer `to-<peer>` per peer on it
-  (`natsio.Setup`, idempotent), so peers never need create permissions.
+  stream; the reconciler then creates one durable consumer `to-<peer>` per
+  approved member on it and deletes the consumers of removed and revoked
+  members, so peers never need create permissions.
 - **Network.** By default nodes connect directly with firewall allowlists on
   the NATS, gRPC and PD ports. **WireGuard is optional**, for nodes behind NAT
   or that must not expose ports. See [networking.md](networking.md).
@@ -279,8 +285,5 @@ Mismatches between this design and the repo (see also
 3. **`workflow_runs` across nodes.** A run received from another node
    references `workflows(id)`, a row that only exists on the defining node.
    Decide how received runs refer to their workflow before runs are sent.
-4. **Permission updates on membership change.** The NATS users are generated
-   from `PEERS` when the NATS container starts; a membership change needs a
-   restart. Config reload or auth callout is not decided (PD issue).
-5. **Business handlers.** Only `ping` has a handler; product events are
+4. **Business handlers.** Only `ping` has a handler; product events are
    terminated as unknown types until their handlers exist.

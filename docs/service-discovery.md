@@ -223,15 +223,60 @@ flowchart TD
     W --> C[("member list cached on local disk")]
 ```
 
-- Each node's backend reads the member list from its **local** PD and watches
-  it for changes.
-- **New approved member:** create a durable NATS consumer on the new member's
-  `OUT_` stream, and allow the new member to consume the local `OUT_` stream.
-  The stream and consumer layout is in
-  [nats-architecture.md](nats-architecture.md).
-- **Down:** mark the member unreachable for gRPC reads. Keep its consumers.
-- **Revoked:** delete its consumers and permissions and refuse its connections.
-- The member list is cached on local disk.
+Implemented in `backend/internal/node/cluster` (#30).
+
+### Watch
+
+`PDService.Watch` streams `MembershipSnapshot`s (`WatchResponse`): every
+member record (with `down`), the revoked intermediate fingerprints, the
+ownership transfers, the applied index and `has_leader`. The full snapshot is
+sent when the stream opens, then again after every committed change and when a
+lease runs out. It reads the local applied state, so it works on followers and
+learners. Only the backend of the same node may watch (`grpc` certificate with
+the PD's own node id).
+
+### Watcher and cache
+
+- The backend loads `CLUSTER_CACHE` (`/var/lib/saga/cluster/members.json`)
+  first, so it works at once, then watches its local PD (`PD_ADDR`, default
+  `pd.<node>.saga:7000`) over mTLS and reconnects with backoff (0.5 s to 10 s).
+- Every snapshot from a PD with a leader replaces the cache (atomic write).
+- If PD is unreachable or reports no leader, the backend keeps the cached
+  snapshot. `/healthz` shows `cluster.source` (`pd`, `cache`, `static` or
+  `none`), `cluster.age_seconds` (time since the snapshot was received),
+  `applied_index` and the member count.
+
+### Reconciler
+
+Runs on every snapshot and every `RECONCILE_INTERVAL` (15 s); it only acts on
+differences, so running it twice on the same snapshot changes nothing.
+
+| Member | Action |
+|---|---|
+| New approved | Upsert its `peers` row (profile, addresses, `online`); create `to-<peer>` on the local `OUT_` stream; start a peer consumer connection to its NATS; add its NATS user |
+| Down (lease expired) | Row `offline`; consumers, connection and NATS user kept |
+| Removed or revoked | Row `removed_at`; delete `to-<peer>`; stop the peer connection; remove its NATS user (NATS reload disconnects it) |
+| Missing from the snapshot | Nothing is deleted |
+
+Every change is logged (`reconcile: ...`). A ping or send to a removed member
+is refused at emit (unknown target).
+
+### Revocation in node mTLS
+
+The backend's NATS clients (local server and peer connections) use
+`mtls.WithRevocation` backed by the cached snapshot: a chain through a revoked
+intermediate is refused on its next handshake, and the reconciler closes the
+existing peer connection. Peer access to the node's own NATS server follows the
+users file ([ADR-006](adr/006-nats-permissions-follow-pd.md)).
+
+### Ownership transfers
+
+A transfer in the snapshot (`decommission`) is applied once per node in one
+transaction: `origin_peer_id` of the old owner becomes the new owner (or NULL
+when the new owner is this node) on `patients`, `record_versions`,
+`resources`, `workflows` and `staff`; the transfer is recorded in
+`ownership_transfers` by its PD index and audit-logged. A replayed snapshot
+finds the record and changes nothing.
 
 ## PD without quorum
 
@@ -252,11 +297,7 @@ an impostor.
 
 ## Open questions
 
-1. **`PEERS` before PD.** [nats-architecture.md](nats-architecture.md) uses a
-   static `PEERS` environment variable until PD exists. It is not in the repo
-   yet, and it is not decided whether it is removed once PD exists or kept as
-   a fallback.
-2. **Backup locations.** [architecture.md](architecture.md) lists backup
+1. **Backup locations.** [architecture.md](architecture.md) lists backup
    locations as PD metadata. They are not part of the member record above.
 3. **PD transport.** PD's `/healthz` is plain HTTP inside the dev network and
    its port is published on the host. The design puts PD traffic under mTLS.

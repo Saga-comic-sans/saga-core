@@ -41,7 +41,7 @@ design documents:
     to the sender.
 - **Node IDs** are `node-a`, `node-b`, `node-c` everywhere (config `NODE_ID`).
 - **Membership:** `peers` is a local projection: this node from `NODE_ID`, the
-  others from the static `PEERS` config (PD later). No coordinator node. See
+  others from PD membership (watched and cached by each backend). No coordinator node. See
   [ADR-005](adr/005-no-replicas-targeted-sends.md).
 - **UUIDv7 ids.** Time-ordered, generated anywhere without coordination.
 - **Self-describing events.** Every event carries `event_id`, `origin`,
@@ -258,7 +258,7 @@ contracts. They are not internal details of either binary.
 ├── deploy/
 │   ├── compose/               docker-compose.yml: 3 nodes, NATS linked directly over pair networks
 │   ├── docker/                web Dockerfile (build context web/)
-│   ├── nats/                  entrypoint.sh: per-node NATS config generated from NODE_ID and PEERS
+│   ├── nats/                  entrypoint.sh: per-node NATS config; peer users written by the backend from PD, reloaded
 │   ├── pki/                   pki.sh (per-node dev PKI); output in pki/out, gitignored
 │   └── backup/                backup tooling (empty)
 ├── docs/                      this document, nats-architecture.md, adr/000-template.md
@@ -306,7 +306,7 @@ Other targets: `make certs`, `make gen` (sqlc and buf through Docker images),
 | Standalone NATS per node, direct mTLS links, `verify_and_map` | Implemented | `deploy/nats/entrypoint.sh`, compose pair networks |
 | Stream `OUT_<NODE>`, targeted subjects, `to-<peer>` consumers | Implemented | `natsio.Setup` at startup |
 | NATS publisher, peer consumers, dead letters | Implemented | `backend/internal/node/natsio`; `backend/test/chaos` |
-| `NODE_ID`, `PEERS` config | Implemented | `internal/platform/config`; `store.SyncPeers` fills `peers` at startup; addresses not dialled yet |
+| `NODE_ID`, membership | Implemented | `internal/node/cluster` watches PD and reconciles `peers`; `PEERS` only with `PEERS_STATIC=true` (dev and tests) |
 | No-replica schema (`origin_peer_id`, local `version`) | Implemented | Migration `00012`, [ADR-005](adr/005-no-replicas-targeted-sends.md) |
 | Postgres + goose migrate | Scaffolded | Runs, no migrations yet |
 | sqlc | Scaffolded | Config only, no queries |

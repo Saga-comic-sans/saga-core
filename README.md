@@ -34,6 +34,8 @@ Then open http://localhost:3001, :3002 and :3003 (one web console per hospital).
 
 Each node's `/healthz` shows its NATS, its `OUT_` stream and every peer (reachable, pending messages).
 
+Membership comes from PD, not from a static peer list: pd-a bootstraps, pd-b and pd-c join through seeds, and each backend watches its local PD, caches the member list on disk and creates its consumers, peer connections and NATS peer permissions from it. `/healthz` shows where the list came from (`cluster.source`: `pd` or `cache`).
+
 ## Makefile targets
 
 | Target | Description |
