@@ -253,6 +253,10 @@ if (exists('.claude/hooks/paths.mjs')) {
       fail(`.claude/skills/${s}`, 'content differs from the treeHash in skills-lock.json (vendored skills are never edited by hand)')
     if (!workflow.includes(`\`${s}\``)) fail('guides/general/ai-workflow.md', `vendored skill ${s} is not listed with its source`)
   }
+  // a git-ignored file passes here but is missing from every clone and CI checkout
+  const ignored = spawnSync('git', ['ls-files', '--others', '--ignored', '--exclude-standard', '.claude/skills'], { cwd: root, encoding: 'utf8' })
+  for (const f of (ignored.stdout ?? '').split('\n').filter(Boolean))
+    fail(f, 'vendored skill file is git-ignored, so clones and CI will not have it; un-ignore it in .gitignore')
   for (const s of Object.keys(lock)) if (!VENDORED_SKILLS.includes(s)) fail('skills-lock.json', `${s} is pinned but not in VENDORED_SKILLS`)
 }
 

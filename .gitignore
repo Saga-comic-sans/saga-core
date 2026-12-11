@@ -21,3 +21,6 @@ web/*.tsbuildinfo
 .DS_Store
 .idea/
 .vscode/
+
+# vendored skill docs are not coverage output
+!.claude/skills/**/coverage.*

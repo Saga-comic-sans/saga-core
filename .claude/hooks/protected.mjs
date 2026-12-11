@@ -245,4 +245,10 @@ export const CASES = [
   ["echo \"open('.githooks/pre-commit','w')\" | python3", 'deny'],
   ["python3 <<'EOF'\nprint(1)\nEOF", null],
   ['node scripts/check-ai-environment.mjs', null],
+  ["python3 <<'END.PY'\nopen('.githooks/pre-commit','w')\nEND.PY", 'deny'],
+  ["python3 <<< \"open('.githooks/pre-commit','w')\"", 'deny'],
+  ['cd deploy/pki && cat o*/ca.key', 'deny'],
+  ['cd deploy && cat pki/o?t/ca.key', 'deny'],
+  ['ls /tmp/*.log', null],
+  ['ls web/src/*.ts', null],
 ]

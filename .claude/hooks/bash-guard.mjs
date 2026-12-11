@@ -224,14 +224,18 @@ function globToRegExp(glob) {
 }
 const SECRET_NAMES = ['.env', '.env.local', '.env.production', '.env.development', '.env.test', '.env.testing', '.env.staging']
 /** A glob word that can expand to a secret: by name (even if absent) or by what it matches on disk. */
-const globMatchesSecret = (word, at) => {
+const globMatchesSecret = (word, at, cwd) => {
   if (!/[*?[{]/.test(word)) return false
   const base = word.split('/').at(-1) ?? word
   if (SECRET_NAMES.some((name) => globToRegExp(base).test(name))) return true
-  const rel = word.replace(/^\.\//, '')
-  if (globToRegExp(rel).test('deploy/pki/out/x') || globToRegExp(rel).test('deploy/pki/out/ca.key')) return true
+  // compare the pattern as it resolves from the tracked cwd, not from the repo root
+  const dir = at(word.split('/').slice(0, -1).join('/') || '.')
+  const rel = (dir && !dir.startsWith('/') ? `${dir}/` : '') + base
+  if (['deploy/pki/out/x', 'deploy/pki/out/ca.key'].some((p) => globToRegExp(rel).test(p) || globToRegExp(word).test(p))) return true
+  // expand on disk only for bounded patterns inside the repo: no absolute paths, no `**`, no climbing out
+  if (isAbsolute(word) || word.includes('**') || word.startsWith('~') || dir.startsWith('/')) return false
   try {
-    return globSync(word, { cwd: projectDir }).some((f) => matchesPath(SECRET, at(f)))
+    return globSync(word, { cwd }).slice(0, 500).some((f) => matchesPath(SECRET, at(f)))
   } catch {
     return true // cannot tell: fail closed
   }
@@ -273,8 +277,17 @@ export function decide(command, branch = currentBranch()) {
     ]
   // code fed to an interpreter through a heredoc or a pipe is scanned like `-c` code
   const fedCode = []
-  for (const m of command.matchAll(/(?:^|[\s;&|(])(?:node|python3?|perl|ruby|php)\b[^\n]*?<<-?\s*['"]?([\w-]+)['"]?[^\n]*\n([\s\S]*?)(?:\n[\t ]*\1(?=\n|$)|$)/g))
-    fedCode.push(m[2])
+  const INTERP = String.raw`(?:^|[\s;&|(])(?:node|python3?|perl|ruby|php)\b[^\n]*?`
+  // here-string: interp <<< "code"
+  for (const m of command.matchAll(new RegExp(`${INTERP}<<<\\s*([^\\n]*)`, 'g'))) fedCode.push(m[1])
+  // heredoc with any delimiter word (quoted or not); the body runs to the delimiter line or the end
+  for (const m of command.matchAll(new RegExp(`${INTERP}<<-?(?!<)\\s*(['"]?)([^\\s'"<>;&|]+)\\1[^\\n]*\\n?([\\s\\S]*)`, 'g'))) {
+    const tag = m[2].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const body = m[3].split(new RegExp(`\\n[\\t ]*${tag}(?=\\n|$)`))[0]
+    fedCode.push(body)
+  }
+  if (new RegExp(`${INTERP}<<`).test(command) && !fedCode.length)
+    return ['deny', 'Could not read the code fed to the interpreter; write it to a file and run that instead.']
   if (/\|\s*(?:sudo\s+)?(?:node|python3?|perl|ruby|php)(?:\s+-)?\s*(?:$|[;&|)\n])/.test(command)) fedCode.push(command)
   let ask = null
   let cwd = projectDir // `cd` is followed so `cd .githooks && echo x > p` is seen as a write to .githooks/p
@@ -286,7 +299,7 @@ export function decide(command, branch = currentBranch()) {
     if (head === 'cd' || head === 'pushd') cwd = plain[1] && plain[1].w !== '-' ? resolve(cwd, plain[1].w) : cwd
 
     for (const raw of all) {
-      if (globMatchesSecret(raw, at))
+      if (globMatchesSecret(raw, at, cwd))
         return ['deny', `${raw} can expand to a .env file (secrets). Name the files you need explicitly.`]
       if (matchesPath(SECRET, at(raw)))
         return [
