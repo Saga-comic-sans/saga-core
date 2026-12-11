@@ -405,14 +405,14 @@ func TestReplacementReplicaThenOldReleased(t *testing.T) {
 			released = r
 		}
 	}
-	fromBase := []string{seg(2), seg(3), base}
-	slices.Sort(fromBase)
-	eventually(t, newcomer+" receives the latest base and later wal", func() bool { return slices.Equal(stored(n, "node-a"), fromBase) })
-	eventually(t, released+" released what its successor confirmed", func() bool {
-		return slices.Equal(stored(h.nodes[released], "node-a"), []string{seg(1)})
+	all := []string{seg(1), seg(2), seg(3), base}
+	slices.Sort(all)
+	eventually(t, newcomer+" receives every retained file", func() bool { return slices.Equal(stored(n, "node-a"), all) })
+	eventually(t, released+" released its copy after its successor confirmed", func() bool {
+		return len(stored(h.nodes[released], "node-a")) == 0
 	})
 	for _, r := range after {
-		if r != newcomer && len(stored(h.nodes[r], "node-a")) != 4 {
+		if len(stored(h.nodes[r], "node-a")) != 4 {
 			t.Fatalf("%s holds %v after the handover", r, stored(h.nodes[r], "node-a"))
 		}
 	}
