@@ -183,12 +183,131 @@ development.
 container. Admitting a node signs only that node's intermediate; existing
 nodes are untouched.
 
-`backend/internal/platform/mtls` builds the TLS 1.3 server and client configs
-from a chain file, a key file and the root file. It enforces a verified peer
-chain on both sides, runs a revocation hook and peer checks
-(`RequireService`) on every handshake, and reloads renewed key pairs without a
-restart. `PeerNodeID` reads `<node>/<service>` from the SPIFFE URI and requires
-the matching DNS SAN, because name constraints cover DNS names only.
+### Identities per node
+
+| Service | DNS SAN | SPIFFE ID | Used for |
+|---|---|---|---|
+| `grpc` | `grpc.<node>.saga` | `spiffe://saga/<node>/grpc` | Requests between node backends |
+| `nats` | `nats.<node>.saga` | `spiffe://saga/<node>/nats` | The node's NATS server |
+| `pd` | `pd.<node>.saga` | `spiffe://saga/<node>/pd` | PD (Raft metadata) |
+| `backup` | `backup.<node>.saga` | `spiffe://saga/<node>/backup` | WAL/backup agent (gRPC streams) |
+
+Each service presents `<svc>.chain.crt` (its certificate followed by the
+node's intermediate), because peers hold only `root.crt`.
+
+Backups use three separate keys (Planned, only the keys exist):
+
+- **In transit:** mTLS between `backup` agents, with the `backup` service key.
+- **Secrecy at rest:** segments encrypted with the node's age public key
+  (`out/<node>/backup.pub`); only the offline age key
+  (`out/offline/backup-<node>.key`) decrypts them.
+- **Origin and integrity at rest:** the agent signs each segment's SHA-256
+  with its `backup` service key; the signature and chain are stored with the
+  segment and verified on restore.
+
+### The mtls package
+
+`backend/internal/platform/mtls` turns those files into TLS configs. No service
+uses it yet.
+
+| Function | Does |
+|---|---|
+| `ServerConfig(chain, key, root, opts...)` | TLS 1.3 server; requires a client certificate that chains to the root |
+| `ClientConfig(chain, key, root, serverName, opts...)` | TLS 1.3 client; trusts only the root; the server must present `serverName` |
+| `WithRevocation(checker)` | Revocation check on every handshake (default `AllowAll` until PD's list exists) |
+| `WithPeerCheck(RequireService("grpc"))` | Accept only peers of the listed services |
+| `PeerNodeID(cert)` | Returns `<node>, <service>` from the SPIFFE ID |
+
+On every connection, both sides run these checks in order. Any failure closes
+the connection.
+
+1. The chain is valid: service cert → node intermediate → root, none expired.
+2. The intermediate stayed within its name constraint (`*.<node>.saga`).
+3. The server's certificate carries the name the client dialled.
+4. The peer proves it holds the private key (TLS handshake signature).
+5. The revocation check passes. It runs in `VerifyConnection`, so resumed
+   sessions are checked too.
+6. The peer checks pass, e.g. `RequireService`.
+
+`PeerNodeID` also requires the DNS SAN `<svc>.<node>.saga` to match the
+SPIFFE ID. Name constraints cover DNS names only, so without this check node-a's
+intermediate could issue a SPIFFE ID claiming node-b.
+
+Renewed key pairs are picked up without a restart: the files' modification
+times are checked on each handshake. A broken or half-written file keeps the
+last good pair in use.
+
+### Testing locally
+
+```sh
+make certs                                    # root + node-a, node-b, node-c
+make certs-list                               # expiries
+cd backend && go test -race ./internal/platform/mtls/
+```
+
+The Go tests build their own throwaway PKI. They cover:
+
+- a valid handshake;
+- a certificate from another root, and a client trusting another root;
+- a missing intermediate and a wrong server name;
+- name-constraint violations on the server and the client side;
+- a revoked peer, and a service that is allowed or not allowed;
+- TLS 1.2 refused;
+- hot reload;
+- `PeerNodeID` parsing.
+
+Chain checks with OpenSSL, from the repository root:
+
+```sh
+P=deploy/pki/out
+openssl verify -CAfile $P/root.crt -untrusted $P/node-a/ca.crt $P/node-a/grpc.crt   # OK
+openssl verify -CAfile $P/root.crt $P/node-a/grpc.crt                               # fails: no intermediate
+openssl verify -CAfile $P/root.crt -untrusted $P/node-a/ca.crt $P/node-b/grpc.crt   # fails: wrong node
+```
+
+A real mTLS handshake between node-a (server) and node-b (client), in two
+terminals:
+
+```sh
+openssl s_server -accept 9443 -tls1_3 -Verify 2 -verify_return_error \
+  -cert $P/node-a/grpc.crt -key $P/node-a/grpc.key -cert_chain $P/node-a/grpc.chain.crt \
+  -CAfile $P/root.crt
+
+openssl s_client -connect 127.0.0.1:9443 -tls1_3 -verify_return_error \
+  -servername grpc.node-a.saga -verify_hostname grpc.node-a.saga \
+  -cert $P/node-b/grpc.crt -key $P/node-b/grpc.key -cert_chain $P/node-b/grpc.chain.crt \
+  -CAfile $P/root.crt </dev/null
+```
+
+Expect `Verify return code: 0 (ok)`. It fails with `-verify_hostname
+grpc.node-c.saga` (wrong name) or without the client's `-cert_chain` (missing
+intermediate).
+
+A simulation of several nodes calling each other with the `mtls` package
+(dev only), run from `backend/` after `make certs`:
+
+```sh
+go run ./cmd/mtlssim                       # node-a, node-b, node-c
+go run ./cmd/mtlssim node-a node-b node-c node-d
+```
+
+It runs four steps:
+
+1. Every node calls every other node and must succeed. Each server reports the
+   caller's identity, which it read from the caller's certificate.
+2. A `backup` identity calls a gRPC server and is rejected:
+   `peer service not allowed`.
+3. A client expects the wrong server name and rejects the server:
+   `certificate is valid for grpc.node-b.saga, not grpc.node-c.saga`.
+4. The simulator waits while you run `make certs-renew` in another terminal,
+   then calls again. The running server presents its renewed certificate (a
+   new serial) without a restart.
+
+Adding a node changes nothing for the others: `make certs-node NODE=node-d`
+leaves the fingerprint of `out/node-a/ca.crt` unchanged, and node-d is trusted
+by every node through the root alone.
+
+### Legacy certificates
 
 The running compose stack still uses the old flat dev CA
 (`deploy/pki/gen-dev-certs.sh`, `make certs-legacy`, run by `make up`) for its

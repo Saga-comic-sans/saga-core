@@ -120,10 +120,15 @@ behavior and alternatives are in [nats-architecture.md](nats-architecture.md).
 
 **Security.**
 
-- Private CA, mutual TLS on all inter-hospital traffic: NATS (in place), gRPC
-  and PD (Planned).
-- `deploy/pki/gen-dev-certs.sh` creates a **dev-only** CA and one certificate
-  per service (`nats-hub`, and `node-<h>`, `pd-<h>`, `nats-<h>` per hospital).
+- Private CA, mutual TLS on all inter-hospital traffic: NATS (in place on the
+  dev hub links), gRPC, PD and backups (Planned).
+- `deploy/pki/pki.sh` (`make certs`) builds the **dev-only** per-node PKI: an
+  offline root, one name-constrained intermediate per node, and 30-day
+  `grpc`, `nats`, `pd` and `backup` certificates per node.
+  `internal/platform/mtls` builds the TLS 1.3 configs from them. No service
+  uses them yet; see [pki-and-mtls.md](pki-and-mtls.md#development).
+- `deploy/pki/gen-dev-certs.sh` (`make certs-legacy`, run by `make up`) still
+  issues the flat-CA certificates for the dev hub and NATS leaves.
 - Audit log for cross-hospital reads (Planned).
 - Encryption at rest (Planned).
 
@@ -220,7 +225,7 @@ contracts. They are not internal details of either binary.
 │   │   ├── platform/
 │   │   │   ├── config/        env-based config for node (implemented)
 │   │   │   ├── log/           slog JSON logger (implemented)
-│   │   │   ├── mtls/          mutual-TLS configs
+│   │   │   ├── mtls/          TLS 1.3 mTLS configs, peer identity, hot reload (implemented)
 │   │   │   ├── hlc/           Hybrid Logical Clock
 │   │   │   └── ids/           identifiers (points to pkg/uuid)
 │   │   └── database/
@@ -246,7 +251,7 @@ contracts. They are not internal details of either binary.
 │   ├── compose/               docker-compose.yml: hub + 3 hospitals, 19 containers
 │   ├── docker/                web Dockerfile (build context web/)
 │   ├── nats/                  hub.conf and leaf.conf
-│   ├── pki/                   gen-dev-certs.sh (output in pki/out, gitignored)
+│   ├── pki/                   pki.sh (per-node dev PKI), gen-dev-certs.sh (legacy); output in pki/out, gitignored
 │   └── backup/                backup tooling (empty)
 ├── docs/                      this document, nats-architecture.md, adr/000-template.md
 └── Makefile                   developer workflow for the whole stack
@@ -288,7 +293,7 @@ Other targets: `make certs`, `make gen` (sqlc and buf through Docker images),
 | Component | Status | What exists |
 |---|---|---|
 | Repo layout, Makefile, compose, Dockerfiles | Implemented | 19-container dev stack with healthchecks |
-| Dev PKI | Implemented | CA and certs for hub, node, pd and nats per hospital |
+| Dev PKI (legacy flat CA) | Implemented | Certs for the dev hub and NATS leaves, used by `make up` |
 | NATS leaf per hospital + dev hub | Implemented | JetStream domains, mTLS leafnode links, 5 s pings |
 | NATS hub 3-node cluster (R3) | Planned | — |
 | Streams `OUT_<HOSPITAL>`, `HOSPITAL_EVENTS` | Planned | — |
@@ -297,10 +302,11 @@ Other targets: `make certs`, `make gen` (sqlc and buf through Docker images),
 | node | Scaffolded | `/healthz` with DB and NATS status |
 | Outbox, relay, consumer, inbox | Planned | — |
 | gRPC (`GetPatient`, fallback) | Scaffolded | Placeholder `Ping` protos and generated code, no server |
-| mTLS for gRPC and PD | Planned | Certs generated, not yet used |
+| `internal/platform/mtls` | Implemented | TLS 1.3 configs, revocation hook, `RequireService`, `PeerNodeID`, hot reload; tested |
+| mTLS wired into NATS, gRPC, PD, backup agent | Planned | — |
 | PD | Scaffolded | `/healthz`, data-dir volume |
 | PD Raft | Planned | — |
-| Root CA + per-node intermediates, short-lived service certs | Planned | Dev script creates one flat CA |
+| Root CA + per-node intermediates, short-lived service certs | Implemented (dev) | `deploy/pki/pki.sh`, `make certs`; automatic renewal Planned |
 | PD member records, leases, watches, revocation list | Planned | — |
 | Bootstrap flag, `Join`, auto-approval, provisioning bundle | Planned | — |
 | Firewall allowlists (nftables from PD), optional WireGuard | Planned | — |
