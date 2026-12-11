@@ -127,7 +127,9 @@ services:
     <<: *node
     container_name: saga-node-a
     environment:
-      HOSPITAL_ID: hospital_a
+      NODE_ID: node-a
+      # Static membership until PD exists; addresses are not dialled yet.
+      PEERS: "node-b=grpc.node-b.saga:9090|nats://nats.node-b.saga:4222,node-c=grpc.node-c.saga:9090|nats://nats.node-c.saga:4222"
       DATABASE_URL: "postgres://saga:saga@postgres-a:5432/saga?sslmode=disable"
       NATS_URL: "nats://nats-a:4222"
       SAGA_DEMO: "1"
@@ -195,7 +197,9 @@ services:
     <<: *node
     container_name: saga-node-b
     environment:
-      HOSPITAL_ID: hospital_b
+      NODE_ID: node-b
+      # Static membership until PD exists; addresses are not dialled yet.
+      PEERS: "node-a=grpc.node-a.saga:9090|nats://nats.node-a.saga:4222,node-c=grpc.node-c.saga:9090|nats://nats.node-c.saga:4222"
       DATABASE_URL: "postgres://saga:saga@postgres-b:5432/saga?sslmode=disable"
       NATS_URL: "nats://nats-b:4222"
       SAGA_DEMO: "1"
@@ -263,7 +267,9 @@ services:
     <<: *node
     container_name: saga-node-c
     environment:
-      HOSPITAL_ID: hospital_c
+      NODE_ID: node-c
+      # Static membership until PD exists; addresses are not dialled yet.
+      PEERS: "node-a=grpc.node-a.saga:9090|nats://nats.node-a.saga:4222,node-b=grpc.node-b.saga:9090|nats://nats.node-b.saga:4222"
       DATABASE_URL: "postgres://saga:saga@postgres-c:5432/saga?sslmode=disable"
       NATS_URL: "nats://nats-c:4222"
       SAGA_DEMO: "1"
