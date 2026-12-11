@@ -32,7 +32,7 @@ export function ProfileSettings() {
           <span className="text-meta text-faint-foreground">{me.role} · {deptName(me.departmentId)} · {me.admin ? "Network admin" : "Member"}</span>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-4 px-6 py-5">
+      <div className="grid grid-cols-1 gap-4 px-6 py-5 sm:grid-cols-2">
         <TextField label="Full name" value={form.name} onChange={(name) => setForm((f) => ({ ...f, name }))} />
         <TextField label="Title" value={form.title} onChange={(title) => setForm((f) => ({ ...f, title }))} />
         <TextField label="Work e-mail" type="email" value={form.email} onChange={(email) => setForm((f) => ({ ...f, email }))} />
@@ -53,7 +53,7 @@ export function AppearanceSettings() {
   const { theme, setTheme } = useTheme();
   return (
     <SettingsCard title="Appearance" description="Saved on this device. Night shifts usually prefer dark.">
-      <div className="grid grid-cols-3 gap-4 px-6 py-6" role="radiogroup" aria-label="Theme">
+      <div className="grid grid-cols-1 gap-4 px-6 py-6 sm:grid-cols-3" role="radiogroup" aria-label="Theme">
         {THEMES.map((t) => {
           const on = theme === t.id;
           const dark = t.id === "dark";

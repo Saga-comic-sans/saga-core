@@ -29,7 +29,7 @@ function RecordPage() {
       {patient && (
         <div className="flex flex-col gap-4 animate-fade-in">
           <Identity patient={patient} />
-          <div className="flex h-[calc(100dvh-230px)] min-h-[620px] gap-4">
+          <div className="flex flex-col gap-4 lg:h-[calc(100dvh-230px)] lg:min-h-[620px] lg:flex-row">
             <Dossier key={patient.id} patient={patient} attending={staff.find((s) => s.id === patient.attendingId)} />
             <SidePanel patient={patient} />
           </div>

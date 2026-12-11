@@ -64,7 +64,7 @@ function WorkflowsPage() {
     <>
       <PageHeader title={<PageTitle k="nav.workflows" />} />
       <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between border-b border-separator">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-separator">
           <Tabs
             aria-label="Workflows"
             selectedKey={tab}

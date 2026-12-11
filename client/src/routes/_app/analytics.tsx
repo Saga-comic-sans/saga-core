@@ -41,22 +41,22 @@ function AnalyticsPage() {
     <>
       <PageHeader title={<PageTitle k="nav.analytics" />} />
       <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-body text-muted-foreground">{deptName(dept)} at CHU Alger · January – December 2026</span>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <SegmentedControl aria-label="Period" value={period} onChange={setPeriod} items={[{ id: "week", label: "Weekly" }, { id: "month", label: "Monthly" }, { id: "year", label: "Yearly" }]} />
             <Button icon={DownloadSimpleIcon} onPress={exportReport} isDisabled={!a}>Export report</Button>
           </div>
         </div>
 
-        <div className="grid grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:gap-4 xl:grid-cols-4">
           <StatCard icon={UserPlusIcon} label="Admissions" loading={isLoading} value={k && num(k.admissions)} chip={k && <Chip tone="green">+{k.admissionsDelta}% vs 2025</Chip>} />
           <StatCard icon={BedIcon} label="Bed occupancy" loading={isLoading} value={k && `${k.occupancy}%`} chip={k && <Chip tone="neutral">+{k.occupancyDelta} pts</Chip>} />
           <StatCard icon={ClockIcon} label="Average stay" loading={isLoading} value={k && `${k.avgStay} days`} chip={k && <Chip tone="green">{k.avgStayDelta} days</Chip>} />
           <StatCard icon={ArrowsLeftRightIcon} label="Inter-hospital requests" loading={isLoading} value={k?.requests} chip={k && <Chip tone="neutral">{k.requestsIncoming} incoming</Chip>} />
         </div>
 
-        <div className="grid grid-cols-[1fr_520px] gap-4">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_520px]">
           <Card className="flex flex-col gap-4 p-6">
             <CardHeader title="Admissions" description="Per month · 2026 against 2025" />
             <div className="flex items-center gap-4 text-meta text-muted-foreground">
@@ -77,7 +77,7 @@ function AnalyticsPage() {
           </Card>
         </div>
 
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <Card className="flex flex-col gap-4 p-6">
             <CardHeader title="Patient flow today" description="Emergency to discharge · live" action={a && <Chip tone="neutral">{flowTotal} patients</Chip>} />
             {a ? (

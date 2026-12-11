@@ -114,8 +114,8 @@ function Builder({ initial }: { initial: Workflow }) {
     <>
       <PageHeader title={wf.title} />
       <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-body">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-body">
             <Link to="/workflows" className="text-muted-foreground hover:text-foreground">Workflows</Link>
             <CaretRightIcon size={14} className="text-faint-foreground" />
             <span className="text-body-strong">{wf.title}</span>

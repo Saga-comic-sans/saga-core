@@ -9,7 +9,7 @@ export function Vitals({ vitals }: { vitals: Vital[] }) {
   return (
     <section className="flex flex-col gap-2">
       <SectionLabel>Vitals · today 08:00</SectionLabel>
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {vitals.map((v) => (
           <div key={v.label} className="flex flex-col gap-1.5 rounded-[8px] border border-border bg-card px-3.5 py-3">
             <span className="text-meta text-faint-foreground">{v.label}</span>

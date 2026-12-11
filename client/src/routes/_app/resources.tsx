@@ -43,8 +43,8 @@ function ResourcesPage() {
     <>
       <PageHeader title={<PageTitle k="nav.resources" />} />
       <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2 text-body text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-body text-muted-foreground">
             {data ? <span>{data.items.length} resources in {deptName(dept)}</span> : <Skeleton className="h-4 w-44" />}
             <span className="text-faint-foreground">·</span>
             <ShareNetworkIcon size={16} />
@@ -56,15 +56,15 @@ function ResourcesPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:gap-4 xl:grid-cols-4">
           <StatCard icon={BedIcon} label="Beds available" loading={!k} value={k && `${k.bedsFree} / ${k.bedsTotal}`} chip={k && <Chip tone="neutral">{Math.round((1 - k.bedsFree / k.bedsTotal) * 100)}% occupied</Chip>} />
           <StatCard icon={HeartbeatIcon} label="Ventilators free" loading={!k} value={k && `${k.ventilatorsFree} / ${k.ventilatorsTotal}`} chip={k && k.ventilatorsFree < 3 ? <Chip tone="alert">Low</Chip> : <Chip tone="neutral">OK</Chip>} />
           <StatCard icon={DropIcon} label="O− blood units" loading={!k} value={k?.oNeg} chip={k && (k.oNeg < k.oNegThreshold ? <Chip tone="alert">Below safety stock</Chip> : <Chip tone="green">Above threshold</Chip>)} />
           <StatCard icon={ShareNetworkIcon} label="Shared with network" loading={!k} value={k?.shared} chip={k && <Chip tone="green">{k.onLoan} on loan</Chip>} />
         </div>
 
-        <div className="flex items-center gap-2">
-          <SearchField placeholder="Search beds, equipment, stock…" value={q} onChange={setQ} className="w-[360px]" />
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchField placeholder="Search beds, equipment, stock…" value={q} onChange={setQ} className="w-full sm:w-[360px]" />
           <Select aria-label="Status" className="w-44" selectedKey={status} onSelectionChange={(s) => setStatus(String(s))} options={[{ id: "all", label: "Any status" }, ...Object.entries(RESOURCE_STATUS).map(([id, s]) => ({ id, label: s.label }))]} />
           <div className="flex-1" />
           <span className="flex items-center gap-1.5 text-meta text-faint-foreground"><StackIcon size={14} /> Grouped by type</span>

@@ -18,7 +18,7 @@ export function Identity({ patient }: { patient: Patient }) {
   const navigate = useNavigate();
   const [sharing, setSharing] = useState(false);
   return (
-    <Card className="no-print flex items-center justify-between gap-6 px-6 py-4">
+    <Card className="no-print flex flex-wrap items-center justify-between gap-4 px-6 py-4 lg:flex-nowrap lg:gap-6">
       <div className="flex min-w-0 items-center gap-4">
         <Avatar name={fullName(patient)} size="lg" />
         <div className="flex shrink-0 flex-col">
@@ -35,7 +35,7 @@ export function Identity({ patient }: { patient: Patient }) {
           <Chip tone="outline" icon={<span className="size-2 rounded-[2px] bg-primary" />} className="hidden font-mono 2xl:inline-flex">node-03 · local</Chip>
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 lg:shrink-0">
         <span className="flex items-center gap-2">
           <AvatarStack names={["Dr. Nadir Saidi", "Dr. Yacine Haddad"]} size="sm" />
           <span className="hidden text-meta text-muted-foreground 2xl:inline">2 editing now</span>

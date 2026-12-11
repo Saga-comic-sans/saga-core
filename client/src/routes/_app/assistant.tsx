@@ -96,8 +96,8 @@ function AssistantPage() {
   return (
     <>
       <PageHeader title={<PageTitle k="nav.assistant" />} />
-      <div className="grid h-[calc(100dvh-140px)] min-h-[560px] grid-cols-[256px_1fr_300px] gap-4">
-        <aside className={PANEL} aria-label="Conversations">
+      <div className="grid h-[calc(100dvh-200px)] min-h-[520px] grid-cols-1 gap-4 md:h-[calc(100dvh-140px)] lg:grid-cols-[240px_1fr] xl:grid-cols-[256px_1fr_300px]">
+        <aside className={cx(PANEL, "hidden lg:flex")} aria-label="Conversations">
           <div className="p-3">
             <Button icon={NotePencilIcon} className="w-full" onPress={newChat}>New conversation</Button>
           </div>
@@ -193,7 +193,7 @@ function AssistantPage() {
           </form>
         </section>
 
-        <aside className={PANEL} aria-label="Sources">
+        <aside className={cx(PANEL, "hidden xl:flex")} aria-label="Sources">
           <header className="flex h-14 shrink-0 items-center border-b border-separator px-5">
             <h2 className="text-body-strong">Sources</h2>
             {!!selected?.sources?.length && <span className="ml-2 text-meta text-faint-foreground">{selected.sources.length}</span>}

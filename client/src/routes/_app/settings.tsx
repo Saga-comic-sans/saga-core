@@ -41,11 +41,11 @@ function SettingsPage() {
   return (
     <>
       <PageHeader title={<PageTitle k="nav.settings" />} />
-      <div className="grid grid-cols-[240px_1fr] gap-8">
-        <nav aria-label={t("nav.settings")} className="flex flex-col gap-5">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-[220px_1fr] md:gap-8 lg:grid-cols-[240px_1fr]">
+        <nav aria-label={t("nav.settings")} className="-mx-4 flex gap-5 overflow-x-auto px-4 md:mx-0 md:flex-col md:overflow-visible md:px-0">
           {SECTIONS.map((s) => (
-            <div key={s.group} className="flex flex-col gap-0.5">
-              <span className="px-3 pb-1.5 text-label text-faint-foreground">{s.group.startsWith("settings.") ? t(s.group as MessageKey) : s.group}</span>
+            <div key={s.group} className="flex shrink-0 gap-0.5 md:flex-col">
+              <span className="hidden px-3 pb-1.5 text-label text-faint-foreground md:block">{s.group.startsWith("settings.") ? t(s.group as MessageKey) : s.group}</span>
               {s.items.map((i) => {
                 const on = i.id === current.id;
                 return (
@@ -54,7 +54,7 @@ function SettingsPage() {
                     type="button"
                     aria-current={on ? "page" : undefined}
                     onClick={() => navigate({ search: { tab: i.id } })}
-                    className={cx("flex h-9 items-center gap-2.5 rounded-control px-3 text-body outline-none transition-colors focus-visible:outline-2 focus-visible:outline-ring", on ? "bg-subtle font-medium text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
+                    className={cx("flex h-9 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-control px-3 text-body outline-none transition-colors focus-visible:outline-2 focus-visible:outline-ring", on ? "bg-subtle font-medium text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
                   >
                     <i.icon size={17} weight={on ? "fill" : "regular"} className={on ? "text-primary" : undefined} />
                     {t(i.label)}

@@ -55,7 +55,7 @@ function NetworkPage() {
         {isLoading && <div className="absolute inset-0 z-20 bg-muted"><PageLoader label="Connecting to the network" /></div>}
         {hospitals && (
           <NetworkMap hospitals={hospitals} selected={selected} onSelect={setSelected}>
-            <aside className="glass-strong glass-specular absolute left-4 top-4 z-10 flex max-h-[calc(100%-32px)] w-[344px] flex-col gap-3 rounded-card p-3 animate-fade-up" aria-label="Hospitals in network">
+            <aside className="glass-strong glass-specular absolute left-4 top-4 z-10 flex max-h-[42%] w-[calc(100%-32px)] flex-col sm:w-[344px] lg:max-h-[calc(100%-32px)] gap-3 rounded-card p-3 animate-fade-up" aria-label="Hospitals in network">
               <div className="flex items-center justify-between px-1 pt-1">
                 <span className="flex items-center gap-2 text-section">Hospitals in network <Chip tone="neutral">{hospitals.length}</Chip></span>
               </div>
@@ -89,7 +89,7 @@ function NetworkPage() {
             </aside>
 
             {sel && sel.status !== "local" && (
-              <section key={sel.id} aria-label={`${sel.name} details`} className="glass-strong glass-specular absolute left-[376px] top-4 z-10 flex w-[320px] flex-col gap-3 rounded-card p-4 animate-fade-up">
+              <section key={sel.id} aria-label={`${sel.name} details`} className="glass-strong glass-specular absolute bottom-4 left-4 z-10 flex w-[calc(100%-32px)] flex-col sm:w-[320px] lg:bottom-auto lg:left-[376px] lg:top-4 gap-3 rounded-card p-4 animate-fade-up">
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-2 text-section"><HospitalIcon size={18} />{sel.name}</span>
                   {sel.status === "online" ? <Chip tone="green">Online</Chip> : sel.status === "syncing" ? <Chip tone="neutral">Syncing {sel.syncProgress}%</Chip> : <Chip tone="outline">Offline</Chip>}

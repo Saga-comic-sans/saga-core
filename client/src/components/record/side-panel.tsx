@@ -18,7 +18,7 @@ export function SidePanel({ patient }: { patient: Patient }) {
   const [draft, setDraft] = useState("");
   const add = useAddComment(patient.id);
   return (
-    <aside className="no-print flex w-[400px] shrink-0 flex-col gap-3" aria-label="Record activity">
+    <aside className="no-print flex w-full shrink-0 flex-col gap-3 lg:w-[360px] xl:w-[400px]" aria-label="Record activity">
       <div className="border-b border-separator">
         <Tabs
           aria-label="Record side panel"

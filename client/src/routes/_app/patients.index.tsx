@@ -71,8 +71,8 @@ function PatientsPage() {
     <>
       <PageHeader title={<PageTitle k="nav.patients" />} />
       <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2 text-body text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-body text-muted-foreground">
             {data ? <span>{data.counts.all} patients in {deptName(dept)}</span> : <Skeleton className="h-4 w-40" />}
             <span className="text-faint-foreground">·</span>
             <CloudCheckIcon size={16} className="text-primary" />
@@ -85,8 +85,8 @@ function PatientsPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <SearchField placeholder="Search name, MRN, CNAS number…" value={q} onChange={(v) => { setQ(v); reset(); }} className="w-[360px]" />
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchField placeholder="Search name, MRN, CNAS number…" value={q} onChange={(v) => { setQ(v); reset(); }} className="w-full sm:w-[360px]" />
           <Select
             aria-label="Ward"
             className="w-44"

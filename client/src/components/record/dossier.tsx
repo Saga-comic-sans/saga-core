@@ -96,7 +96,7 @@ export function Dossier({ patient, attending }: { patient: Patient; attending?: 
 
       <div className="flex-1 overflow-y-auto bg-muted px-6 pt-6">
         {view === "dossier" && (
-          <article className="mx-auto mb-6 flex max-w-[780px] flex-col gap-5 rounded-panel border border-border bg-card px-10 py-8 shadow-island animate-fade-up">
+          <article className="mx-auto mb-6 flex max-w-[780px] flex-col gap-5 rounded-panel border border-border bg-card px-5 py-6 shadow-island animate-fade-up sm:px-10 sm:py-8">
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-2 text-label text-faint-foreground">
                 <LogoMark size={16} className="text-foreground" /> Medical record · {deptName(patient.departmentId)}
@@ -104,7 +104,7 @@ export function Dossier({ patient, attending }: { patient: Patient; attending?: 
               <span className="text-mono text-faint-foreground">MRN {patient.mrn}</span>
             </div>
             <h2 className="text-[24px] font-semibold leading-8">{fullName(patient)}</h2>
-            <dl className="grid grid-cols-4 gap-4 rounded-[8px] border border-border bg-muted px-4 py-3.5">
+            <dl className="grid grid-cols-2 gap-4 rounded-[8px] sm:grid-cols-4 border border-border bg-muted px-4 py-3.5">
               {[
                 ["Date of birth", `${day(patient.dob)} · ${ageOf(patient.dob)} y`],
                 ["Blood type", patient.bloodType],
