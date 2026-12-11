@@ -294,12 +294,13 @@ func (q *Queries) AnalyticsStay(ctx context.Context, arg AnalyticsStayParams) ([
 }
 
 const analyticsWards = `-- name: AnalyticsWards :many
-SELECT "group" AS ward, (count(*) FILTER (WHERE status = 'in-use'))::int AS used, count(*)::int AS total
+SELECT regexp_replace("group", '^Beds · ', '')::text AS ward,
+       (count(*) FILTER (WHERE status = 'in-use'))::int AS used, count(*)::int AS total
 FROM resources
 WHERE department_id = $1::text AND type = 'bed'
   AND home_peer_id = (SELECT id FROM peers WHERE is_self)
-GROUP BY "group"
-ORDER BY "group"
+GROUP BY 1
+ORDER BY 1
 `
 
 type AnalyticsWardsRow struct {
@@ -308,6 +309,7 @@ type AnalyticsWardsRow struct {
 	Total int32
 }
 
+// Bed groups read "Beds · Cardio B"; the ward is the part after the prefix.
 func (q *Queries) AnalyticsWards(ctx context.Context, dept string) ([]AnalyticsWardsRow, error) {
 	rows, err := q.db.Query(ctx, analyticsWards, dept)
 	if err != nil {

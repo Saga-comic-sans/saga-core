@@ -20,8 +20,8 @@ import { ageOf, fullName } from "@/shared/lib/patient";
 import { usePatient } from "../api/queries";
 import { useSaveRecord } from "../api/mutations";
 import type { Patient, Staff } from "../types";
-import { RemotePresence } from "./presence";
 import { Vitals } from "./vitals";
+import { Medications } from "./medications";
 import { Timeline } from "./timeline";
 import { FilesPanel } from "./files-panel";
 
@@ -36,7 +36,8 @@ function ToolButton({ icon: I, label, active, onPress }: { icon: Icon; label: st
 }
 
 /** The live medical record (Figma: Patient record › Dossier). Autosaves to the node. */
-export function Dossier({ patient, attending }: { patient: Patient; attending?: Staff }) {
+/** onTyping is called on every keystroke, so the presence heartbeat can say "editing". */
+export function Dossier({ patient, attending, onTyping }: { patient: Patient; attending?: Staff; onTyping?: () => void }) {
   const t = useT();
   const [view, setView] = useState("dossier");
   const save = useSaveRecord(patient.id);
@@ -70,11 +71,14 @@ export function Dossier({ patient, attending }: { patient: Patient; attending?: 
   };
 
   const editor = useEditor({
-    extensions: [StarterKit.configure({ heading: { levels: [3] } }), TableKit.configure({ table: { resizable: false } }), Placeholder.configure({ placeholder: "Write the clinical note…" }), RemotePresence],
+    extensions: [StarterKit.configure({ heading: { levels: [3] } }), TableKit.configure({ table: { resizable: false } }), Placeholder.configure({ placeholder: "Write the clinical note…" })],
     content: patient.recordHtml,
     editable: !patient.recordSigned,
     editorProps: { attributes: { class: "record-doc", "aria-label": "Medical record" } },
-    onUpdate: ({ editor: e }) => {
+    // Only real edits save: TipTap also emits update for setEditable and similar calls.
+    onUpdate: ({ editor: e, transaction }) => {
+      if (!transaction.docChanged) return;
+      onTyping?.();
       clearTimeout(timer.current);
       timer.current = setTimeout(() => flush(e), 1200);
     },
@@ -85,7 +89,7 @@ export function Dossier({ patient, attending }: { patient: Patient; attending?: 
   // text; signing locks the editor. Own saves already moved `base`, so they do not reset the cursor.
   useEffect(() => {
     if (!editor) return;
-    editor.setEditable(!patient.recordSigned && !isConflict);
+    editor.setEditable(!patient.recordSigned && !isConflict, false);
     if (patient.recordVersion > base.current) {
       base.current = patient.recordVersion;
       editor.commands.setContent(patient.recordHtml, { emitUpdate: false });
@@ -181,7 +185,8 @@ export function Dossier({ patient, attending }: { patient: Patient; attending?: 
               </div>
             ))}
             <EditorContent editor={editor} />
-            {patient.vitals.length > 0 && <Vitals vitals={patient.vitals} />}
+            <Vitals patientId={patient.id} vitals={patient.vitals} canEdit={!isConflict} />
+            <Medications patientId={patient.id} medications={patient.medications} canEdit={!isConflict} />
           </article>
         )}
         {view === "timeline" && <Timeline events={patient.events} />}

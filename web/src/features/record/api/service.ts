@@ -1,5 +1,5 @@
 import { client } from "@/shared/api/client";
-import type { NewComment, ShareRequest } from "../types";
+import type { Medication, NewComment, ShareRequest, Vital } from "../types";
 
 // The ONLY file of this feature that calls the API client (guides/frontend/data-layer.md).
 // The client's error middleware throws ApiError on non-2xx, so `data` is set on return.
@@ -25,7 +25,16 @@ export const recordService = {
   },
 
   share: async (id: string, body: ShareRequest) => (await client.POST("/patients/{id}/shares", { ...path(id), body })).data!,
+  revokeShare: async (id: string, shareId: string) => {
+    await client.DELETE("/patients/{id}/shares/{shareId}", { params: { path: { id, shareId } } });
+  },
 
+  addVital: async (id: string, body: Vital) => (await client.POST("/patients/{id}/vitals", { ...path(id), body })).data!,
+  addMedication: async (id: string, body: Medication) => (await client.POST("/patients/{id}/medications", { ...path(id), body })).data!,
+
+  presence: async (id: string, editing: boolean) => (await client.PUT("/patients/{id}/presence", { ...path(id), body: { editing } })).data!,
+
+  me: async () => (await client.GET("/me")).data!,
   staff: async () => (await client.GET("/staff")).data!,
   hospitals: async () => (await client.GET("/hospitals")).data!,
 };

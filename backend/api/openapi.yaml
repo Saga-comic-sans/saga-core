@@ -1030,6 +1030,44 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
       description: Needs a session that passed the second factor (403 second_factor_required otherwise).
+  /patients/{id}/presence:
+    put:
+      operationId: heartbeatPresence
+      summary: Say this member has the record open; returns who else has it open
+      tags:
+      - records
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PresenceRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RecordPresence'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise). Presence is kept in the node's
+        memory for 30 seconds after the last heartbeat; it is not audited and not replicated.
   /patients/{id}/comments:
     post:
       operationId: addComment
@@ -1271,6 +1309,11 @@ paths:
       responses:
         '200':
           description: OK
+          headers:
+            Content-Disposition:
+              description: attachment; filename="<original name>" (always a download, never rendered inline)
+              schema:
+                type: string
           content:
             application/octet-stream:
               schema:
@@ -2962,6 +3005,33 @@ components:
       - purpose
       - grantedAt
       - expiresAt
+    PresenceRequest:
+      type: object
+      properties:
+        editing:
+          type: boolean
+          description: The member typed in the record in the last 30 seconds.
+      required:
+      - editing
+    RecordPresence:
+      type: object
+      properties:
+        staffId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        editing:
+          type: boolean
+        since:
+          type: string
+          format: date-time
+          description: When the member opened the record.
+      required:
+      - staffId
+      - name
+      - editing
+      - since
     DemoSecondFactorCode:
       type: object
       properties:

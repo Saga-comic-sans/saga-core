@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strings"
 	"testing"
@@ -296,15 +297,22 @@ func TestAnalytics(t *testing.T) {
 	})
 
 	t.Run("occupancy and wards", func(t *testing.T) {
-		want := map[string][2]int{"Cardio A": {1, 2}, "Cardio B": {2, 2}}
-		for _, x := range a["wards"].([]any) {
+		const beds = "FROM resources WHERE department_id = 'cardiology' AND type = 'bed'"
+		wards := a["wards"].([]any)
+		if n := e.count(t, "SELECT count(DISTINCT regexp_replace(\"group\", '^Beds · ', '')) "+beds); len(wards) != n || n < 2 {
+			t.Fatalf("%d wards, SQL %d", len(wards), n)
+		}
+		for _, x := range wards {
 			w := x.(map[string]any)
-			if exp := want[w["ward"].(string)]; fnum(w["used"]) != exp[0] || fnum(w["total"]) != exp[1] {
-				t.Fatalf("ward %v, want %v", w, exp)
+			grp := " AND regexp_replace(\"group\", '^Beds · ', '') = $1"
+			used, total := e.count(t, "SELECT count(*) "+beds+" AND status = 'in-use'"+grp, w["ward"]), e.count(t, "SELECT count(*) "+beds+grp, w["ward"])
+			if fnum(w["used"]) != used || fnum(w["total"]) != total {
+				t.Fatalf("ward %v, SQL %d/%d", w, used, total)
 			}
 		}
-		if len(a["wards"].([]any)) != 2 || fnum(a["kpis"].(map[string]any)["occupancy"]) != 75 {
-			t.Fatalf("wards = %v, occupancy = %v", a["wards"], a["kpis"])
+		used, total := e.count(t, "SELECT count(*) "+beds+" AND status = 'in-use'"), e.count(t, "SELECT count(*) "+beds)
+		if want := int(math.Round(float64(used) / float64(total) * 100)); fnum(a["kpis"].(map[string]any)["occupancy"]) != want {
+			t.Fatalf("occupancy = %v, SQL %d", a["kpis"], want)
 		}
 	})
 
@@ -414,7 +422,7 @@ func TestAnalytics(t *testing.T) {
 				t.Fatalf("csv lacks section %q:\n%s", section, body)
 			}
 		}
-		if !strings.Contains(body, "Cardio B,2,2") || !strings.Contains(body, "CHU Oran,1,1") {
+		if !strings.Contains(body, "Cardio A,1,2") || !strings.Contains(body, "CHU Oran,1,1") {
 			t.Fatalf("csv lacks data:\n%s", body)
 		}
 		st, b := e.client(t).do("GET", "/departments/cardiology/analytics.csv", nil)

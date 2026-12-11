@@ -50,12 +50,14 @@ WHERE department_id = @dept::text AND merged_into_id IS NULL
 GROUP BY status;
 
 -- name: AnalyticsWards :many
-SELECT "group" AS ward, (count(*) FILTER (WHERE status = 'in-use'))::int AS used, count(*)::int AS total
+-- Bed groups read "Beds · Cardio B"; the ward is the part after the prefix.
+SELECT regexp_replace("group", '^Beds · ', '')::text AS ward,
+       (count(*) FILTER (WHERE status = 'in-use'))::int AS used, count(*)::int AS total
 FROM resources
 WHERE department_id = @dept::text AND type = 'bed'
   AND home_peer_id = (SELECT id FROM peers WHERE is_self)
-GROUP BY "group"
-ORDER BY "group";
+GROUP BY 1
+ORDER BY 1;
 
 -- name: AnalyticsRequests :one
 SELECT (count(*) FILTER (WHERE from_peer_id = self.id))::int AS sent,

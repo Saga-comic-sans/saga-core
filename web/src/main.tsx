@@ -41,8 +41,6 @@ applyTheme(useTheme.getState().theme);
 useTheme.subscribe((s) => applyTheme(s.theme));
 applyLocale(useLocale.getState().locale);
 useLocale.subscribe((s) => applyLocale(s.locale));
-// Mock "sync" events (a partner answering, a node coming back) refresh live data.
-window.addEventListener("saga:sync", () => queryClient.invalidateQueries());
 
 createRoot(document.getElementById("app")!).render(
   <StrictMode>

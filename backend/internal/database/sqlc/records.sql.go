@@ -262,33 +262,6 @@ func (q *Queries) InsertMedication(ctx context.Context, arg InsertMedicationPara
 	return err
 }
 
-const insertNotification = `-- name: InsertNotification :exec
-INSERT INTO notifications (id, staff_id, kind, title, body, href, at) VALUES ($1, $2, $3, $4, $5, $6, $7)
-`
-
-type InsertNotificationParams struct {
-	ID      uuid.UUID
-	StaffID pgtype.UUID
-	Kind    string
-	Title   string
-	Body    string
-	Href    *string
-	At      time.Time
-}
-
-func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotificationParams) error {
-	_, err := q.db.Exec(ctx, insertNotification,
-		arg.ID,
-		arg.StaffID,
-		arg.Kind,
-		arg.Title,
-		arg.Body,
-		arg.Href,
-		arg.At,
-	)
-	return err
-}
-
 const insertOutbox = `-- name: InsertOutbox :exec
 INSERT INTO outbox (event_id, aggregate, aggregate_id, version, hlc, type, schema_version, data, to_peer_ids, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)

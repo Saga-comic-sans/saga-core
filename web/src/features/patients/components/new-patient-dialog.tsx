@@ -32,7 +32,8 @@ export function NewPatientDialog({ isOpen, onOpenChange }: { isOpen: boolean; on
   const [pickedWard, setWard] = useState("");
   const [pickedAttending, setAttending] = useState("");
   const ward = pickedWard || wards[0] || "";
-  const attending = pickedAttending || doctors[0]?.id || "";
+  // Default to a doctor of this department (the API lists staff by name, all departments).
+  const attending = pickedAttending || (doctors.find((d) => d.departmentId === dept) ?? doctors[0])?.id || "";
   const cnasRequired = columns.find((c) => c.id === "cnas")?.required;
   // Required custom columns get an input; the node answers 422 `custom.<key>` when one is empty.
   const requiredCustom = columns.filter((c) => !c.builtIn && c.required && c.id !== "cnas" && c.type !== "checkbox" && c.type !== "file");

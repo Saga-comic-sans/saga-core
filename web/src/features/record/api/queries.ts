@@ -9,5 +9,10 @@ export const usePatient = (id: string) => useQuery({ ...patientQueryOptions(id),
 
 export const usePatientFiles = (id: string) => useQuery({ queryKey: recordKeys.files(id), queryFn: () => recordService.files(id) });
 
+/** Heartbeat every 10 s; returns the other members with this record open on this node. */
+export const usePresence = (id: string, isEditing: () => boolean) =>
+  useQuery({ queryKey: recordKeys.presence(id), queryFn: () => recordService.presence(id, isEditing()), refetchInterval: 10_000, retry: false });
+
+export const useMe = () => useQuery({ queryKey: recordKeys.me, queryFn: recordService.me, staleTime: 5 * 60_000 });
 export const useStaff = () => useQuery({ queryKey: recordKeys.staff, queryFn: recordService.staff });
 export const usePeerHospitals = () => useQuery({ queryKey: recordKeys.hospitals, queryFn: recordService.hospitals, select: toPeerHospitals });

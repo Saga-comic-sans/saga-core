@@ -1,10 +1,11 @@
+import { useRef } from "react";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { CaretRightIcon } from "@phosphor-icons/react";
 import { PageHeader } from "@/components/shell/page-header";
 import { Card } from "@/components/ui/card";
 import { ErrorState, Skeleton, SkeletonLines } from "@/components/ui/feedback";
 import { fullName } from "@/shared/lib/patient";
-import { usePatient, useStaff } from "../api/queries";
+import { usePatient, usePresence, useStaff } from "../api/queries";
 import { Identity } from "./identity";
 import { Dossier } from "./dossier";
 import { SidePanel } from "./side-panel";
@@ -18,6 +19,9 @@ export function RecordPage() {
   const navigate = route.useNavigate();
   const { data: patient, isLoading, isError, refetch } = usePatient(id);
   const { data: staff = [] } = useStaff();
+  // Last keystroke in the editor; the heartbeat says "editing" when it is under 30 s old.
+  const typedAt = useRef(0);
+  const presence = usePresence(id, () => Date.now() - typedAt.current < 30_000);
 
   return (
     <>
@@ -31,9 +35,9 @@ export function RecordPage() {
       {isLoading && <RecordSkeleton />}
       {patient && (
         <div className="flex flex-col gap-4 animate-fade-in">
-          <Identity patient={patient} isSharing={!!search.share} onSharingChange={(open) => navigate({ search: open ? { share: 1 } : {}, replace: true })} />
+          <Identity patient={patient} present={presence.data ?? []} isSharing={!!search.share} onSharingChange={(open) => navigate({ search: open ? { share: 1 } : {}, replace: true })} />
           <div className="flex flex-col gap-4 lg:h-[calc(100dvh-230px)] lg:min-h-[620px] lg:flex-row">
-            <Dossier key={patient.id} patient={patient} attending={staff.find((s) => s.id === patient.attendingId)} />
+            <Dossier key={patient.id} patient={patient} attending={staff.find((s) => s.id === patient.attendingId)} onTyping={() => (typedAt.current = Date.now())} />
             <SidePanel patient={patient} />
           </div>
         </div>

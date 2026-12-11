@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { ChatCircleDotsIcon, CheckIcon, DownloadSimpleIcon, ShareNetworkIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { ChatCircleDotsIcon, CheckIcon, DownloadSimpleIcon, ShareNetworkIcon, WarningCircleIcon, XIcon } from "@phosphor-icons/react";
 import { Avatar, AvatarStack } from "@/components/ui/avatar";
 import { Button, IconButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -17,12 +17,12 @@ import { isApiError } from "@/shared/api/errors";
 import { ageOf, fullName } from "@/shared/lib/patient";
 import { DisabledReason } from "@/shared/components/common/disabled-reason";
 import { usePatient, usePeerHospitals } from "../api/queries";
-import { useShareRecord, useSignRecord } from "../api/mutations";
+import { useRevokeShare, useShareRecord, useSignRecord } from "../api/mutations";
 import { SHARE_DEFAULT_DAYS, SHARE_MAX_DAYS, dateInDays, expiryOf } from "../lib/share";
-import type { Patient } from "../types";
+import type { Patient, RecordPresence } from "../types";
 
 /** Identity strip (Figma: SAGA / Hospital components › Patient header). */
-export function Identity({ patient, isSharing, onSharingChange }: { patient: Patient; isSharing: boolean; onSharingChange: (open: boolean) => void }) {
+export function Identity({ patient, present, isSharing, onSharingChange }: { patient: Patient; present: RecordPresence[]; isSharing: boolean; onSharingChange: (open: boolean) => void }) {
   const t = useT();
   const navigate = useNavigate();
   const sign = useSignRecord(patient.id);
@@ -53,11 +53,19 @@ export function Identity({ patient, isSharing, onSharingChange }: { patient: Pat
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-3 lg:shrink-0">
-        <span className="flex items-center gap-2">
-          <AvatarStack names={["Dr. Nadir Saidi", "Dr. Yacine Haddad"]} size="sm" />
-          <span className="hidden text-meta text-muted-foreground 2xl:inline">2 editing now</span>
-        </span>
-        <span className="h-6 w-px bg-border" aria-hidden />
+        {present.length > 0 ? (
+          <>
+            <Tooltip content={present.map((p) => `${p.name} · ${p.editing ? t("record.presence.editing") : t("record.presence.viewing")}`).join(", ")}>
+              <span className="flex items-center gap-2" tabIndex={0} aria-label={t("record.presence.here", { n: present.length })}>
+                <AvatarStack names={present.map((p) => p.name)} size="sm" />
+                <span className="hidden text-meta text-muted-foreground 2xl:inline">
+                  {present.some((p) => p.editing) ? t("record.presence.editingNow", { n: present.filter((p) => p.editing).length }) : t("record.presence.here", { n: present.length })}
+                </span>
+              </span>
+            </Tooltip>
+            <span className="h-6 w-px bg-border" aria-hidden />
+          </>
+        ) : null}
         <Tooltip content="Ask the assistant about this patient">
           <IconButton variant="outline" icon={ChatCircleDotsIcon} aria-label="Ask the assistant" onPress={() => navigate({ to: "/assistant", search: { patient: patient.id } })} />
         </Tooltip>
@@ -78,6 +86,8 @@ function ShareDialog({ patient, isOpen, onOpenChange }: { patient: Patient; isOp
   const t = useT();
   const hospitals = usePeerHospitals();
   const share = useShareRecord(patient.id);
+  const revoke = useRevokeShare(patient.id);
+  const hospitalName = (id: string) => hospitals.data?.find((h) => h.id === id)?.name ?? id;
   const [picked, setPick] = useState("");
   const [purpose, setPurpose] = useState("");
   const [until, setUntil] = useState(() => dateInDays(SHARE_DEFAULT_DAYS));
@@ -113,6 +123,24 @@ function ShareDialog({ patient, isOpen, onOpenChange }: { patient: Patient; isOp
       )}
     >
       <div className="flex flex-col gap-4">
+        {patient.shares.length > 0 && (
+          <section className="flex flex-col gap-1.5" aria-label={t("record.share.active")}>
+            <span className="text-body-strong">{t("record.share.active")}</span>
+            <ul className="flex flex-col divide-y divide-separator rounded-[10px] border border-border">
+              {patient.shares.map((s) => (
+                <li key={s.id} className="flex items-center gap-3 px-3.5 py-2">
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="text-body-strong">{hospitalName(s.hospitalId)}</span>
+                    <span className="truncate text-meta text-faint-foreground">{s.purpose} · {t("record.share.until", { date: day(s.expiresAt) })}</span>
+                  </span>
+                  <Button size="sm" variant="ghost" icon={XIcon} isDisabled={revoke.isPending} onPress={() => revoke.mutate(s.id)}>
+                    {t("record.share.revoke")}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {hospitals.isLoading && <div className="flex flex-col gap-1.5">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-14 w-full rounded-[10px]" />)}</div>}
         {hospitals.isError && (
           <p role="alert" className="flex items-center justify-between gap-2 text-body text-muted-foreground">

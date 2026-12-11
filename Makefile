@@ -10,9 +10,13 @@ GOOSE       := github.com/pressly/goose/v3/cmd/goose@v3.30.2
 HOSPITALS   := a b c
 DOCKER_USER := $(shell id -u):$(shell id -g)
 BACKEND     := backend
+NODES       ?= node-a node-b node-c
+PKI         = PKI_OUT=$(PKI_OUT) deploy/pki/pki.sh
+PKI_OUT     := deploy/pki/out
 
 .DEFAULT_GOAL := help
-.PHONY: help gen gen-sqlc gen-buf gen-openapi gen-openapi-ts gen-check certs build up down clean logs status test \
+.PHONY: help gen gen-sqlc gen-buf gen-openapi gen-openapi-ts gen-check certs certs-node certs-renew \
+        certs-list certs-clean certs-legacy build up down clean logs status test \
         partition heal hub-stop hub-start migrate-new check-h seed \
         check check-ai check-arch fmt-check web-check hooks new-feature
 
@@ -72,14 +76,39 @@ new-feature: ## Create a web feature, e.g. NAME=patients
 	node web/scripts/new-feature.mjs "$$NAME"
 
 ## ---------------------------------------------------------------- build/run
-certs: ## Generate DEV-ONLY mTLS certs into deploy/pki/out (idempotent)
+certs: ## DEV-ONLY per-node PKI: root, intermediate per node in NODES, service certs
+	@test -f $(PKI_OUT)/root.crt || $(PKI) init-root
+	@for n in $(NODES); do \
+		test -f $(PKI_OUT)/$$n/ca.crt || $(PKI) new-node $$n || exit 1; \
+		$(PKI) issue $$n || exit 1; \
+	done
+
+certs-node: ## Admit one node and issue its certs, e.g. NODE=node-d
+	@test -n "$(NODE)" || { echo "usage: make certs-node NODE=node-<id>"; exit 1; }
+	@test -f $(PKI_OUT)/root.crt || { echo "no root yet: run make certs first"; exit 1; }
+	$(PKI) new-node $(NODE)
+	$(PKI) issue $(NODE)
+
+certs-renew: ## Reissue the service certs of every node that has an intermediate
+	@for d in $(PKI_OUT)/node-*/; do \
+		test -f $$d/ca.crt || continue; \
+		$(PKI) renew $$(basename $$d) || exit 1; \
+	done
+
+certs-list: ## Show the expiry of the root, each intermediate and each service cert
+	@$(PKI) list
+
+certs-clean: ## Delete deploy/pki/out (all dev keys and certs, including the legacy ones)
+	rm -rf $(PKI_OUT)
+
+certs-legacy: ## DEV-ONLY certs for the current hub-and-leaf NATS stack (used by make up)
 	deploy/pki/gen-dev-certs.sh
 
 build: ## Compile Go and build all Docker images
 	cd $(BACKEND) && go build ./...
 	$(COMPOSE) build
 
-up: certs ## Start the full stack (hub + hospitals a, b, c) and wait until healthy
+up: certs-legacy ## Start the full stack (hub + hospitals a, b, c) and wait until healthy
 	$(COMPOSE) up -d --build --wait
 
 down: ## Stop the stack (keeps volumes)

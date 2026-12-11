@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { ArrowCounterClockwiseIcon, ChatCircleIcon, CheckCircleIcon, LockSimpleIcon } from "@phosphor-icons/react";
+import { ArrowBendUpLeftIcon, ArrowCounterClockwiseIcon, ChatCircleIcon, CheckCircleIcon, LockSimpleIcon } from "@phosphor-icons/react";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -14,7 +14,7 @@ import { useT } from "@/i18n";
 import { isApiError } from "@/shared/api/errors";
 import { usePatient } from "../api/queries";
 import { useAddComment, useResolveComment, useRestoreVersion } from "../api/mutations";
-import type { Patient } from "../types";
+import type { Patient, RecordComment } from "../types";
 import { TimelineList } from "./vitals";
 
 /** Activity · Comments · Versions (Figma: Patient record › right column). */
@@ -56,7 +56,7 @@ export function SidePanel({ patient }: { patient: Patient }) {
           <Card className="flex flex-col gap-3 p-4">
             <TextField aria-label="New comment" multiline placeholder="Comment on this record. Use @ to mention a colleague." value={draft} onChange={setDraft} inputClassName="min-h-20" />
             <div className="flex justify-end">
-              <Button size="sm" variant="primary" isDisabled={!draft.trim() || add.isPending} onPress={() => add.mutate(draft.trim(), { onSuccess: () => setDraft("") })}>
+              <Button size="sm" variant="primary" isDisabled={!draft.trim() || add.isPending} onPress={() => add.mutate({ body: draft.trim() }, { onSuccess: () => setDraft("") })}>
                 {add.isPending ? "Posting…" : "Comment"}
               </Button>
             </div>
@@ -83,6 +83,7 @@ export function SidePanel({ patient }: { patient: Patient }) {
                   ))}
                 </ul>
               )}
+              <Reply patientId={patient.id} comment={c} />
             </Card>
           ))}
         </div>
@@ -107,5 +108,41 @@ export function SidePanel({ patient }: { patient: Patient }) {
         </Card>
       )}
     </aside>
+  );
+}
+
+/** "Reply" opens a small box under the comment; a reply has the comment as parent. */
+function Reply({ patientId, comment }: { patientId: string; comment: RecordComment }) {
+  const t = useT();
+  const add = useAddComment(patientId);
+  const [isOpen, setOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  if (!isOpen) {
+    return (
+      <div>
+        <Button size="sm" variant="ghost" icon={ArrowBendUpLeftIcon} onPress={() => setOpen(true)}>{t("record.comments.reply")}</Button>
+      </div>
+    );
+  }
+  const send = () =>
+    add.mutate(
+      { body: draft.trim(), parentId: comment.id },
+      {
+        onSuccess: () => {
+          setDraft("");
+          setOpen(false);
+        },
+      },
+    );
+  return (
+    <div className="flex flex-col gap-2 border-s border-separator ps-3">
+      <TextField aria-label={t("record.comments.replyTo", { name: comment.author })} multiline autoFocus placeholder={t("record.comments.replyTo", { name: comment.author })} value={draft} onChange={setDraft} inputClassName="min-h-16" />
+      <div className="flex justify-end gap-2">
+        <Button size="sm" variant="ghost" onPress={() => setOpen(false)}>{t("record.cancel")}</Button>
+        <Button size="sm" variant="primary" isDisabled={!draft.trim() || add.isPending} onPress={send}>
+          {add.isPending ? t("record.comments.posting") : t("record.comments.reply")}
+        </Button>
+      </div>
+    </div>
   );
 }

@@ -215,7 +215,11 @@ func (h *Records) DownloadFile(ctx context.Context, req gen.DownloadFileRequestO
 	if err != nil {
 		return nil, err
 	}
-	return gen.DownloadFile200ApplicationoctetStreamResponse{Body: rc, ContentLength: f.Size}, nil
+	// FormatMediaType quotes or RFC 2231-encodes the name, so no header injection.
+	cd := mime.FormatMediaType("attachment", map[string]string{"filename": f.Name})
+	return gen.DownloadFile200ApplicationoctetStreamResponse{
+		Body: rc, ContentLength: f.Size, Headers: gen.DownloadFile200ResponseHeaders{ContentDisposition: &cd},
+	}, nil
 }
 
 // ShareRecord implements gen.StrictServerInterface.
@@ -246,6 +250,23 @@ func (h *Records) RevokeShare(ctx context.Context, req gen.RevokeShareRequestObj
 		return nil, err
 	}
 	return gen.RevokeShare204Response{}, nil
+}
+
+// HeartbeatPresence implements gen.StrictServerInterface.
+func (h *Records) HeartbeatPresence(ctx context.Context, req gen.HeartbeatPresenceRequestObject) (gen.HeartbeatPresenceResponseObject, error) {
+	id, err := parseID(req.Id)
+	if err != nil {
+		return nil, err
+	}
+	list, err := h.svc.Heartbeat(ctx, id, req.Body.Editing)
+	if err != nil {
+		return nil, err
+	}
+	out := make(gen.HeartbeatPresence200JSONResponse, len(list))
+	for i, p := range list {
+		out[i] = gen.RecordPresence{StaffId: p.StaffID.String(), Name: p.Name, Editing: p.Editing, Since: p.Since}
+	}
+	return out, nil
 }
 
 func toFile(f patients.File) gen.PatientFile {
