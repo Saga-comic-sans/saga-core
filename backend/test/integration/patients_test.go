@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/hikiuzrx/saga/internal/node/api"
+	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
 const (
@@ -159,6 +160,35 @@ func TestPatients(t *testing.T) {
 		}
 		st, b := c.do("GET", "/departments/cardiology/columns", nil) // columns need no second factor
 		want(t, st, b, 200, "")
+	})
+
+	t.Run("presence", func(t *testing.T) {
+		id := e.patientID(t, featured)
+		beat := func(c *client, editing bool) (int, []map[string]any) {
+			st, b := c.raw("PUT", "/patients/"+id+"/presence", "application/json", strings.NewReader(fmt.Sprintf(`{"editing":%t}`, editing)))
+			var out []map[string]any
+			_ = stdjson.Unmarshal(b, &out)
+			return st, out
+		}
+		haddad, djebbar := e.secure(t, admin), e.secure(t, nurse)
+		before := e.auditCount(t)
+		if st, others := beat(haddad, false); st != 200 || len(others) != 0 {
+			t.Fatalf("first beat %d %v", st, others)
+		}
+		st, others := beat(djebbar, true)
+		if st != 200 || len(others) != 1 || others[0]["name"] != "Dr. Yacine Haddad" || others[0]["editing"] != false {
+			t.Fatalf("nurse sees %d %v", st, others)
+		}
+		if _, others := beat(haddad, false); len(others) != 1 || others[0]["name"] != "Rania Djebbar" || others[0]["editing"] != true {
+			t.Fatalf("admin sees %v", others)
+		}
+		if e.auditCount(t) != before {
+			t.Fatal("presence wrote audit rows")
+		}
+		st, b := haddad.do("PUT", "/patients/"+uuid.New().String()+"/presence", map[string]any{"editing": false})
+		want(t, st, b, 404, "not_found")
+		st, b = e.signedIn(t, nurse).do("PUT", "/patients/"+id+"/presence", map[string]any{"editing": false})
+		want(t, st, b, 403, "second_factor_required")
 	})
 
 	t.Run("list: critical tab and search", func(t *testing.T) {

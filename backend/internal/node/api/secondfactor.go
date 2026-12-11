@@ -32,7 +32,7 @@ func RequireSecondFactor(operations map[string]bool) gen.StrictMiddlewareFunc {
 // operation whose spec description says so.
 var SecondFactorOperations = map[string]bool{
 	"ListPatients": true, "CreatePatient": true, "ImportPatients": true, "GetPatient": true, "UpdatePatient": true,
-	"ExportPatients": true, "SaveRecord": true, "SignRecord": true, "RestoreRecordVersion": true, "AddComment": true,
+	"ExportPatients": true, "SaveRecord": true, "SignRecord": true, "RestoreRecordVersion": true, "AddComment": true, "HeartbeatPresence": true,
 	"UpdateComment": true, "AddVital": true, "AddMedication": true, "ListPatientFiles": true, "UploadPatientFile": true,
 	"DownloadFile": true, "ShareRecord": true, "RevokeShare": true, "RequestAccess": true,
 }

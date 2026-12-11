@@ -601,6 +601,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/patients/{id}/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Say this member has the record open; returns who else has it open
+         * @description Needs a session that passed the second factor (403 second_factor_required otherwise). Presence is kept in the node's memory for 30 seconds after the last heartbeat; it is not audited and not replicated.
+         */
+        put: operations["heartbeatPresence"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/patients/{id}/comments": {
         parameters: {
             query?: never;
@@ -1489,6 +1509,21 @@ export interface components {
             grantedAt: string;
             /** Format: date-time */
             expiresAt: string;
+        };
+        PresenceRequest: {
+            /** @description The member typed in the record in the last 30 seconds. */
+            editing: boolean;
+        };
+        RecordPresence: {
+            /** Format: uuid */
+            staffId: string;
+            name: string;
+            editing: boolean;
+            /**
+             * Format: date-time
+             * @description When the member opened the record.
+             */
+            since: string;
         };
         DemoSecondFactorCode: {
             /** @example 492039 */
@@ -3030,6 +3065,36 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    heartbeatPresence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresenceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordPresence"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     addComment: {
         parameters: {
             query?: never;
@@ -3228,6 +3293,8 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description attachment; filename="<original name>" (always a download, never rendered inline) */
+                    "Content-Disposition"?: string;
                     [name: string]: unknown;
                 };
                 content: {

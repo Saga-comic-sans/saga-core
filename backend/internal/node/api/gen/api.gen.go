@@ -1467,6 +1467,12 @@ type PatientSummarySex string
 // PatientTab defines model for PatientTab.
 type PatientTab string
 
+// PresenceRequest defines model for PresenceRequest.
+type PresenceRequest struct {
+	// Editing The member typed in the record in the last 30 seconds.
+	Editing bool `json:"editing"`
+}
+
 // RecordComment defines model for RecordComment.
 type RecordComment struct {
 	At       time.Time      `json:"at"`
@@ -1491,6 +1497,16 @@ type RecordEvent struct {
 
 // RecordEventKind defines model for RecordEvent.Kind.
 type RecordEventKind string
+
+// RecordPresence defines model for RecordPresence.
+type RecordPresence struct {
+	Editing bool   `json:"editing"`
+	Name    string `json:"name"`
+
+	// Since When the member opened the record.
+	Since   time.Time `json:"since"`
+	StaffId string    `json:"staffId"`
+}
 
 // RecordShare defines model for RecordShare.
 type RecordShare struct {
@@ -2003,6 +2019,9 @@ type UploadPatientFileMultipartRequestBody UploadPatientFileMultipartBody
 // AddMedicationJSONRequestBody defines body for AddMedication for application/json ContentType.
 type AddMedicationJSONRequestBody = Medication
 
+// HeartbeatPresenceJSONRequestBody defines body for HeartbeatPresence for application/json ContentType.
+type HeartbeatPresenceJSONRequestBody = PresenceRequest
+
 // SaveRecordJSONRequestBody defines body for SaveRecord for application/json ContentType.
 type SaveRecordJSONRequestBody = SaveRecordRequest
 
@@ -2188,6 +2207,9 @@ type ServerInterface interface {
 	// AddMedication Prescribe; a dose change is a new row
 	// (POST /patients/{id}/medications)
 	AddMedication(w http.ResponseWriter, r *http.Request, id string)
+	// HeartbeatPresence Say this member has the record open; returns who else has it open
+	// (PUT /patients/{id}/presence)
+	HeartbeatPresence(w http.ResponseWriter, r *http.Request, id string)
 	// SaveRecord Save the live record as a new version
 	// (PUT /patients/{id}/record)
 	SaveRecord(w http.ResponseWriter, r *http.Request, id string, params SaveRecordParams)
@@ -3547,6 +3569,32 @@ func (siw *ServerInterfaceWrapper) AddMedication(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// HeartbeatPresence operation middleware
+func (siw *ServerInterfaceWrapper) HeartbeatPresence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HeartbeatPresence(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SaveRecord operation middleware
 func (siw *ServerInterfaceWrapper) SaveRecord(w http.ResponseWriter, r *http.Request) {
 
@@ -4487,6 +4535,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/patients/{id}/record", wrapper.SaveRecord)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/patients/{id}/record/sign", wrapper.SignRecord)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/patients/{id}/record/versions/{versionId}/restore", wrapper.RestoreRecordVersion)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/patients/{id}/presence", wrapper.HeartbeatPresence)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/patients/{id}/comments", wrapper.AddComment)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/patients/{id}/comments/{commentId}", wrapper.UpdateComment)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/patients/{id}/vitals", wrapper.AddVital)
@@ -6196,8 +6245,13 @@ type DownloadFileResponseObject interface {
 	VisitDownloadFileResponse(w http.ResponseWriter) error
 }
 
+type DownloadFile200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
 type DownloadFile200ApplicationoctetStreamResponse struct {
 	Body          io.Reader
+	Headers       DownloadFile200ResponseHeaders
 	ContentLength int64
 }
 
@@ -6206,6 +6260,15 @@ func (response DownloadFile200ApplicationoctetStreamResponse) VisitDownloadFileR
 	w.Header().Set("Content-Type", "application/octet-stream")
 	if response.ContentLength != 0 {
 		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
 	}
 	w.WriteHeader(200)
 
@@ -7575,6 +7638,85 @@ func (response AddMedication422JSONResponse) VisitAddMedicationResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HeartbeatPresenceRequestObject struct {
+	Id   string `json:"id"`
+	Body *HeartbeatPresenceJSONRequestBody
+}
+
+type HeartbeatPresenceResponseObject interface {
+	VisitHeartbeatPresenceResponse(w http.ResponseWriter) error
+}
+
+type HeartbeatPresence200JSONResponse []RecordPresence
+
+func (response HeartbeatPresence200JSONResponse) VisitHeartbeatPresenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HeartbeatPresence400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response HeartbeatPresence400JSONResponse) VisitHeartbeatPresenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HeartbeatPresence401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response HeartbeatPresence401JSONResponse) VisitHeartbeatPresenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HeartbeatPresence403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response HeartbeatPresence403JSONResponse) VisitHeartbeatPresenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HeartbeatPresence404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response HeartbeatPresence404JSONResponse) VisitHeartbeatPresenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -9794,6 +9936,9 @@ type StrictServerInterface interface {
 	// AddMedication Prescribe; a dose change is a new row
 	// (POST /patients/{id}/medications)
 	AddMedication(ctx context.Context, request AddMedicationRequestObject) (AddMedicationResponseObject, error)
+	// HeartbeatPresence Say this member has the record open; returns who else has it open
+	// (PUT /patients/{id}/presence)
+	HeartbeatPresence(ctx context.Context, request HeartbeatPresenceRequestObject) (HeartbeatPresenceResponseObject, error)
 	// SaveRecord Save the live record as a new version
 	// (PUT /patients/{id}/record)
 	SaveRecord(ctx context.Context, request SaveRecordRequestObject) (SaveRecordResponseObject, error)
@@ -11234,6 +11379,39 @@ func (sh *strictHandler) AddMedication(w http.ResponseWriter, r *http.Request, i
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AddMedicationResponseObject); ok {
 		if err := validResponse.VisitAddMedicationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// HeartbeatPresence operation middleware
+func (sh *strictHandler) HeartbeatPresence(w http.ResponseWriter, r *http.Request, id string) {
+	var request HeartbeatPresenceRequestObject
+
+	request.Id = id
+
+	var body HeartbeatPresenceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.HeartbeatPresence(ctx, request.(HeartbeatPresenceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "HeartbeatPresence")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(HeartbeatPresenceResponseObject); ok {
+		if err := validResponse.VisitHeartbeatPresenceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -267,6 +267,8 @@ type Service struct {
 	clock domain.Clock
 	ids   domain.IDs
 	blobs Blobs
+
+	presence presence
 }
 
 // NewService wires the module.
