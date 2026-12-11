@@ -23,3 +23,8 @@ web/*.tsbuildinfo
 .DS_Store
 .idea/
 .vscode/
+
+# Client
+client/node_modules/
+client/dist/
+client/*.tsbuildinfo
