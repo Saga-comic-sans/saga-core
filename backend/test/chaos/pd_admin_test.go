@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -60,8 +61,26 @@ func pdAdmin(t *testing.T, node string) *http.Client {
 	return &http.Client{Transport: &http.Transport{TLSClientConfig: cfg}, Timeout: 20 * time.Second}
 }
 
+func revokeStaleExtras(t *testing.T) {
+	t.Helper()
+	ms, err := readPDMembers("node-a")
+	if err != nil {
+		return
+	}
+	for _, m := range ms {
+		if m.Status == "approved" && strings.HasPrefix(m.NodeID, "node-x") {
+			res, err := pdAdmin(t, "node-a").Post("https://"+pdAdminPorts["node-a"]+"/members/"+m.NodeID+"/revoke", "application/json", nil)
+			if err == nil {
+				res.Body.Close()
+				t.Logf("revoked %s, left approved by an earlier run", m.NodeID)
+			}
+		}
+	}
+}
+
 func ensurePDVoters(t *testing.T) {
 	t.Helper()
+	revokeStaleExtras(t)
 	var ms []pdMember
 	eventually(t, 2*time.Minute, "node-b and node-c joined the PD cluster", func() bool {
 		var err error

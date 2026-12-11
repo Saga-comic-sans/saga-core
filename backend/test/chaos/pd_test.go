@@ -5,7 +5,9 @@ package chaos
 import (
 	"context"
 	stdjson "encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"path/filepath"
 	"sync"
@@ -148,7 +150,7 @@ func TestPDRaftStreamIdentity(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if err := stream.Send(&pdv1.StreamRequest{Data: heartbeat(claimFrom, "node-a"), Last: true}); err != nil {
+		if err := stream.Send(&pdv1.StreamRequest{Data: heartbeat(claimFrom, "node-a"), Last: true}); err != nil && !errors.Is(err, io.EOF) {
 			return err
 		}
 		_, err = stream.Recv()

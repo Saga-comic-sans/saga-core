@@ -53,6 +53,9 @@ func startExtraNamed(t *testing.T, id string) string {
 	run(t, env, "docker", append(compose, "down", "-v")...)
 	run(t, nil, "make", "-s", "certs-node", "NODE="+id)
 	t.Cleanup(func() {
+		if pdStatusOf(id) == "approved" {
+			adminPD(t, "/members/"+id+"/revoke", "")
+		}
 		cmd := exec.Command("docker", append(compose, "down", "-v")...)
 		cmd.Dir, cmd.Env = repoRoot, append(os.Environ(), env...)
 		_ = cmd.Run()

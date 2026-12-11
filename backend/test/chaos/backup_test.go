@@ -191,7 +191,6 @@ func TestBackupNewNodeTakesOver(t *testing.T) {
 	for _, r := range before {
 		eventually(t, 90*time.Second, r+" holds "+owner+"'s backups", func() bool { return heldCount(t, r, owner) > 0 })
 	}
-	t.Cleanup(func() { adminPD(t, "/members/"+id+"/revoke", "") })
 	startExtraNamed(t, id)
 	eventually(t, 90*time.Second, owner+" placement includes "+id, func() bool { return slices.Contains(ownerReplicas(t, owner), id) })
 	after := ownerReplicas(t, owner)
