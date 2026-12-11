@@ -117,7 +117,7 @@ this section wins.
 | Watcher, member cache | **Done** (#30) | `internal/node/cluster`: on-disk cache, `cluster.source`/`age_seconds` in `/healthz`, cache kept when PD is down or without quorum. |
 | `peers` from PD, reconciler | **Done** (#30) | `cluster.Reconciler`: `peers` rows, `to-<peer>` consumers, peer connections, NATS users; idempotent (unit tests). Static `PEERS` only behind `PEERS_STATIC=true`. |
 | NATS permissions follow membership | **Done** (#30) | Users file + reload ([ADR-006](adr/006-nats-permissions-follow-pd.md)). |
-| Revocation in node mTLS, ownership transfers | **Done** (#30) | `mtls.WithRevocation` backed by the snapshot; `ownership_transfers` (migration 00015), applied once and audited. Chaos tests `backend/test/chaos/membership_test.go`. |
+| Revocation in node mTLS, ownership transfers | **Done** (#30) | `mtls.WithRevocation` backed by the snapshot; `ownership_transfers` (migration 00017), applied once and audited. Chaos tests `backend/test/chaos/membership_test.go`. |
 
 ### Phase 5+: ownership, operations, recovery
 
