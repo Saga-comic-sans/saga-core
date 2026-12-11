@@ -23,8 +23,15 @@ type PeerCheck func(peer *x509.Certificate) error
 type Option func(*options)
 
 type options struct {
-	revocation RevocationChecker
-	checks     []PeerCheck
+	revocation  RevocationChecker
+	checks      []PeerCheck
+	chainChecks []ChainCheck
+}
+
+type ChainCheck func(chain []*x509.Certificate) error
+
+func WithChainCheck(c ChainCheck) Option {
+	return func(o *options) { o.chainChecks = append(o.chainChecks, c) }
 }
 
 func WithRevocation(c RevocationChecker) Option {
@@ -98,6 +105,11 @@ func (o *options) verify(cs tls.ConnectionState) error {
 	}
 	for _, check := range o.checks {
 		if err := check(chain[0]); err != nil {
+			return err
+		}
+	}
+	for _, check := range o.chainChecks {
+		if err := check(chain); err != nil {
 			return err
 		}
 	}

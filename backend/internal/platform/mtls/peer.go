@@ -64,3 +64,39 @@ func RequireService(allowed ...string) PeerCheck {
 		return nil
 	}
 }
+
+var adminPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+
+var ErrNotAdmin = errors.New("mtls: not an admin certificate")
+
+func PeerAdmin(chain []*x509.Certificate) (string, error) {
+	if len(chain) != 2 {
+		return "", fmt.Errorf("%w: an admin certificate must be signed by the root directly", ErrNotAdmin)
+	}
+	leaf := chain[0]
+	var name string
+	for _, u := range leaf.URIs {
+		if u.Scheme != "spiffe" {
+			continue
+		}
+		if name != "" {
+			return "", fmt.Errorf("%w: several SPIFFE ids", ErrNotAdmin)
+		}
+		parts := strings.Split(strings.TrimPrefix(u.Path, "/"), "/")
+		if u.Host != TrustDomain || len(parts) != 2 || parts[0] != "admin" || !adminPattern.MatchString(parts[1]) {
+			return "", fmt.Errorf("%w: %s", ErrNotAdmin, u)
+		}
+		name = parts[1]
+	}
+	if name == "" {
+		return "", fmt.Errorf("%w: no SPIFFE id", ErrNotAdmin)
+	}
+	return name, nil
+}
+
+func RequireAdmin() ChainCheck {
+	return func(chain []*x509.Certificate) error {
+		_, err := PeerAdmin(chain)
+		return err
+	}
+}
