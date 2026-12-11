@@ -134,9 +134,10 @@ func eventually(t *testing.T, within time.Duration, what string, ok func() bool)
 
 func healthz(t *testing.T, node string) map[string]any {
 	t.Helper()
-	res, err := http.Get(nodes[node].api + "/healthz")
+	c := http.Client{Timeout: 3 * time.Second}
+	res, err := c.Get(nodes[node].api + "/healthz")
 	if err != nil {
-		t.Fatal(err)
+		return map[string]any{"error": err.Error()}
 	}
 	defer res.Body.Close()
 	out := map[string]any{}
