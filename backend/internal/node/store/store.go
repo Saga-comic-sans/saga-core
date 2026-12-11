@@ -25,8 +25,16 @@ func New(pool *pgxpool.Pool, ids domain.IDs) *Store {
 	return &Store{pool: pool, ids: ids}
 }
 
+type txKey struct{}
+
+// InTx runs fn in a transaction. Called inside another InTx (a workflow step
+// calling a domain service), it joins that transaction, so the step commits or
+// rolls back with the launch, answer or fulfil that triggered it.
 func (s *Store) InTx(ctx context.Context, fn func(ctx context.Context, tx domain.Tx) error) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return fn(ctx, tx) })
+	if tx, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
+		return fn(ctx, tx)
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return fn(context.WithValue(ctx, txKey{}, tx), tx) })
 }
 
 func (s *Store) Q(tx domain.Tx) *sqlc.Queries {

@@ -1,5 +1,5 @@
 import { BedIcon, DropIcon, FileTextIcon, HeartbeatIcon, PillIcon, UsersThreeIcon, type Icon } from "@phosphor-icons/react";
-import type { Danger, RequestStatus, Workflow } from "@/mocks/types";
+import type { Danger, RequestStatus, Workflow } from "@/features/workflows";
 import type { StatusTone } from "@/components/ui/badges";
 
 export const DANGER: Record<Danger, { label: string; tone: StatusTone; answer: string }> = {
@@ -11,6 +11,9 @@ export const DANGER: Record<Danger, { label: string; tone: StatusTone; answer: s
 
 export const REQUEST_STATUS: Record<RequestStatus, { label: string; tone: StatusTone }> = {
   pending: { label: "Waiting", tone: "attention" },
+  queued: { label: "Queued", tone: "attention" },
+  escalated: { label: "Escalated", tone: "critical" },
+  cancelled: { label: "Not needed", tone: "neutral" },
   accepted: { label: "Accepted", tone: "good" },
   fulfilled: { label: "Fulfilled", tone: "good" },
   declined: { label: "Declined", tone: "neutral" },

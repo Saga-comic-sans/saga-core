@@ -13,14 +13,14 @@ import { ErrorState } from "@/components/ui/feedback";
 import { PageLoader } from "@/components/brand/loader";
 import { FlowCard, NODE_META, type FlowData } from "@/components/workflows/flow-nodes";
 import { Inspector } from "@/components/workflows/inspector";
-import { useSaveWorkflow, useWorkflow } from "@/hooks/queries";
+import { useSaveWorkflow, useWorkflow } from "@/features/workflows";
 import { ago } from "@/lib/format";
 import { cx } from "@/lib/cx";
-import type { FlowNode, Workflow } from "@/mocks/types";
+import type { FlowNode, Workflow } from "@/features/workflows";
 
 export const Route = createFileRoute("/_app/workflows/$id")({ component: BuilderPage });
 
-const EDGES: [string, string][] = [["trigger", "data"], ["executors", "data"], ["data", "resource"], ["data", "targets"], ["resource", "danger"], ["targets", "danger"], ["danger", "response"]];
+const EDGES: [string, string][] = [["trigger", "data"], ["executors", "data"], ["data", "resource"], ["data", "targets"], ["resource", "danger"], ["targets", "danger"], ["danger", "response"], ["response", "action"]];
 const nodeTypes = { card: FlowCard };
 
 function BuilderPage() {
@@ -50,7 +50,10 @@ function Builder({ initial }: { initial: Workflow }) {
     setDirty(true);
   };
 
-  const [nodes, setNodes] = useState<Node<FlowData>[]>(() => initial.nodes.map((n) => ({ id: n.id, type: "card", position: { x: n.x, y: n.y }, data: { kind: n.kind, wf: initial }, selected: n.id === "danger" })));
+  const [nodes, setNodes] = useState<Node<FlowData>[]>(() => {
+    const placed = initial.actions.length && !initial.nodes.some((n) => n.kind === "action") ? [...initial.nodes, { id: "action", kind: "action" as const, x: 1200, y: 380 }] : initial.nodes;
+    return placed.map((n) => ({ id: n.id, type: "card", position: { x: n.x, y: n.y }, data: { kind: n.kind, wf: initial }, selected: n.id === "danger" }));
+  });
   useEffect(() => setNodes((ns) => ns.map((n) => ({ ...n, data: { ...n.data, wf }, selected: n.id === selected }))), [wf, selected]);
 
   const edges: Edge[] = useMemo(
@@ -68,6 +71,7 @@ function Builder({ initial }: { initial: Workflow }) {
   }, []);
 
   const persist = (publish = false) => {
+    if (!wf.own) return;
     const positions: FlowNode[] = nodes.map((n) => ({ id: n.id, kind: n.data.kind, x: Math.round(n.position.x), y: Math.round(n.position.y) }));
     save.mutate(
       { wf: { ...wf, nodes: positions }, publish },
@@ -125,8 +129,9 @@ function Builder({ initial }: { initial: Workflow }) {
           <div className="flex items-center gap-2">
             <Button variant="ghost" icon={ClockCounterClockwiseIcon} onPress={() => toast(`${wf.code} history`, { description: `v${wf.version} published by ${wf.definedBy}. Earlier versions stay on node-03.` })}>History</Button>
             <Button icon={PlayIcon} onPress={() => toast.success("Test run passed", { description: `A dry run reached ${wf.targets === "all" ? 7 : wf.targets.length} hospitals in the sandbox. Nothing was sent.` })}>Test run</Button>
-            {dirty && <Button onPress={() => persist()} isDisabled={save.isPending}>Save draft</Button>}
-            <Button variant="primary" icon={BroadcastIcon} onPress={() => persist(true)} isDisabled={save.isPending}>Publish to network</Button>
+            {!wf.own && <span className="text-meta text-faint-foreground">Published by another hospital · read-only</span>}
+            {wf.own && dirty && <Button onPress={() => persist()} isDisabled={save.isPending}>Save draft</Button>}
+            {wf.own && <Button variant="primary" icon={BroadcastIcon} onPress={() => persist(true)} isDisabled={save.isPending}>Publish to network</Button>}
           </div>
         </div>
 
@@ -152,7 +157,7 @@ function Builder({ initial }: { initial: Workflow }) {
           </ReactFlow>
 
           <div className="glass glass-specular absolute left-4 top-4 z-10 flex flex-col gap-0.5 rounded-[22px] p-1.5" role="toolbar" aria-label="Blocks">
-            {(["trigger", "executors", "data", "resource", "targets", "danger", "approval", "notify", "response"] as const).map((k) => {
+            {(["trigger", "executors", "data", "resource", "targets", "danger", "approval", "notify", "response", "action"] as const).map((k) => {
               const I = NODE_META[k].icon;
               const on = selectedKind === k;
               return (

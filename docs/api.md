@@ -138,14 +138,24 @@ its sqlc queries in `backend/internal/database/queries/<module>.sql`.
 | GET | `/api/v1/workflows/{id}` | `getWorkflow` | |
 | POST | `/api/v1/workflows` | `createWorkflowDraft` | Next `WF-###` code, default canvas |
 | PUT | `/api/v1/workflows/{id}` | `saveWorkflow(w, false)` | Own workflows only |
-| POST | `/api/v1/workflows/{id}/publish` | `saveWorkflow(w, true)` | `status: active`, `version + 1`; outbox `workflow.published` |
-| PATCH | `/api/v1/workflows/{id}/status` | `setWorkflowStatus` | `active` / `archived` |
-| POST | `/api/v1/workflows/{id}/runs` | `executeWorkflow` | `{values, targets?}` → `NetworkRequest`; validates required fields; `due_at` = now + `response_minutes`; outbox `run.created` to targets (`queued` while offline) |
+| POST | `/api/v1/workflows/{id}/publish` | `saveWorkflow(w, true)` | `status: active`, `publishedVersion + 1`; outbox `workflow.published` to its targets (all when none) |
+| PATCH | `/api/v1/workflows/{id}/status` | `setWorkflowStatus` | `active` / `archived`; `active` needs a published version; outbox `workflow.published` so peers see the change |
+| POST | `/api/v1/workflows/{id}/runs` | `executeWorkflow` | `{values, targets?}` → `NetworkRequest`; validates values against the fields; `due_at` = now + `response_minutes`; outbox `run.created` to targets, which waits in the outbox while a target is offline |
 | GET | `/api/v1/requests` | `listRequests` | `NetworkRequest[]`; `direction` from `from_peer_id` |
-| POST | `/api/v1/requests/{id}/respond` | `respondToRequest` | `{status: accepted|declined, note}`; `note` required to decline; outbox `run.responded` |
-| POST | `/api/v1/requests/{id}/fulfil` | — | Requester marks it `fulfilled` |
+| POST | `/api/v1/requests/{id}/respond` | `respondToRequest` | Incoming, pending runs only. `{status: accepted|declined, note}`; `note` required to decline; outbox `run.responded` to the requester |
+| POST | `/api/v1/requests/{id}/fulfil` | — | Requester marks an accepted run `fulfilled`; outbox `run.fulfilled` to the hospitals that accepted |
 
-A background job escalates runs past `due_at` (`escalated`, notification to `escalate_to`) and expires the rest.
+Rules of a run (`backend/internal/node/workflow`):
+
+- **Executors**: launching and answering need one of the workflow's roles (`Any doctor` covers physicians and residents) or a network administrator; else 403.
+- **Nearest first**: with more targets than `maxResponders`, the nearest `maxResponders` are asked; each decline asks the next one (`run.created` to it). Without nearest first every target is asked at once.
+- **First N to accept**: once `maxResponders` hospitals accepted, or the run is fulfilled, nobody else is asked and the asked hospitals that have not answered get `run.cancelled` (status `cancelled`).
+- **Scope**: `external` asks other hospitals, `internal` asks this hospital's executors (the run stays on this node; an executor answers it from Incoming), `both` does the two.
+- **Steps** (`actions`): each runs `on` `launch` / `fulfil` (launching hospital) or `accept` (where accepted), through the domain services (resources, patients, notifications) or, for `row`, a checked update of one column of a row this node owns in an open business table (`store.stepTables`; identity, sessions, roles, audit, messaging, sharing, signed versions and workflows are closed). Steps run in the transaction of the launch, answer or fulfil (`store.InTx` joins it): one failing step saves nothing. A workflow of another hospital may only run `resource` and `notify` steps here; the others are skipped and logged.
+- **Log**: `GET /api/v1/requests/{id}/log` lists everything the run did on this node (`run_events`): launched, sent, delivered (`run.received` receipt), received, answers, asked next, not needed, escalated or expired, fulfilled, each step. The Workflows page opens it with **Log** on any run.
+- **Deadline**: every 30 s the node closes runs past `due_at`. Runs of an escalating workflow become `escalated` on the requester (alert to the whole hospital, naming `escalateTo`) and on each target (alert: still waiting for your answer; it can still answer). The rest become `expired`; the launcher is notified. No coordinator node exists yet (PRD A-09), so escalation stays within each hospital.
+
+Only own workflows (`own: true`) can be saved, published or archived (403 otherwise). A peer's published workflow is stored read-only with its sender as origin and can be launched to any peer. Code: `backend/internal/node/workflow`.
 
 ### 7. Notifications
 
@@ -202,7 +212,7 @@ set to the sender (no replicas: [ADR-005](adr/005-no-replicas-targeted-sends.md)
 | `workflow.published` | Workflow published or archived | All, or its targets |
 | `run.created` | Workflow launched | Targets |
 | `run.responded` | Target accepts or declines | Requester |
-| `run.fulfilled`, `run.escalated` | | Targets / coordinator |
+| `run.fulfilled`, `run.cancelled` | Requester fulfilled the run, or no more answers are needed | Hospitals that accepted / asked hospitals that have not answered |
 | `share.granted`, `share.revoked` | Record share | That peer |
 | `record.version_committed` | New record version of a shared patient | Peers with an active share |
 | `access.requested`, `access.answered` | ⌘K request access | Holder / requester |

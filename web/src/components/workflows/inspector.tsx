@@ -3,10 +3,10 @@ import { CheckIcon, PlusIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
 import { Button, IconButton } from "@/components/ui/button";
 import { Checkbox, FieldRow, Select, Switch, TextField } from "@/components/ui/fields";
 import { SegmentedControl } from "@/components/ui/tabs";
-import { useHospitals } from "@/hooks/queries";
+import { StepsEditor, useNetworkHospitals } from "@/features/workflows";
 import { DANGER } from "@/lib/workflows";
 import { cx } from "@/lib/cx";
-import type { Danger, FlowNode, Workflow, WorkflowField } from "@/mocks/types";
+import type { Danger, FlowNode, Workflow, WorkflowField } from "@/features/workflows";
 import { NODE_META } from "./flow-nodes";
 
 const Label = ({ children }: { children: React.ReactNode }) => <h4 className="text-label text-faint-foreground">{children}</h4>;
@@ -38,6 +38,7 @@ export function Inspector({ kind, wf, onChange, onClose }: { kind: FlowNode["kin
           </>
         )}
         {kind === "targets" && <Targets wf={wf} onChange={onChange} />}
+        {kind === "action" && <StepsEditor wf={wf} onChange={onChange} />}
         {(kind === "danger" || kind === "response" || kind === "approval" || kind === "notify") && <DangerSettings wf={wf} onChange={onChange} />}
       </div>
     </aside>
@@ -94,11 +95,16 @@ function Fields({ wf, onChange }: { wf: Workflow; onChange: (p: Partial<Workflow
 }
 
 function Targets({ wf, onChange }: { wf: Workflow; onChange: (p: Partial<Workflow>) => void }) {
-  const { data: hospitals = [] } = useHospitals();
+  const { data: hospitals = [] } = useNetworkHospitals();
   const others = hospitals.filter((h) => h.status !== "local");
   const chosen = wf.targets === "all" ? [] : wf.targets;
   return (
     <>
+      <SegmentedControl aria-label="Who answers" className="w-full" value={wf.scope} onChange={(v) => onChange({ scope: v as Workflow["scope"] })} items={[{ id: "external", label: "Other hospitals" }, { id: "internal", label: "This hospital" }, { id: "both", label: "Both" }]} />
+      {wf.scope === "internal" ? (
+        <p className="text-meta text-muted-foreground">Runs inside this hospital: its executors answer, nothing is sent to the network.</p>
+      ) : (
+      <>
       <SegmentedControl aria-label="Targets" className="w-full" value={wf.targets === "all" ? "all" : "chosen"} onChange={(v) => onChange({ targets: v === "all" ? "all" : others.slice(0, 3).map((h) => h.id) })} items={[{ id: "chosen", label: "Chosen hospitals" }, { id: "all", label: "All hospitals" }]} />
       {wf.targets !== "all" && (
         <div className="flex flex-col gap-2">
@@ -110,6 +116,8 @@ function Targets({ wf, onChange }: { wf: Workflow; onChange: (p: Partial<Workflo
         </div>
       )}
       <FieldRow title="Nearest first" hint="Ask the closest hospitals before the others" control={<Switch aria-label="Nearest first" isSelected={wf.nearestFirst} onChange={(nearestFirst) => onChange({ nearestFirst })} />} />
+      </>
+      )}
       <Select label="Responders" selectedKey={String(wf.maxResponders)} onSelectionChange={(k) => onChange({ maxResponders: Number(k) })} options={[1, 2, 3, 5].map((n) => ({ id: String(n), label: `First ${n} to accept` }))} />
     </>
   );

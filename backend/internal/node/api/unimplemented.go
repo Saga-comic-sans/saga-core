@@ -204,18 +204,6 @@ func (unimplemented) AddVital(context.Context, gen.AddVitalRequestObject) (gen.A
 	return nil, ErrNotImplemented
 }
 
-func (unimplemented) ListRequests(context.Context, gen.ListRequestsRequestObject) (gen.ListRequestsResponseObject, error) {
-	return nil, ErrNotImplemented
-}
-
-func (unimplemented) FulfilRequest(context.Context, gen.FulfilRequestRequestObject) (gen.FulfilRequestResponseObject, error) {
-	return nil, ErrNotImplemented
-}
-
-func (unimplemented) RespondToRequest(context.Context, gen.RespondToRequestRequestObject) (gen.RespondToRequestResponseObject, error) {
-	return nil, ErrNotImplemented
-}
-
 func (unimplemented) CreateResource(context.Context, gen.CreateResourceRequestObject) (gen.CreateResourceResponseObject, error) {
 	return nil, ErrNotImplemented
 }
@@ -257,33 +245,5 @@ func (unimplemented) RemoveStaff(context.Context, gen.RemoveStaffRequestObject) 
 }
 
 func (unimplemented) UpdateStaff(context.Context, gen.UpdateStaffRequestObject) (gen.UpdateStaffResponseObject, error) {
-	return nil, ErrNotImplemented
-}
-
-func (unimplemented) ListWorkflows(context.Context, gen.ListWorkflowsRequestObject) (gen.ListWorkflowsResponseObject, error) {
-	return nil, ErrNotImplemented
-}
-
-func (unimplemented) CreateWorkflowDraft(context.Context, gen.CreateWorkflowDraftRequestObject) (gen.CreateWorkflowDraftResponseObject, error) {
-	return nil, ErrNotImplemented
-}
-
-func (unimplemented) GetWorkflow(context.Context, gen.GetWorkflowRequestObject) (gen.GetWorkflowResponseObject, error) {
-	return nil, ErrNotImplemented
-}
-
-func (unimplemented) SaveWorkflow(context.Context, gen.SaveWorkflowRequestObject) (gen.SaveWorkflowResponseObject, error) {
-	return nil, ErrNotImplemented
-}
-
-func (unimplemented) PublishWorkflow(context.Context, gen.PublishWorkflowRequestObject) (gen.PublishWorkflowResponseObject, error) {
-	return nil, ErrNotImplemented
-}
-
-func (unimplemented) ExecuteWorkflow(context.Context, gen.ExecuteWorkflowRequestObject) (gen.ExecuteWorkflowResponseObject, error) {
-	return nil, ErrNotImplemented
-}
-
-func (unimplemented) SetWorkflowStatus(context.Context, gen.SetWorkflowStatusRequestObject) (gen.SetWorkflowStatusResponseObject, error) {
 	return nil, ErrNotImplemented
 }
