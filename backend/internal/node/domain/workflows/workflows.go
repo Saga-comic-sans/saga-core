@@ -113,17 +113,31 @@ type Repo interface {
 	UpsertReceivedWorkflow(ctx context.Context, tx domain.Tx, w Workflow, at time.Time) (bool, error)
 	ArchiveReceivedWorkflow(ctx context.Context, tx domain.Tx, origin uuid.UUID, code string, publishedVersion int, at time.Time) (bool, error)
 	ReceivedWorkflowID(ctx context.Context, tx domain.Tx, origin uuid.UUID, code string) (uuid.UUID, error)
+
+	// ListRuns returns the newest runs with their responses.
+	ListRuns(ctx context.Context, tx domain.Tx, limit int) ([]Run, error)
+	// RunForUpdate locks a run and returns it with its responses.
+	RunForUpdate(ctx context.Context, tx domain.Tx, id uuid.UUID) (Run, error)
+	// InsertRun stores a run; it reports false when one with its id exists.
+	InsertRun(ctx context.Context, tx domain.Tx, r Run) (bool, error)
+	// InsertRunResponse stores a hospital's answer; it reports false when that
+	// hospital already answered.
+	InsertRunResponse(ctx context.Context, tx domain.Tx, runID uuid.UUID, a Response) (bool, error)
+	// SaveRunStatus writes r.Status when r.Version is still current and returns
+	// the new version (ErrConflict otherwise).
+	SaveRunStatus(ctx context.Context, tx domain.Tx, r Run, at time.Time) (int, error)
 }
 
 // Deps are the service's collaborators.
 type Deps struct {
-	Tx      domain.TxRunner
-	Repo    Repo
-	Audit   domain.Auditor
-	Events  domain.Emitter
-	Publish domain.Publisher
-	Clock   domain.Clock
-	IDs     domain.IDs
+	Tx       domain.TxRunner
+	Repo     Repo
+	Audit    domain.Auditor
+	Events   domain.Emitter
+	Publish  domain.Publisher
+	Notifier domain.Notifier
+	Clock    domain.Clock
+	IDs      domain.IDs
 }
 
 // Service runs the workflow rules.

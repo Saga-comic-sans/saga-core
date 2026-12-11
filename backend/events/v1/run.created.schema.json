@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://saga.local/events/v1/run.created.schema.json",
+  "title": "run.created data (schema version 1)",
+  "description": "A node launched a workflow run (a network request) towards the targets. Each target stores the definition it carries (as workflow.published would) and the run with the same run_id, from = the sender. See docs/adr/007-workflow-definitions-published-to-peers.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run_id",
+    "title",
+    "detail",
+    "danger",
+    "values",
+    "targets",
+    "max_responders",
+    "due_at",
+    "created_at",
+    "launched_by",
+    "workflow"
+  ],
+  "properties": {
+    "run_id": {
+      "description": "Same id on the launching node and every target.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "detail": {
+      "type": "string"
+    },
+    "danger": {
+      "type": "string",
+      "pattern": "^(low|medium|high|critical)$"
+    },
+    "values": {
+      "description": "The launch form: field id to value, as strings. No patient identifiers beyond what the workflow's fields ask for.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "targets": {
+      "description": "Node ids the run was sent to.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "max_responders": {
+      "description": "Only the first 1, 2, 3 or 5 accepts count.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "due_at": {
+      "description": "Answers are refused after this time; a pending run past it shows as expired.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "launched_by": {
+      "description": "Display name of the staff member who launched the run.",
+      "type": "string"
+    },
+    "workflow": {
+      "description": "The definition the run uses, with the same shape as workflow.published data (backend/events/v1/workflow.published.schema.json).",
+      "type": "object",
+      "required": [
+        "code",
+        "title",
+        "danger",
+        "fields",
+        "published_version"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^WF-[0-9]+$"
+        },
+        "published_version": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}

@@ -102,7 +102,8 @@ func setup(t *testing.T) *env {
 	}
 	emitter := outbox.NewEmitter("node-a", hlcClock, ids.UUIDv7{}, time.Now, outbox.DefaultRegistry)
 	wfSvc := workflows.NewService(workflows.Deps{
-		Tx: db, Repo: db, Audit: db, Events: store.NewEvents(emitter), Publish: db, Clock: clock, IDs: ids.UUIDv7{},
+		Tx: db, Repo: db, Audit: db, Events: store.NewEvents(emitter), Publish: db, Notifier: notifySvc, Clock: clock,
+		IDs: ids.UUIDv7{},
 	})
 	server := &api.Server{
 		Identity:      identityapi.New(idSvc, clock),

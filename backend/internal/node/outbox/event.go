@@ -19,6 +19,9 @@ const TypePing = "ping"
 const (
 	TypeWorkflowPublished = "workflow.published"
 	TypeWorkflowArchived  = "workflow.archived"
+	TypeRunCreated        = "run.created"
+	TypeRunAnswered       = "run.answered"
+	TypeRunFulfilled      = "run.fulfilled"
 )
 
 // ErrInvalidEvent wraps every reason Emit refuses an event.
@@ -99,7 +102,10 @@ func MsgID(e Event, target string) string {
 type Registry map[string]int
 
 // DefaultRegistry is the set of event types this node may emit.
-var DefaultRegistry = Registry{TypePing: 1, TypeWorkflowPublished: 1, TypeWorkflowArchived: 1}
+var DefaultRegistry = Registry{
+	TypePing: 1, TypeWorkflowPublished: 1, TypeWorkflowArchived: 1,
+	TypeRunCreated: 1, TypeRunAnswered: 1, TypeRunFulfilled: 1,
+}
 
 // SchemaVersion returns the version of a registered type.
 func (r Registry) SchemaVersion(typ string) (int, error) {

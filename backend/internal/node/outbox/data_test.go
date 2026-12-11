@@ -7,7 +7,11 @@ import (
 
 	"github.com/hikiuzrx/saga/internal/node/domain/workflows"
 	"github.com/hikiuzrx/saga/pkg/json"
+	"github.com/hikiuzrx/saga/pkg/uuid"
 )
+
+// sampleRun is the run id of the run.* samples.
+var sampleRun = uuid.UUID{0x01, 0x93, 0x8a, 0x6e, 0x7c, 0x00, 0x70, 0x00, 0x80}
 
 // dataSamples is one data payload per registered type, built from the Go types
 // the sender marshals. Every type except ping must have a schema under
@@ -32,6 +36,34 @@ var dataSamples = map[string][]any{
 		},
 	},
 	TypeWorkflowArchived: {workflows.ArchivedData{Code: "WF-014", PublishedVersion: 2}},
+	TypeRunCreated: {
+		workflows.RunCreatedData{
+			RunID: sampleRun, Title: "Blood transfer request",
+			Detail: "WF-014 · sent to 2 hospitals", Danger: "critical", Values: map[string]string{"blood": "O-", "units": "4"},
+			Targets: []string{"node-b", "node-c"}, MaxResponders: 3, DueAt: time.Date(2026, 12, 11, 10, 10, 0, 0, time.UTC),
+			CreatedAt: time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC), LaunchedBy: "Dr. Test",
+			Workflow: workflows.PublishedData{
+				Code: "WF-014", Title: "Blood transfer request", Danger: "critical", ResourceType: "blood",
+				MaxResponders: 3, Roles: []string{}, Fields: []workflows.Field{}, ResponseMinutes: 10,
+				Nodes: []workflows.Node{}, PublishedVersion: 2, PublishedAt: time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC),
+			},
+		},
+	},
+	TypeRunAnswered: {
+		workflows.RunAnsweredData{
+			RunID: sampleRun, Decision: "accepted", Responder: "Dr. Test",
+			AnsweredAt: time.Date(2026, 12, 11, 10, 2, 0, 0, time.UTC),
+		},
+		workflows.RunAnsweredData{
+			RunID: sampleRun, Decision: "declined", Reason: "No O- left",
+			Responder: "Dr. Test", AnsweredAt: time.Date(2026, 12, 11, 10, 3, 0, 0, time.UTC),
+		},
+	},
+	TypeRunFulfilled: {
+		workflows.RunFulfilledData{
+			RunID: sampleRun, FulfilledAt: time.Date(2026, 12, 11, 11, 0, 0, 0, time.UTC),
+		},
+	},
 }
 
 func TestDataSchemas(t *testing.T) {

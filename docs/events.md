@@ -43,6 +43,9 @@ that each registered type has one and that the sender's Go type matches it.
 | `ping` | `POST /dev/ping` | logs it | — |
 | `workflow.published` | a definition is published or restored (to its targets or `all`); after a demo reset | stores a read-only copy keyed by (origin, code), newest `published_version` wins ([ADR-007](adr/007-workflow-definitions-published-to-peers.md)) | `workflow.published.schema.json` |
 | `workflow.archived` | an active definition is archived | archives its copy | `workflow.archived.schema.json` |
+| `run.created` | a workflow is launched (`POST /workflows/{id}/runs`), to the chosen targets | stores the definition it carries, then the run with the same id (incoming, pending) and a node-wide notification | `run.created.schema.json` |
+| `run.answered` | a target accepts or declines (`POST /requests/{id}/respond`), to the launching node | records the answer once per hospital; the run is accepted on the first counted accept, declined once every target declined; notifies the launcher | `run.answered.schema.json` |
+| `run.fulfilled` | the launching node marks an accepted run fulfilled (`POST /requests/{id}/fulfil`), to the hospitals whose accept counted (first `max_responders`) | marks its accepted copy fulfilled | `run.fulfilled.schema.json` |
 
 A handler that gets invalid data returns a validation error; the node logs and
 drops the message, since redelivery cannot fix it. Any other error is retried.

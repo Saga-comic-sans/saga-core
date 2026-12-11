@@ -2426,7 +2426,7 @@ type ServerInterface interface {
 	// GetDemoSecondFactorCode Current TOTP code of the signed-in member's demo factor (only when SAGA_DEMO=1)
 	// (GET /dev/second-factor)
 	GetDemoSecondFactorCode(w http.ResponseWriter, r *http.Request)
-	// StreamEvents Server-sent events: notification, request, patient, resource, sync
+	// StreamEvents Server-sent events: notification, request, workflow, patient, resource, sync
 	// (GET /events)
 	StreamEvents(w http.ResponseWriter, r *http.Request)
 	// DownloadFile Download a file (audited as a read)
@@ -8954,6 +8954,20 @@ func (response RespondToRequest401JSONResponse) VisitRespondToRequestResponse(w 
 	return err
 }
 
+type RespondToRequest403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RespondToRequest403JSONResponse) VisitRespondToRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RespondToRequest404JSONResponse struct{ NotFoundJSONResponse }
 
 func (response RespondToRequest404JSONResponse) VisitRespondToRequestResponse(w http.ResponseWriter) error {
@@ -10431,6 +10445,20 @@ func (response ExecuteWorkflow401JSONResponse) VisitExecuteWorkflowResponse(w ht
 	return err
 }
 
+type ExecuteWorkflow403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ExecuteWorkflow403JSONResponse) VisitExecuteWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ExecuteWorkflow404JSONResponse struct{ NotFoundJSONResponse }
 
 func (response ExecuteWorkflow404JSONResponse) VisitExecuteWorkflowResponse(w http.ResponseWriter) error {
@@ -10441,6 +10469,20 @@ func (response ExecuteWorkflow404JSONResponse) VisitExecuteWorkflowResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExecuteWorkflow409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ExecuteWorkflow409JSONResponse) VisitExecuteWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10632,7 +10674,7 @@ type StrictServerInterface interface {
 	// GetDemoSecondFactorCode Current TOTP code of the signed-in member's demo factor (only when SAGA_DEMO=1)
 	// (GET /dev/second-factor)
 	GetDemoSecondFactorCode(ctx context.Context, request GetDemoSecondFactorCodeRequestObject) (GetDemoSecondFactorCodeResponseObject, error)
-	// StreamEvents Server-sent events: notification, request, patient, resource, sync
+	// StreamEvents Server-sent events: notification, request, workflow, patient, resource, sync
 	// (GET /events)
 	StreamEvents(ctx context.Context, request StreamEventsRequestObject) (StreamEventsResponseObject, error)
 	// DownloadFile Download a file (audited as a read)

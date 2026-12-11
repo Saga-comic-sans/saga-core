@@ -23,8 +23,8 @@ failures, trade-offs and alternatives. For the overall system, see
 > the `OUT_<NODE>` stream and `to-<peer>` consumers, the NATS publisher and the
 > peer consumers (`backend/internal/node/natsio`, `deploy/nats/entrypoint.sh`).
 > Membership, consumers and peer permissions follow PD (#30,
-> [ADR-006](adr/006-nats-permissions-follow-pd.md)). **Planned:** business
-> event handlers. See [Open questions](#open-questions).
+> [ADR-006](adr/006-nats-permissions-follow-pd.md)), and the workflow and
+> network-request handlers. **Planned:** the other business event handlers. See [Open questions](#open-questions).
 
 ## 1. Requests vs sends
 
@@ -286,6 +286,6 @@ Mismatches between this design and the repo (see also
    [ADR-007](adr/007-workflow-definitions-published-to-peers.md): definitions
    are published to peers and stored there as read-only copies, so a received
    run references the local copy.
-4. **Business handlers.** `ping`, `workflow.published` and `workflow.archived`
-   have handlers ([events](events.md)); other product events are terminated as
+4. **Business handlers.** `ping`, `workflow.published`, `workflow.archived`,
+   `run.created`, `run.answered` and `run.fulfilled` have handlers ([events](events.md)); other product events are terminated as
    unknown types until their handlers exist.

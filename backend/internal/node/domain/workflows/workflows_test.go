@@ -38,9 +38,13 @@ type world struct {
 	audits  []domain.AuditEntry
 	emitted []domain.PeerEvent
 	events  []domain.Event
+	runs    map[uuid.UUID]workflows.Run
+	notices []domain.Notice
 }
 
-func newWorld() *world { return &world{wfs: map[uuid.UUID]workflows.Workflow{}} }
+func newWorld() *world {
+	return &world{wfs: map[uuid.UUID]workflows.Workflow{}, runs: map[uuid.UUID]workflows.Run{}}
+}
 
 func (w *world) InTx(ctx context.Context, fn func(context.Context, domain.Tx) error) error {
 	return fn(ctx, "tx")
@@ -142,7 +146,7 @@ func (w *world) ReceivedWorkflowID(_ context.Context, _ domain.Tx, origin uuid.U
 
 func (w *world) service() *workflows.Service {
 	return workflows.NewService(workflows.Deps{
-		Tx: w, Repo: w, Audit: w, Events: w, Publish: w, Clock: fixedClock{}, IDs: newIDs{},
+		Tx: w, Repo: w, Audit: w, Events: w, Publish: w, Notifier: w, Clock: fixedClock{}, IDs: newIDs{},
 	})
 }
 
@@ -325,7 +329,9 @@ func TestPublish(t *testing.T) {
 	t.Run("an invalid definition is not published", func(t *testing.T) {
 		t.Parallel()
 		w := newWorld()
-		wf := w.add(func(wf *workflows.Workflow) { wf.Status, wf.PublishedVersion, wf.MaxResponders = workflows.StatusDraft, 0, 4 })
+		wf := w.add(func(wf *workflows.Workflow) {
+			wf.Status, wf.PublishedVersion, wf.MaxResponders = workflows.StatusDraft, 0, 4
+		})
 		if _, err := w.service().Publish(signedIn(), wf.ID); !errors.Is(err, domain.ErrValidation) {
 			t.Fatalf("err = %v", err)
 		}
@@ -389,7 +395,9 @@ func TestPublishActive(t *testing.T) {
 	t.Parallel()
 	w := newWorld()
 	active := w.add(nil)
-	w.add(func(wf *workflows.Workflow) { wf.Code, wf.Status, wf.PublishedVersion = "WF-016", workflows.StatusDraft, 0 })
+	w.add(func(wf *workflows.Workflow) {
+		wf.Code, wf.Status, wf.PublishedVersion = "WF-016", workflows.StatusDraft, 0
+	})
 	w.add(func(wf *workflows.Workflow) { wf.Code, wf.Status = "WF-002", workflows.StatusArchived })
 	w.add(func(wf *workflows.Workflow) { wf.Code, wf.OriginPeerID = "WF-001", &oran })
 	if err := w.service().PublishActive(context.Background()); err != nil {

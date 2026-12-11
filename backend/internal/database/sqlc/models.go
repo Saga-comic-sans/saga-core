@@ -483,4 +483,6 @@ type WorkflowRun struct {
 	Hlc             int64
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	MaxResponders   int32
+	Version         int64
 }

@@ -139,6 +139,9 @@ func main() {
 		outbox.TypePing:              natsio.PingHandler(logger),
 		outbox.TypeWorkflowPublished: apply(logger, wfSvc.ApplyPublished),
 		outbox.TypeWorkflowArchived:  apply(logger, wfSvc.ApplyArchived),
+		outbox.TypeRunCreated:        apply(logger, wfSvc.ApplyCreated),
+		outbox.TypeRunAnswered:       apply(logger, wfSvc.ApplyAnswered),
+		outbox.TypeRunFulfilled:      apply(logger, wfSvc.ApplyFulfilled),
 	}
 	links := natsio.NewLinks(ctx, natsio.ConsumerConfig{
 		Self: cfg.NodeID, TLS: tlsFiles, DB: pool, Clock: hlcClock, Handlers: handlers,
@@ -303,7 +306,8 @@ func retry(ctx context.Context, logger *slog.Logger, what string, fn func() erro
 func workflowService(db *store.Store, emitter *outbox.Emitter) *workflows.Service {
 	return workflows.NewService(workflows.Deps{
 		Tx: db, Repo: db, Audit: db, Events: store.NewEvents(emitter), Publish: db,
-		Clock: domain.SystemClock{}, IDs: ids.UUIDv7{},
+		Notifier: notifications.NewService(db, db, db, db, domain.SystemClock{}, ids.UUIDv7{}),
+		Clock:    domain.SystemClock{}, IDs: ids.UUIDv7{},
 	})
 }
 

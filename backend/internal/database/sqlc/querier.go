@@ -64,6 +64,7 @@ type Querier interface {
 	GetRecordVersion(ctx context.Context, arg GetRecordVersionParams) (RecordVersion, error)
 	GetResource(ctx context.Context, id uuid.UUID) (GetResourceRow, error)
 	GetRoleByName(ctx context.Context, name string) (Role, error)
+	GetRun(ctx context.Context, id uuid.UUID) (WorkflowRun, error)
 	GetSelfPeer(ctx context.Context) (Peer, error)
 	GetSessionByToken(ctx context.Context, tokenHash []byte) (Session, error)
 	GetShare(ctx context.Context, arg GetShareParams) (Share, error)
@@ -93,6 +94,10 @@ type Querier interface {
 	InsertRecordVersion(ctx context.Context, arg InsertRecordVersionParams) error
 	InsertResource(ctx context.Context, arg InsertResourceParams) error
 	InsertRole(ctx context.Context, arg InsertRoleParams) error
+	// ON CONFLICT: a run.created delivered again after its inbox row was pruned.
+	InsertRun(ctx context.Context, arg InsertRunParams) (int64, error)
+	// One answer per target hospital; a second one is ignored.
+	InsertRunResponse(ctx context.Context, arg InsertRunResponseParams) (int64, error)
 	InsertSecondFactor(ctx context.Context, arg InsertSecondFactorParams) error
 	InsertSelfPeer(ctx context.Context, arg InsertSelfPeerParams) error
 	InsertSession(ctx context.Context, arg InsertSessionParams) error
@@ -130,6 +135,8 @@ type Querier interface {
 	ListRecordEvents(ctx context.Context, patientID uuid.UUID) ([]RecordEvent, error)
 	ListRecordVersions(ctx context.Context, patientID uuid.UUID) ([]RecordVersion, error)
 	ListRoles(ctx context.Context) ([]Role, error)
+	ListRunResponses(ctx context.Context, runIds []uuid.UUID) ([]RunResponse, error)
+	ListRuns(ctx context.Context, limit int32) ([]WorkflowRun, error)
 	ListSecondFactors(ctx context.Context, arg ListSecondFactorsParams) ([]SecondFactor, error)
 	ListStaff(ctx context.Context) ([]ListStaffRow, error)
 	// Live alerts first, then the most recent; this hospital's and the replicas.
@@ -143,6 +150,7 @@ type Querier interface {
 	LockAuditChain(ctx context.Context) error
 	LockMRN(ctx context.Context) error
 	LockResource(ctx context.Context, id uuid.UUID) error
+	LockRun(ctx context.Context, id uuid.UUID) error
 	// Surveillance module: outbreak alerts and the admission counts the detector reads.
 	// Counts are bounded by a time range on patients_admitted_at; alert lists by a limit.
 	// Serialises scans: the ticker and a manual scan never evaluate at the same time.
@@ -202,6 +210,7 @@ type Querier interface {
 	UpdateColumn(ctx context.Context, arg UpdateColumnParams) error
 	UpdatePatient(ctx context.Context, arg UpdatePatientParams) (int64, error)
 	UpdateResource(ctx context.Context, arg UpdateResourceParams) (int64, error)
+	UpdateRunStatus(ctx context.Context, arg UpdateRunStatusParams) (int64, error)
 	UpdateStaffAssignment(ctx context.Context, arg UpdateStaffAssignmentParams) error
 	UpdateStaffProfile(ctx context.Context, arg UpdateStaffProfileParams) error
 	UpdateSurveillanceAlert(ctx context.Context, arg UpdateSurveillanceAlertParams) (int64, error)

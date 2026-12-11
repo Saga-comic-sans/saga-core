@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://saga.local/events/v1/run.answered.schema.json",
+  "title": "run.answered data (schema version 1)",
+  "description": "A target answered a run, sent to the node that launched it. One answer per target; a second one is ignored. The run becomes accepted on the first counted accept, declined once every target declined.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run_id",
+    "decision",
+    "reason",
+    "responder",
+    "answered_at"
+  ],
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "decision": {
+      "type": "string",
+      "pattern": "^(accepted|declined)$"
+    },
+    "reason": {
+      "description": "The note; required when declining, may be empty when accepting.",
+      "type": "string"
+    },
+    "responder": {
+      "description": "Display name of the staff member who answered.",
+      "type": "string",
+      "minLength": 1
+    },
+    "answered_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

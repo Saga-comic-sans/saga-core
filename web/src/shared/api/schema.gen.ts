@@ -114,7 +114,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Server-sent events: notification, request, patient, resource, sync */
+        /** Server-sent events: notification, request, workflow, patient, resource, sync */
         get: operations["streamEvents"];
         put?: never;
         post?: never;
@@ -1006,7 +1006,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Launch a workflow; due time is now + responseMinutes (outbox run.created) */
+        /**
+         * Launch a workflow; due time is now + responseMinutes (outbox run.created)
+         * @description 403 for a definition another hospital published; 409 when the definition is not active.
+         */
         post: operations["executeWorkflow"];
         delete?: never;
         options?: never;
@@ -1040,7 +1043,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Accept or decline (a note is required to decline) */
+        /**
+         * Accept or decline (a note is required to decline)
+         * @description Only incoming requests, once, before dueAt. 403 for an outgoing request; 409 when already answered, closed or past due.
+         */
         post: operations["respondToRequest"];
         delete?: never;
         options?: never;
@@ -3988,7 +3994,9 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["Validation"];
         };
     };
@@ -4039,6 +4047,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Validation"];

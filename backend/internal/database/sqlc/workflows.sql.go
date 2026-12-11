@@ -39,6 +39,39 @@ func (q *Queries) ArchiveReceivedWorkflow(ctx context.Context, arg ArchiveReceiv
 	return result.RowsAffected(), nil
 }
 
+const getRun = `-- name: GetRun :one
+SELECT id, workflow_id, workflow_version, from_peer_id, to_peer_ids, launched_by, patient_id, parent_id, title, detail, danger, values, status, legal_basis, due_at, escalated_at, hlc, created_at, updated_at, max_responders, version FROM workflow_runs WHERE id = $1
+`
+
+func (q *Queries) GetRun(ctx context.Context, id uuid.UUID) (WorkflowRun, error) {
+	row := q.db.QueryRow(ctx, getRun, id)
+	var i WorkflowRun
+	err := row.Scan(
+		&i.ID,
+		&i.WorkflowID,
+		&i.WorkflowVersion,
+		&i.FromPeerID,
+		&i.ToPeerIds,
+		&i.LaunchedBy,
+		&i.PatientID,
+		&i.ParentID,
+		&i.Title,
+		&i.Detail,
+		&i.Danger,
+		&i.Values,
+		&i.Status,
+		&i.LegalBasis,
+		&i.DueAt,
+		&i.EscalatedAt,
+		&i.Hlc,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.MaxResponders,
+		&i.Version,
+	)
+	return i, err
+}
+
 const getWorkflow = `-- name: GetWorkflow :one
 SELECT w.id, w.code, w.title, w.description, w.danger, w.resource, w.resource_type, w.targets, w.nearest_first, w.max_responders, w.roles, w.fields, w.response_minutes, w.escalate, w.escalate_to, w.notify_sms, w.banner, w.nodes, w.status, w.published_version, w.defined_by, w.published_at, w.created_at, w.updated_at, w.origin_peer_id, w.version, (SELECT count(*) FROM workflow_runs r WHERE r.workflow_id = w.id)::int AS runs
 FROM workflows w
@@ -83,6 +116,85 @@ func (q *Queries) GetWorkflow(ctx context.Context, id uuid.UUID) (GetWorkflowRow
 		&i.Runs,
 	)
 	return i, err
+}
+
+const insertRun = `-- name: InsertRun :execrows
+INSERT INTO workflow_runs (id, workflow_id, workflow_version, from_peer_id, to_peer_ids, launched_by, title, detail, danger,
+                           "values", status, due_at, max_responders, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14)
+ON CONFLICT (id) DO NOTHING
+`
+
+type InsertRunParams struct {
+	ID              uuid.UUID
+	WorkflowID      uuid.UUID
+	WorkflowVersion int32
+	FromPeerID      uuid.UUID
+	ToPeerIds       []uuid.UUID
+	LaunchedBy      pgtype.UUID
+	Title           string
+	Detail          string
+	Danger          string
+	Values          []byte
+	Status          string
+	DueAt           time.Time
+	MaxResponders   int32
+	CreatedAt       time.Time
+}
+
+// ON CONFLICT: a run.created delivered again after its inbox row was pruned.
+func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertRun,
+		arg.ID,
+		arg.WorkflowID,
+		arg.WorkflowVersion,
+		arg.FromPeerID,
+		arg.ToPeerIds,
+		arg.LaunchedBy,
+		arg.Title,
+		arg.Detail,
+		arg.Danger,
+		arg.Values,
+		arg.Status,
+		arg.DueAt,
+		arg.MaxResponders,
+		arg.CreatedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertRunResponse = `-- name: InsertRunResponse :execrows
+INSERT INTO run_responses (run_id, peer_id, decision, reason, responder, answered_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (run_id, peer_id) DO NOTHING
+`
+
+type InsertRunResponseParams struct {
+	RunID      uuid.UUID
+	PeerID     uuid.UUID
+	Decision   string
+	Reason     *string
+	Responder  string
+	AnsweredAt time.Time
+}
+
+// One answer per target hospital; a second one is ignored.
+func (q *Queries) InsertRunResponse(ctx context.Context, arg InsertRunResponseParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertRunResponse,
+		arg.RunID,
+		arg.PeerID,
+		arg.Decision,
+		arg.Reason,
+		arg.Responder,
+		arg.AnsweredAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertWorkflow = `-- name: InsertWorkflow :exec
@@ -147,6 +259,83 @@ func (q *Queries) InsertWorkflow(ctx context.Context, arg InsertWorkflowParams) 
 	return err
 }
 
+const listRunResponses = `-- name: ListRunResponses :many
+SELECT run_id, peer_id, decision, reason, responder, answered_at FROM run_responses WHERE run_id = ANY($1::uuid[]) ORDER BY answered_at, peer_id
+`
+
+func (q *Queries) ListRunResponses(ctx context.Context, runIds []uuid.UUID) ([]RunResponse, error) {
+	rows, err := q.db.Query(ctx, listRunResponses, runIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RunResponse{}
+	for rows.Next() {
+		var i RunResponse
+		if err := rows.Scan(
+			&i.RunID,
+			&i.PeerID,
+			&i.Decision,
+			&i.Reason,
+			&i.Responder,
+			&i.AnsweredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRuns = `-- name: ListRuns :many
+SELECT id, workflow_id, workflow_version, from_peer_id, to_peer_ids, launched_by, patient_id, parent_id, title, detail, danger, values, status, legal_basis, due_at, escalated_at, hlc, created_at, updated_at, max_responders, version FROM workflow_runs ORDER BY created_at DESC, id DESC LIMIT $1
+`
+
+func (q *Queries) ListRuns(ctx context.Context, limit int32) ([]WorkflowRun, error) {
+	rows, err := q.db.Query(ctx, listRuns, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WorkflowRun{}
+	for rows.Next() {
+		var i WorkflowRun
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkflowID,
+			&i.WorkflowVersion,
+			&i.FromPeerID,
+			&i.ToPeerIds,
+			&i.LaunchedBy,
+			&i.PatientID,
+			&i.ParentID,
+			&i.Title,
+			&i.Detail,
+			&i.Danger,
+			&i.Values,
+			&i.Status,
+			&i.LegalBasis,
+			&i.DueAt,
+			&i.EscalatedAt,
+			&i.Hlc,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.MaxResponders,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkflows = `-- name: ListWorkflows :many
 SELECT w.id, w.code, w.title, w.description, w.danger, w.resource, w.resource_type, w.targets, w.nearest_first, w.max_responders, w.roles, w.fields, w.response_minutes, w.escalate, w.escalate_to, w.notify_sms, w.banner, w.nodes, w.status, w.published_version, w.defined_by, w.published_at, w.created_at, w.updated_at, w.origin_peer_id, w.version, (SELECT count(*) FROM workflow_runs r WHERE r.workflow_id = w.id)::int AS runs
 FROM workflows w
@@ -207,6 +396,15 @@ func (q *Queries) ListWorkflows(ctx context.Context) ([]ListWorkflowsRow, error)
 	return items, nil
 }
 
+const lockRun = `-- name: LockRun :exec
+SELECT 1 FROM workflow_runs WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockRun(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockRun, id)
+	return err
+}
+
 const lockWorkflow = `-- name: LockWorkflow :exec
 SELECT 1 FROM workflows WHERE id = $1 FOR UPDATE
 `
@@ -252,6 +450,30 @@ TRUNCATE run_responses, workflow_runs, workflows CASCADE
 func (q *Queries) TruncateWorkflows(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, truncateWorkflows)
 	return err
+}
+
+const updateRunStatus = `-- name: UpdateRunStatus :execrows
+UPDATE workflow_runs SET status = $3, updated_at = $4, version = version + 1 WHERE id = $1 AND version = $2
+`
+
+type UpdateRunStatusParams struct {
+	ID        uuid.UUID
+	Version   int64
+	Status    string
+	UpdatedAt time.Time
+}
+
+func (q *Queries) UpdateRunStatus(ctx context.Context, arg UpdateRunStatusParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateRunStatus,
+		arg.ID,
+		arg.Version,
+		arg.Status,
+		arg.UpdatedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateWorkflow = `-- name: UpdateWorkflow :execrows

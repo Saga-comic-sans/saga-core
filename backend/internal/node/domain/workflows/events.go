@@ -3,6 +3,7 @@ package workflows
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -14,9 +15,15 @@ import (
 const (
 	TypeWorkflowPublished = "workflow.published"
 	TypeWorkflowArchived  = "workflow.archived"
+	TypeRunCreated        = "run.created"
+	TypeRunAnswered       = "run.answered"
+	TypeRunFulfilled      = "run.fulfilled"
 )
 
-const aggregateWorkflow = "workflow"
+const (
+	aggregateWorkflow = "workflow"
+	aggregateRun      = "run"
+)
 
 // PublishedData is the data of workflow.published
 // (backend/events/v1/workflow.published.schema.json). Targets are node ids; null means every hospital.
@@ -49,6 +56,51 @@ type ArchivedData struct {
 	PublishedVersion int    `json:"published_version"`
 }
 
+// RunCreatedData is the data of run.created (backend/events/v1/run.created.schema.json):
+// a request to the targets, with the definition it runs (ADR-007). Targets are node ids.
+type RunCreatedData struct {
+	RunID         uuid.UUID         `json:"run_id"`
+	Title         string            `json:"title"`
+	Detail        string            `json:"detail"`
+	Danger        string            `json:"danger"`
+	Values        map[string]string `json:"values"`
+	Targets       []string          `json:"targets"`
+	MaxResponders int               `json:"max_responders"`
+	DueAt         time.Time         `json:"due_at"`
+	CreatedAt     time.Time         `json:"created_at"`
+	LaunchedBy    string            `json:"launched_by"`
+	Workflow      PublishedData     `json:"workflow"`
+}
+
+// RunAnsweredData is the data of run.answered (backend/events/v1/run.answered.schema.json),
+// sent by a target to the node that launched the run.
+type RunAnsweredData struct {
+	RunID      uuid.UUID `json:"run_id"`
+	Decision   string    `json:"decision"`
+	Reason     string    `json:"reason"`
+	Responder  string    `json:"responder"`
+	AnsweredAt time.Time `json:"answered_at"`
+}
+
+// RunFulfilledData is the data of run.fulfilled (backend/events/v1/run.fulfilled.schema.json),
+// sent by the launching node to the hospitals whose accept counted.
+type RunFulfilledData struct {
+	RunID       uuid.UUID `json:"run_id"`
+	FulfilledAt time.Time `json:"fulfilled_at"`
+}
+
+// decode reads event data; a payload that does not parse is a validation error,
+// as redelivery cannot fix it.
+func decode[T any](raw []byte, typ string) (T, error) {
+	var d T
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return d, domain.Invalid("data", typ+": "+err.Error())
+	}
+	return d, nil
+}
+
+func errorsIsNotFound(err error) bool { return errors.Is(err, domain.ErrNotFound) }
+
 // to returns the node ids w is sent to: "all", or its targets that are still peers.
 func (p peers) to(w Workflow) []string {
 	if w.Targets == nil {
@@ -63,11 +115,8 @@ func (p peers) to(w Workflow) []string {
 	return out
 }
 
-func (s *Service) emitPublished(ctx context.Context, tx domain.Tx, p peers, w Workflow) error {
-	to := p.to(w)
-	if len(to) == 0 {
-		return nil
-	}
+// publishedData is w as workflow.published (and run.created) carry it.
+func publishedData(p peers, w Workflow) PublishedData {
 	data := PublishedData{
 		Code: w.Code, Title: w.Title, Description: w.Description, Danger: w.Danger, Resource: w.Resource,
 		ResourceType: w.ResourceType, NearestFirst: w.NearestFirst, MaxResponders: w.MaxResponders, Roles: w.Roles,
@@ -79,10 +128,18 @@ func (s *Service) emitPublished(ctx context.Context, tx domain.Tx, p peers, w Wo
 		data.PublishedAt = w.PublishedAt.UTC()
 	}
 	if w.Targets != nil {
-		data.Targets = to
+		data.Targets = p.to(w)
+	}
+	return data
+}
+
+func (s *Service) emitPublished(ctx context.Context, tx domain.Tx, p peers, w Workflow) error {
+	to := p.to(w)
+	if len(to) == 0 {
+		return nil
 	}
 	_, err := s.d.Events.Emit(ctx, tx, domain.PeerEvent{
-		Type: TypeWorkflowPublished, Aggregate: aggregateWorkflow, AggregateID: w.ID, To: to, Data: data,
+		Type: TypeWorkflowPublished, Aggregate: aggregateWorkflow, AggregateID: w.ID, To: to, Data: publishedData(p, w),
 	})
 	return err
 }
@@ -103,9 +160,9 @@ func (s *Service) emitArchived(ctx context.Context, tx domain.Tx, p peers, w Wor
 // inbox transaction). An invalid payload is a validation error: redelivery
 // cannot fix it.
 func (s *Service) ApplyPublished(ctx context.Context, tx domain.Tx, origin string, raw []byte) error {
-	var d PublishedData
-	if err := json.Unmarshal(raw, &d); err != nil {
-		return domain.Invalid("data", "workflow.published: "+err.Error())
+	d, err := decode[PublishedData](raw, TypeWorkflowPublished)
+	if err != nil {
+		return err
 	}
 	p, err := s.peers(ctx, tx)
 	if err != nil {
@@ -168,9 +225,9 @@ func (s *Service) storeReceived(ctx context.Context, tx domain.Tx, p peers, orig
 
 // ApplyArchived archives the copy of a definition its node archived.
 func (s *Service) ApplyArchived(ctx context.Context, tx domain.Tx, origin string, raw []byte) error {
-	var d ArchivedData
-	if err := json.Unmarshal(raw, &d); err != nil {
-		return domain.Invalid("data", "workflow.archived: "+err.Error())
+	d, err := decode[ArchivedData](raw, TypeWorkflowArchived)
+	if err != nil {
+		return err
 	}
 	if d.Code == "" {
 		return domain.Invalid("data", "workflow.archived needs a code")

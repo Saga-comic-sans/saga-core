@@ -168,7 +168,7 @@ paths:
   /events:
     get:
       operationId: streamEvents
-      summary: 'Server-sent events: notification, request, patient, resource, sync'
+      summary: 'Server-sent events: notification, request, workflow, patient, resource, sync'
       tags:
       - platform
       responses:
@@ -1822,10 +1822,15 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/Validation'
+      description: 403 for a definition another hospital published; 409 when the definition is not active.
   /requests:
     get:
       operationId: listRequests
@@ -1873,12 +1878,15 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/Validation'
+      description: Only incoming requests, once, before dueAt. 403 for an outgoing request; 409 when already answered, closed or past due.
   /requests/{id}/fulfil:
     post:
       operationId: fulfilRequest

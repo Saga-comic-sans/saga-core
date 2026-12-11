@@ -62,3 +62,31 @@ SELECT id FROM workflows WHERE origin_peer_id = $1 AND code = $2;
 
 -- name: TruncateWorkflows :exec
 TRUNCATE run_responses, workflow_runs, workflows CASCADE;
+
+-- name: ListRuns :many
+SELECT * FROM workflow_runs ORDER BY created_at DESC, id DESC LIMIT $1;
+
+-- name: GetRun :one
+SELECT * FROM workflow_runs WHERE id = $1;
+
+-- name: LockRun :exec
+SELECT 1 FROM workflow_runs WHERE id = $1 FOR UPDATE;
+
+-- name: ListRunResponses :many
+SELECT * FROM run_responses WHERE run_id = ANY(sqlc.arg(run_ids)::uuid[]) ORDER BY answered_at, peer_id;
+
+-- name: InsertRun :execrows
+-- ON CONFLICT: a run.created delivered again after its inbox row was pruned.
+INSERT INTO workflow_runs (id, workflow_id, workflow_version, from_peer_id, to_peer_ids, launched_by, title, detail, danger,
+                           "values", status, due_at, max_responders, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14)
+ON CONFLICT (id) DO NOTHING;
+
+-- name: UpdateRunStatus :execrows
+UPDATE workflow_runs SET status = $3, updated_at = $4, version = version + 1 WHERE id = $1 AND version = $2;
+
+-- name: InsertRunResponse :execrows
+-- One answer per target hospital; a second one is ignored.
+INSERT INTO run_responses (run_id, peer_id, decision, reason, responder, answered_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (run_id, peer_id) DO NOTHING;
