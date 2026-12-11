@@ -113,11 +113,15 @@ type applyResult struct {
 }
 
 type Node struct {
-	cfg  Config
-	id   uint64
-	fsm  *fsm.FSM
-	log  *slog.Logger
-	node raft.Node
+	cfg   Config
+	id    uint64
+	fsm   *fsm.FSM
+	log   *slog.Logger
+	rnode atomic.Pointer[rawBox]
+	rc    *raft.Config
+
+	selfRemoved bool
+	needRestart bool
 
 	storage     *raft.MemoryStorage
 	wal         *wal.WAL
@@ -144,6 +148,10 @@ type Node struct {
 }
 
 type transportBox struct{ t Transport }
+
+type rawBox struct{ n raft.Node }
+
+func (n *Node) rn() raft.Node { return n.rnode.Load().n }
 
 func New(cfg Config, f *fsm.FSM) (*Node, error) {
 	cfg.defaults()
@@ -176,9 +184,10 @@ func New(cfg Config, f *fsm.FSM) (*Node, error) {
 		StepDownOnRemoval:         true,
 		Logger:                    raftLogger{n.log},
 	}
+	n.rc = rc
 	switch {
 	case restart, cfg.Join:
-		n.node = raft.RestartNode(rc)
+		n.rnode.Store(&rawBox{n: raft.RestartNode(rc)})
 	default:
 		peers := make([]raft.Peer, len(cfg.Peers))
 		for i, p := range cfg.Peers {
@@ -193,12 +202,25 @@ func New(cfg Config, f *fsm.FSM) (*Node, error) {
 			}
 			peers[i] = raft.Peer{ID: m.RaftID, Context: ctx}
 		}
-		n.node = raft.StartNode(rc, peers)
+		n.rnode.Store(&rawBox{n: raft.StartNode(rc, peers)})
 	}
 	return n, nil
 }
 
 func (n *Node) Restarted() bool { return n.restarted }
+
+func (n *Node) restartRaft() error {
+	if err := n.snapshot(true); err != nil {
+		return err
+	}
+	old := n.rn()
+	old.Stop()
+	rc := *n.rc
+	rc.Applied = n.appliedIndex.Load()
+	n.rnode.Store(&rawBox{n: raft.RestartNode(&rc)})
+	n.log.Info("raft restarted after this node was removed and added back (re-admission)", "applied", rc.Applied)
+	return nil
+}
 
 func (n *Node) setConfState(cs *raftpb.ConfState) {
 	n.confState = cs
@@ -214,7 +236,7 @@ func (n *Node) ConfState() (voters, learners []uint64) {
 }
 
 func (n *Node) TransferLeadership(ctx context.Context, to uint64) {
-	n.node.TransferLeadership(ctx, n.node.Status().Lead, to)
+	n.rn().TransferLeadership(ctx, n.rn().Status().Lead, to)
 }
 
 func (n *Node) ProposeConfChange(ctx context.Context, changes []*raftpb.ConfChangeSingle, member *fsm.Member) error {
@@ -241,7 +263,7 @@ func (n *Node) ProposeConfChange(ctx context.Context, changes []*raftpb.ConfChan
 	propose := true
 	for {
 		if propose {
-			if err := n.node.ProposeConfChange(ctx, cc); err != nil && !errors.Is(err, raft.ErrProposalDropped) {
+			if err := n.rn().ProposeConfChange(ctx, cc); err != nil && !errors.Is(err, raft.ErrProposalDropped) {
 				return err
 			}
 		}
@@ -257,7 +279,7 @@ func (n *Node) ProposeConfChange(ctx context.Context, changes []*raftpb.ConfChan
 		if n.confReached(changes) {
 			return nil
 		}
-		st := n.node.Status()
+		st := n.rn().Status()
 		propose = st.Lead == n.id && len(n.cs.Load().GetVotersOutgoing()) == 0 && n.appliedIndex.Load() >= st.GetCommit()
 	}
 }
@@ -292,6 +314,9 @@ const confRetry = 500 * time.Millisecond
 func (n *Node) applyConfSingle(idx uint64, typ raftpb.ConfChangeType, id uint64, cctx ConfContext) {
 	switch typ {
 	case raftpb.ConfChangeType_ConfChangeAddNode, raftpb.ConfChangeType_ConfChangeAddLearnerNode:
+		if id == n.id && n.selfRemoved {
+			n.selfRemoved, n.needRestart = false, true
+		}
 		voter := typ == raftpb.ConfChangeType_ConfChangeAddNode
 		if cctx.Member != nil && cctx.Member.RaftID == id {
 			n.fsm.AddMember(idx, *cctx.Member, voter)
@@ -299,6 +324,9 @@ func (n *Node) applyConfSingle(idx uint64, typ raftpb.ConfChangeType, id uint64,
 			n.fsm.SetVoter(idx, id, voter)
 		}
 	case raftpb.ConfChangeType_ConfChangeRemoveNode:
+		if id == n.id {
+			n.selfRemoved = true
+		}
 		if cctx.Member != nil && cctx.Member.RaftID == id {
 			n.fsm.SetVoter(idx, id, false)
 		} else {
@@ -427,14 +455,22 @@ func (n *Node) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
-			n.node.Tick()
+			n.rn().Tick()
 		case done := <-n.snapReq:
 			done <- n.snapshot(true)
-		case rd := <-n.node.Ready():
+		case rd := <-n.rn().Ready():
 			if err := n.handleReady(rd); err != nil {
 				n.log.Error("raft ready failed; stopping", "err", err)
 				n.runErr = err
 				return err
+			}
+			if n.needRestart {
+				n.needRestart = false
+				if err := n.restartRaft(); err != nil {
+					n.log.Error("raft restart after re-admission failed; stopping", "err", err)
+					n.runErr = err
+					return err
+				}
 			}
 		}
 	}
@@ -452,6 +488,11 @@ func (n *Node) handleReady(rd raft.Ready) error {
 	}
 	if err := n.wal.Save(hs, rd.Entries); err != nil {
 		return fmt.Errorf("save wal: %w", err)
+	}
+	if rd.HardState != nil && !raft.IsEmptyHardState(rd.HardState) {
+		if err := n.storage.SetHardState(rd.HardState); err != nil {
+			return fmt.Errorf("set hard state: %w", err)
+		}
 	}
 	if !raft.IsEmptySnap(rd.Snapshot) {
 		if err := n.storage.ApplySnapshot(rd.Snapshot); err != nil && !errors.Is(err, raft.ErrSnapOutOfDate) {
@@ -480,7 +521,7 @@ func (n *Node) handleReady(rd raft.Ready) error {
 	if err := n.snapshot(false); err != nil {
 		n.log.Warn("snapshot failed", "err", err)
 	}
-	n.node.Advance()
+	n.rn().Advance()
 	return nil
 }
 
@@ -522,7 +563,7 @@ func (n *Node) applyEntries(ents []*raftpb.Entry) error {
 			if err := proto.Unmarshal(e.GetData(), &cc); err != nil {
 				return fmt.Errorf("conf change %d: %w", idx, err)
 			}
-			n.setConfState(n.node.ApplyConfChange(&cc))
+			n.setConfState(n.rn().ApplyConfChange(&cc))
 			cctx := decodeConfContext(cc.GetContext())
 			if cctx.Member != nil && cctx.Member.RaftID == 0 {
 				cctx.Member.RaftID = cc.GetNodeId()
@@ -535,7 +576,7 @@ func (n *Node) applyEntries(ents []*raftpb.Entry) error {
 			if err := proto.Unmarshal(e.GetData(), &cc); err != nil {
 				return fmt.Errorf("conf change v2 %d: %w", idx, err)
 			}
-			n.setConfState(n.node.ApplyConfChange(&cc))
+			n.setConfState(n.rn().ApplyConfChange(&cc))
 			cctx := decodeConfContext(cc.GetContext())
 			if len(cc.GetChanges()) == 0 {
 				n.fsm.MarkApplied(idx)
@@ -632,17 +673,17 @@ func (n *Node) Step(ctx context.Context, m *raftpb.Message) error {
 	if n.stopped.Load() {
 		return ErrStopped
 	}
-	return n.node.Step(ctx, m)
+	return n.rn().Step(ctx, m)
 }
 
-func (n *Node) ReportUnreachable(id uint64) { n.node.ReportUnreachable(id) }
+func (n *Node) ReportUnreachable(id uint64) { n.rn().ReportUnreachable(id) }
 
 func (n *Node) ReportSnapshot(id uint64, ok bool) {
 	status := raft.SnapshotFinish
 	if !ok {
 		status = raft.SnapshotFailure
 	}
-	n.node.ReportSnapshot(id, status)
+	n.rn().ReportSnapshot(id, status)
 }
 
 func (n *Node) Propose(ctx context.Context, cmd fsm.Command) (fsm.Result, error) {
@@ -666,7 +707,7 @@ func (n *Node) Propose(ctx context.Context, cmd fsm.Command) (fsm.Result, error)
 		delete(n.waiters, cmd.RequestID)
 		n.mu.Unlock()
 	}()
-	if err := n.node.Propose(ctx, data); err != nil {
+	if err := n.rn().Propose(ctx, data); err != nil {
 		return fsm.Result{}, err
 	}
 	select {
@@ -712,7 +753,7 @@ func (n *Node) LinearizableRead(ctx context.Context) (uint64, error) {
 		delete(n.reads, string(rctx))
 		n.mu.Unlock()
 	}()
-	if err := n.node.ReadIndex(ctx, rctx); err != nil {
+	if err := n.rn().ReadIndex(ctx, rctx); err != nil {
 		return 0, err
 	}
 	var index uint64
@@ -785,7 +826,7 @@ type Status struct {
 }
 
 func (n *Node) Status() Status {
-	st := n.node.Status()
+	st := n.rn().Status()
 	return Status{
 		ID: n.id, NodeID: n.cfg.NodeID, Role: roleName(st.RaftState), Leader: st.Lead,
 		Term: st.GetTerm(), Commit: st.GetCommit(), Applied: n.appliedIndex.Load(), Snapshot: n.snapshotIndex,
@@ -803,13 +844,13 @@ func roleName(s raft.StateType) string {
 	}
 }
 
-func (n *Node) Leader() uint64 { return n.node.Status().Lead }
+func (n *Node) Leader() uint64 { return n.rn().Status().Lead }
 
 func (n *Node) Done() <-chan struct{} { return n.done }
 
 func (n *Node) shutdown() {
 	n.stopped.Store(true)
-	n.node.Stop()
+	n.rn().Stop()
 	if err := n.wal.Close(); err != nil {
 		n.log.Warn("close wal", "err", err)
 	}

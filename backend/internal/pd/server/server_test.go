@@ -616,4 +616,9 @@ func TestReadmitWithNewIntermediate(t *testing.T) {
 	}
 	eventually(t, "3 voters again", func() bool { return len(c.voters(a)) == 3 })
 	eventually(t, "node-b caught up", func() bool { return b.srv.Node().Applied() >= a.srv.Node().Applied()-1 })
+	time.Sleep(time.Second)
+	eventually(t, "re-admitted node-b keeps renewing its lease", func() bool {
+		m, _ := a.member("node-b")
+		return m.LeaseExpiresUnixMs > time.Now().Add(200*time.Millisecond).UnixMilli()
+	})
 }
