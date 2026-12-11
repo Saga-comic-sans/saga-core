@@ -27,7 +27,6 @@ type newIDs struct{}
 
 func (newIDs) New() uuid.UUID { return uuid.New() }
 
-// world is every fake at once: repo, tx runner, auditor, outbox, publisher, notifier.
 type world struct {
 	res      map[uuid.UUID]resources.Resource
 	loans    map[uuid.UUID]resources.Loan
@@ -92,7 +91,7 @@ func (w *world) ResourceForUpdate(_ context.Context, _ domain.Tx, id uuid.UUID) 
 	return r, nil
 }
 func (w *world) SelfPeerID(context.Context, domain.Tx) (uuid.UUID, error) { return self, nil }
-func (w *world) ResourceCodeTaken(_ context.Context, _ domain.Tx, _ uuid.UUID, code string) (bool, error) {
+func (w *world) ResourceCodeTaken(_ context.Context, _ domain.Tx, code string) (bool, error) {
 	return w.codes[code], nil
 }
 func (w *world) InsertResource(_ context.Context, _ domain.Tx, r resources.Resource, _ time.Time) error {
@@ -173,7 +172,6 @@ func TestLevel(t *testing.T) {
 	}
 }
 
-// O− at 12 units, threshold 10: 8 makes it low and raises one alert; 7 raises none.
 func TestUpdateQuantityCrossingThresholdAlertsOnce(t *testing.T) {
 	t.Parallel()
 	w := newWorld()
@@ -260,7 +258,7 @@ func TestSetSharedWritesOutboxAuditAndCapacity(t *testing.T) {
 	if len(w.audits) != 1 || w.audits[0].Action != "offered to the network" || w.recounts != 1 {
 		t.Errorf("audits %+v recounts %d", w.audits, w.recounts)
 	}
-	// Same value again: nothing written.
+
 	if _, err := svc.SetShared(signedIn, r.ID, true); err != nil {
 		t.Fatal(err)
 	}
@@ -371,8 +369,6 @@ func TestLendQuantity(t *testing.T) {
 	}
 }
 
-// A lent device changes status only through its return; a shared resource
-// keeps the published capacity current.
 func TestUpdateOnLoanAndSharedCapacity(t *testing.T) {
 	t.Parallel()
 	w := newWorld()

@@ -75,11 +75,9 @@ func (q *Queries) LiveVersions(ctx context.Context, patientIds []uuid.UUID) ([]L
 }
 
 const searchPatients = `-- name: SearchPatients :many
-
 SELECT id, first_name, last_name, mrn, nin, ward, bed, department_id
 FROM patients
 WHERE merged_into_id IS NULL
-  AND home_peer_id = (SELECT id FROM peers WHERE is_self)
   AND (lower(first_name || ' ' || last_name) LIKE $1::text
        OR mrn ILIKE $1::text
        OR (custom->>'cnas') ILIKE $1::text)
@@ -104,9 +102,6 @@ type SearchPatientsRow struct {
 	DepartmentID string
 }
 
-// Search module: ⌘K search over patients, record versions, replicas, resources
-// and workflows, and access requests to other hospitals. Patterns arrive
-// lower-cased and escaped by the domain.
 func (q *Queries) SearchPatients(ctx context.Context, arg SearchPatientsParams) ([]SearchPatientsRow, error) {
 	rows, err := q.db.Query(ctx, searchPatients, arg.Pattern, arg.Dept, arg.MaxRows)
 	if err != nil {
@@ -137,18 +132,18 @@ func (q *Queries) SearchPatients(ctx context.Context, arg SearchPatientsParams) 
 }
 
 const searchReplicas = `-- name: SearchReplicas :many
-SELECT p.id, p.home_peer_id, p.admitted_at
+SELECT p.id, p.origin_peer_id, p.admitted_at
 FROM patients p
 WHERE p.nin = $1::text
-  AND p.home_peer_id <> (SELECT id FROM peers WHERE is_self)
-ORDER BY p.home_peer_id
+  AND p.origin_peer_id IS NOT NULL
+ORDER BY p.origin_peer_id
 LIMIT 20
 `
 
 type SearchReplicasRow struct {
-	ID         uuid.UUID
-	HomePeerID uuid.UUID
-	AdmittedAt time.Time
+	ID           uuid.UUID
+	OriginPeerID pgtype.UUID
+	AdmittedAt   time.Time
 }
 
 func (q *Queries) SearchReplicas(ctx context.Context, nin string) ([]SearchReplicasRow, error) {
@@ -160,7 +155,7 @@ func (q *Queries) SearchReplicas(ctx context.Context, nin string) ([]SearchRepli
 	items := []SearchReplicasRow{}
 	for rows.Next() {
 		var i SearchReplicasRow
-		if err := rows.Scan(&i.ID, &i.HomePeerID, &i.AdmittedAt); err != nil {
+		if err := rows.Scan(&i.ID, &i.OriginPeerID, &i.AdmittedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

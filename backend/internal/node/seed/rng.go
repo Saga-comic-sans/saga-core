@@ -2,7 +2,6 @@ package seed
 
 import "math"
 
-// rng is web/src/mocks/rng.ts (mulberry32), so the seeded data matches the mocks.
 type rng struct{ a uint32 }
 
 func newRng(seed uint32) *rng { return &rng{a: seed} }

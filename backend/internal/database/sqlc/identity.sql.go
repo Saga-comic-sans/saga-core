@@ -135,7 +135,7 @@ func (q *Queries) GetSessionByToken(ctx context.Context, tokenHash []byte) (Sess
 }
 
 const getStaff = `-- name: GetStaff :one
-SELECT s.id, s.name, s.title, s.email, s.phone, s.role_id, s.department_id, s.shift, s.network_admin, s.home_peer_id, s.guest_until, s.last_active_at, s.created_at, s.updated_at, s.removed_at, r.name AS role_name
+SELECT s.id, s.name, s.title, s.email, s.phone, s.role_id, s.department_id, s.shift, s.network_admin, s.origin_peer_id, s.guest_until, s.last_active_at, s.created_at, s.updated_at, s.removed_at, r.name AS role_name
 FROM staff s JOIN roles r ON r.id = s.role_id
 WHERE s.id = $1 AND s.removed_at IS NULL
 `
@@ -158,7 +158,7 @@ func (q *Queries) GetStaff(ctx context.Context, id uuid.UUID) (GetStaffRow, erro
 		&i.Staff.DepartmentID,
 		&i.Staff.Shift,
 		&i.Staff.NetworkAdmin,
-		&i.Staff.HomePeerID,
+		&i.Staff.OriginPeerID,
 		&i.Staff.GuestUntil,
 		&i.Staff.LastActiveAt,
 		&i.Staff.CreatedAt,
@@ -170,7 +170,7 @@ func (q *Queries) GetStaff(ctx context.Context, id uuid.UUID) (GetStaffRow, erro
 }
 
 const getStaffByEmail = `-- name: GetStaffByEmail :one
-SELECT s.id, s.name, s.title, s.email, s.phone, s.role_id, s.department_id, s.shift, s.network_admin, s.home_peer_id, s.guest_until, s.last_active_at, s.created_at, s.updated_at, s.removed_at, r.name AS role_name
+SELECT s.id, s.name, s.title, s.email, s.phone, s.role_id, s.department_id, s.shift, s.network_admin, s.origin_peer_id, s.guest_until, s.last_active_at, s.created_at, s.updated_at, s.removed_at, r.name AS role_name
 FROM staff s JOIN roles r ON r.id = s.role_id
 WHERE lower(s.email) = lower($1) AND s.removed_at IS NULL
 `
@@ -193,7 +193,7 @@ func (q *Queries) GetStaffByEmail(ctx context.Context, email string) (GetStaffBy
 		&i.Staff.DepartmentID,
 		&i.Staff.Shift,
 		&i.Staff.NetworkAdmin,
-		&i.Staff.HomePeerID,
+		&i.Staff.OriginPeerID,
 		&i.Staff.GuestUntil,
 		&i.Staff.LastActiveAt,
 		&i.Staff.CreatedAt,
@@ -437,13 +437,9 @@ func (q *Queries) ListActiveSessions(ctx context.Context, arg ListActiveSessions
 }
 
 const listDepartments = `-- name: ListDepartments :many
-
 SELECT id, name, head, beds, floor, created_at FROM departments ORDER BY name LIMIT 1000
 `
 
-// Identity module: departments, roles, staff, credentials, second factors,
-// sessions, invites, preferences. Every list is bounded by the size of one
-// hospital's staff (LIMIT 1000) and backed by a primary key or index.
 func (q *Queries) ListDepartments(ctx context.Context) ([]Department, error) {
 	rows, err := q.db.Query(ctx, listDepartments)
 	if err != nil {
@@ -584,7 +580,7 @@ func (q *Queries) ListSecondFactors(ctx context.Context, arg ListSecondFactorsPa
 }
 
 const listStaff = `-- name: ListStaff :many
-SELECT s.id, s.name, s.title, s.email, s.phone, s.role_id, s.department_id, s.shift, s.network_admin, s.home_peer_id, s.guest_until, s.last_active_at, s.created_at, s.updated_at, s.removed_at, r.name AS role_name
+SELECT s.id, s.name, s.title, s.email, s.phone, s.role_id, s.department_id, s.shift, s.network_admin, s.origin_peer_id, s.guest_until, s.last_active_at, s.created_at, s.updated_at, s.removed_at, r.name AS role_name
 FROM staff s JOIN roles r ON r.id = s.role_id
 WHERE s.removed_at IS NULL
 ORDER BY s.name
@@ -615,7 +611,7 @@ func (q *Queries) ListStaff(ctx context.Context) ([]ListStaffRow, error) {
 			&i.Staff.DepartmentID,
 			&i.Staff.Shift,
 			&i.Staff.NetworkAdmin,
-			&i.Staff.HomePeerID,
+			&i.Staff.OriginPeerID,
 			&i.Staff.GuestUntil,
 			&i.Staff.LastActiveAt,
 			&i.Staff.CreatedAt,

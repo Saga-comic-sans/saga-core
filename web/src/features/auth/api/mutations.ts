@@ -1,9 +1,3 @@
-// Invalidation map:
-// | mutation      | keys                                        |
-// | useSignIn     | sets authKeys.me                            |
-// | useJoin       | sets authKeys.me                            |
-// | useSignOut    | clears the whole cache (another user may sign in next) |
-// | useVerifySecondFactor | every query: what failed with second_factor_required refetches |
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { authKeys } from "./keys";
 import { authService } from "./service";
@@ -29,7 +23,6 @@ export function useSignOut() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: authService.signOut,
-    // Even when the node is unreachable the local cache must not outlive the session.
     onSettled: () => qc.clear(),
   });
 }

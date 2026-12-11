@@ -9,11 +9,9 @@ export type ResourceKpis = ResourceSummary["kpis"];
 export type NewResource = S["NewResource"];
 export type ResourcePatch = S["ResourcePatch"];
 
-/** Resource list tabs; "all" shows every type. */
 export const RESOURCE_TABS = ["all", "bed", "equipment", "blood", "pharmacy"] as const;
 export type ResourceTab = (typeof RESOURCE_TABS)[number];
 
-/** View state kept in the URL (`/resources?tab=blood&q=O−&status=low`). */
 export interface ResourcesSearch {
   tab?: ResourceTab;
   q?: string;

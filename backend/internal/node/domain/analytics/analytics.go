@@ -1,5 +1,3 @@
-// Package analytics computes the department analytics page: admissions,
-// occupancy, stays, flow, diagnoses and the inter-hospital request funnel.
 package analytics
 
 import (
@@ -16,8 +14,6 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// Periods the page offers; each is the length of the window the KPIs, stay
-// histogram and diagnoses cover, ending now, compared with the window before it.
 const (
 	Week  = "week"
 	Month = "month"
@@ -26,10 +22,8 @@ const (
 
 var windowDays = map[string]int{Week: 7, Month: 30, Year: 365}
 
-// ValidPeriod reports whether p is a period; an empty one is Month.
 func ValidPeriod(p string) bool { _, ok := windowDays[p]; return ok || p == "" }
 
-// Report is the analytics of one department and period.
 type Report struct {
 	KPIs       KPIs
 	Monthly    []Monthly
@@ -41,19 +35,17 @@ type Report struct {
 	ByHospital []Hospital
 }
 
-// KPIs are the four stat cards.
 type KPIs struct {
 	Admissions       int
-	AdmissionsDelta  float64 // percent against the previous window
-	Occupancy        int     // percent of beds in use
+	AdmissionsDelta  float64
+	Occupancy        int
 	OccupancyDelta   float64
-	AvgStay          float64 // days
+	AvgStay          float64
 	AvgStayDelta     float64
-	Requests         int // inter-hospital requests sent or received
+	Requests         int
 	RequestsIncoming int
 }
 
-// Monthly is admissions of one calendar month, this year and last.
 type (
 	Monthly struct {
 		Month              string
@@ -85,31 +77,26 @@ type (
 	}
 )
 
-// Window is a half-open time range.
 type Window struct{ From, To time.Time }
 
-// Repo is what the analytics module needs from storage.
 type Repo interface {
-	DepartmentExists(ctx context.Context, tx domain.Tx, dept string) error                    // domain.ErrNotFound when unknown
-	Monthly(ctx context.Context, tx domain.Tx, dept string, w Window) (map[[2]int]int, error) // (year, month) -> admissions
+	DepartmentExists(ctx context.Context, tx domain.Tx, dept string) error
+	Monthly(ctx context.Context, tx domain.Tx, dept string, w Window) (map[[2]int]int, error)
 	Admissions(ctx context.Context, tx domain.Tx, dept string, w Window, now time.Time) (count int, avgStayDays float64, err error)
 	Stay(ctx context.Context, tx domain.Tx, dept string, w Window, now time.Time) (map[string]int, error)
 	Diagnoses(ctx context.Context, tx domain.Tx, dept string, w Window) ([]Diagnosis, error)
-	Flow(ctx context.Context, tx domain.Tx, dept string, dayStart time.Time) (map[string]int, error) // patient status -> count
+	Flow(ctx context.Context, tx domain.Tx, dept string, dayStart time.Time) (map[string]int, error)
 	Wards(ctx context.Context, tx domain.Tx, dept string) ([]Ward, error)
 	Requests(ctx context.Context, tx domain.Tx, w Window) (sent, incoming int, err error)
 	Funnel(ctx context.Context, tx domain.Tx, w Window) (received, accepted, fulfilled, withinSLA int, err error)
 	ByHospital(ctx context.Context, tx domain.Tx, w Window) ([]Hospital, error)
 }
 
-// Service computes reports on request. ponytail: no cache; if a widget takes more
-// than 300 ms on a large node, cache Report per department and period for 60 s here.
 type Service struct {
 	repo  Repo
 	clock domain.Clock
 }
 
-// NewService wires the analytics module.
 func NewService(repo Repo, clock domain.Clock) *Service {
 	return &Service{repo: repo, clock: clock}
 }
@@ -118,12 +105,10 @@ var months = []string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "S
 
 var stayBins = []string{"1", "2", "3", "4", "5", "6", "7", "8–10", "11–14", "15+"}
 
-// flowStages maps the stages of the page to patient statuses.
 var flowStages = []struct{ Stage, Status string }{
 	{"Waiting", "outpatient"}, {"Triage", "observation"}, {"In treatment", "critical"}, {"Admitted", "admitted"}, {"Discharged", "discharged"},
 }
 
-// Report returns the analytics of dept for period (empty = month).
 func (s *Service) Report(ctx context.Context, dept, period string) (Report, error) {
 	if _, err := domain.ActorFrom(ctx); err != nil {
 		return Report{}, err
@@ -143,7 +128,7 @@ func (s *Service) Report(ctx context.Context, dept, period string) (Report, erro
 
 func (s *Service) compute(ctx context.Context, dept string, days int, now time.Time) (Report, error) {
 	y0, m0, d0 := now.Date()
-	// The window ends at the end of today: the demo admits patients later today than now.
+
 	cur := Window{From: now.AddDate(0, 0, -days), To: time.Date(y0, m0, d0+1, 0, 0, 0, 0, now.Location())}
 	prev := Window{From: cur.From.AddDate(0, 0, -days), To: cur.From}
 	year := now.Year()
@@ -189,7 +174,6 @@ func (s *Service) compute(ctx context.Context, dept string, days int, now time.T
 	if total > 0 {
 		r.KPIs.Occupancy = int(math.Round(float64(used) / float64(total) * 100))
 	}
-	// ponytail: occupancy has no history table, so its delta is 0; add daily occupancy snapshots to fill it.
 
 	stay, err := s.repo.Stay(ctx, nil, dept, cur, now)
 	if err != nil {
@@ -241,7 +225,6 @@ func (s *Service) compute(ctx context.Context, dept string, days int, now time.T
 
 func round1(v float64) float64 { return math.Round(v*10) / 10 }
 
-// WriteCSV writes every widget of r, one section per widget separated by a blank line.
 func WriteCSV(w io.Writer, r Report, names map[uuid.UUID]string) error {
 	cw := csv.NewWriter(w)
 	section := func(title string, header []string, rows [][]string) {
@@ -305,7 +288,6 @@ func WriteCSV(w io.Writer, r Report, names map[uuid.UUID]string) error {
 	return cw.Error()
 }
 
-// defuse stops a spreadsheet from running a cell as a formula.
 func defuse(c string) string {
 	if c != "" && strings.ContainsRune("=+-@\t\r", rune(c[0])) {
 		if _, err := strconv.ParseFloat(c, 64); err != nil {
@@ -315,7 +297,6 @@ func defuse(c string) string {
 	return c
 }
 
-// Filename is the download name of the CSV report.
 func Filename(dept, period string) string {
 	if period == "" {
 		period = Month

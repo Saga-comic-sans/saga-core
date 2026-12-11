@@ -48,7 +48,7 @@ func (q *Queries) GetLoanForUpdate(ctx context.Context, id uuid.UUID) (Loan, err
 }
 
 const getResource = `-- name: GetResource :one
-SELECT r.id, r.home_peer_id, r.department_id, r.code, r.name, r.sub, r.type, r."group", r.location, r.status, r.quantity, r.threshold, r.shared, r.occupant_id, r.lot, r.expires_on, r.version, r.hlc, r.last_synced_at, r.created_at, r.updated_at, l.to_peer_id AS loaned_to
+SELECT r.id, r.department_id, r.code, r.name, r.sub, r.type, r."group", r.location, r.status, r.quantity, r.threshold, r.shared, r.occupant_id, r.lot, r.expires_on, r.version, r.created_at, r.updated_at, r.origin_peer_id, l.to_peer_id AS loaned_to
 FROM resources r
 LEFT JOIN LATERAL (
     SELECT to_peer_id FROM loans WHERE resource_id = r.id AND returned_at IS NULL ORDER BY since DESC LIMIT 1
@@ -58,7 +58,6 @@ WHERE r.id = $1
 
 type GetResourceRow struct {
 	ID           uuid.UUID
-	HomePeerID   uuid.UUID
 	DepartmentID string
 	Code         string
 	Name         string
@@ -73,11 +72,10 @@ type GetResourceRow struct {
 	OccupantID   pgtype.UUID
 	Lot          *string
 	ExpiresOn    pgtype.Date
-	Version      int32
-	Hlc          int64
-	LastSyncedAt pgtype.Timestamptz
+	Version      int64
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	OriginPeerID pgtype.UUID
 	LoanedTo     uuid.UUID
 }
 
@@ -86,7 +84,6 @@ func (q *Queries) GetResource(ctx context.Context, id uuid.UUID) (GetResourceRow
 	var i GetResourceRow
 	err := row.Scan(
 		&i.ID,
-		&i.HomePeerID,
 		&i.DepartmentID,
 		&i.Code,
 		&i.Name,
@@ -102,10 +99,9 @@ func (q *Queries) GetResource(ctx context.Context, id uuid.UUID) (GetResourceRow
 		&i.Lot,
 		&i.ExpiresOn,
 		&i.Version,
-		&i.Hlc,
-		&i.LastSyncedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OriginPeerID,
 		&i.LoanedTo,
 	)
 	return i, err
@@ -140,14 +136,13 @@ func (q *Queries) InsertLoan(ctx context.Context, arg InsertLoanParams) error {
 }
 
 const insertResource = `-- name: InsertResource :exec
-INSERT INTO resources (id, home_peer_id, department_id, code, name, sub, type, "group", location, status, quantity,
-                       threshold, shared, version, hlc, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 1, $14, $15, $15)
+INSERT INTO resources (id, department_id, code, name, sub, type, "group", location, status, quantity,
+                       threshold, shared, version, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 1, $13, $13)
 `
 
 type InsertResourceParams struct {
 	ID           uuid.UUID
-	HomePeerID   uuid.UUID
 	DepartmentID string
 	Code         string
 	Name         string
@@ -159,14 +154,12 @@ type InsertResourceParams struct {
 	Quantity     *int32
 	Threshold    *int32
 	Shared       bool
-	Hlc          int64
 	CreatedAt    time.Time
 }
 
 func (q *Queries) InsertResource(ctx context.Context, arg InsertResourceParams) error {
 	_, err := q.db.Exec(ctx, insertResource,
 		arg.ID,
-		arg.HomePeerID,
 		arg.DepartmentID,
 		arg.Code,
 		arg.Name,
@@ -178,15 +171,13 @@ func (q *Queries) InsertResource(ctx context.Context, arg InsertResourceParams) 
 		arg.Quantity,
 		arg.Threshold,
 		arg.Shared,
-		arg.Hlc,
 		arg.CreatedAt,
 	)
 	return err
 }
 
 const listDepartmentResources = `-- name: ListDepartmentResources :many
-
-SELECT r.id, r.home_peer_id, r.department_id, r.code, r.name, r.sub, r.type, r."group", r.location, r.status, r.quantity, r.threshold, r.shared, r.occupant_id, r.lot, r.expires_on, r.version, r.hlc, r.last_synced_at, r.created_at, r.updated_at, l.to_peer_id AS loaned_to
+SELECT r.id, r.department_id, r.code, r.name, r.sub, r.type, r."group", r.location, r.status, r.quantity, r.threshold, r.shared, r.occupant_id, r.lot, r.expires_on, r.version, r.created_at, r.updated_at, r.origin_peer_id, l.to_peer_id AS loaned_to
 FROM resources r
 LEFT JOIN LATERAL (
     SELECT to_peer_id FROM loans WHERE resource_id = r.id AND returned_at IS NULL ORDER BY since DESC LIMIT 1
@@ -198,7 +189,6 @@ LIMIT 1000
 
 type ListDepartmentResourcesRow struct {
 	ID           uuid.UUID
-	HomePeerID   uuid.UUID
 	DepartmentID string
 	Code         string
 	Name         string
@@ -213,15 +203,13 @@ type ListDepartmentResourcesRow struct {
 	OccupantID   pgtype.UUID
 	Lot          *string
 	ExpiresOn    pgtype.Date
-	Version      int32
-	Hlc          int64
-	LastSyncedAt pgtype.Timestamptz
+	Version      int64
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	OriginPeerID pgtype.UUID
 	LoanedTo     uuid.UUID
 }
 
-// Resources module: resources and loans.
 func (q *Queries) ListDepartmentResources(ctx context.Context, departmentID string) ([]ListDepartmentResourcesRow, error) {
 	rows, err := q.db.Query(ctx, listDepartmentResources, departmentID)
 	if err != nil {
@@ -233,7 +221,6 @@ func (q *Queries) ListDepartmentResources(ctx context.Context, departmentID stri
 		var i ListDepartmentResourcesRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.HomePeerID,
 			&i.DepartmentID,
 			&i.Code,
 			&i.Name,
@@ -249,10 +236,9 @@ func (q *Queries) ListDepartmentResources(ctx context.Context, departmentID stri
 			&i.Lot,
 			&i.ExpiresOn,
 			&i.Version,
-			&i.Hlc,
-			&i.LastSyncedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OriginPeerID,
 			&i.LoanedTo,
 		); err != nil {
 			return nil, err
@@ -276,32 +262,26 @@ func (q *Queries) LockResource(ctx context.Context, id uuid.UUID) error {
 
 const recountSelfCapacity = `-- name: RecountSelfCapacity :exec
 UPDATE peers SET
-    shared_resources = (SELECT count(*) FROM resources WHERE home_peer_id = peers.id AND shared),
-    beds_free = (SELECT count(*) FROM resources WHERE home_peer_id = peers.id AND shared AND type = 'bed' AND status = 'available'),
-    beds_total = (SELECT count(*) FROM resources WHERE home_peer_id = peers.id AND shared AND type = 'bed'),
-    o_neg_units = (SELECT coalesce(sum(quantity), 0) FROM resources WHERE home_peer_id = peers.id AND shared AND type = 'blood' AND name LIKE 'O−%'),
-    ventilators = (SELECT count(*) FROM resources WHERE home_peer_id = peers.id AND shared AND name LIKE 'Ventilator%' AND status = 'available'),
+    shared_resources = (SELECT count(*) FROM resources WHERE origin_peer_id IS NULL AND shared),
+    beds_free = (SELECT count(*) FROM resources WHERE origin_peer_id IS NULL AND shared AND type = 'bed' AND status = 'available'),
+    beds_total = (SELECT count(*) FROM resources WHERE origin_peer_id IS NULL AND shared AND type = 'bed'),
+    o_neg_units = (SELECT coalesce(sum(quantity), 0) FROM resources WHERE origin_peer_id IS NULL AND shared AND type = 'blood' AND name LIKE 'O−%'),
+    ventilators = (SELECT count(*) FROM resources WHERE origin_peer_id IS NULL AND shared AND name LIKE 'Ventilator%' AND status = 'available'),
     updated_at = $1
 WHERE is_self
 `
 
-// This node's published capacity, derived from its shared resources.
 func (q *Queries) RecountSelfCapacity(ctx context.Context, updatedAt time.Time) error {
 	_, err := q.db.Exec(ctx, recountSelfCapacity, updatedAt)
 	return err
 }
 
 const resourceCodeTaken = `-- name: ResourceCodeTaken :one
-SELECT EXISTS (SELECT 1 FROM resources WHERE home_peer_id = $1 AND code = $2)
+SELECT EXISTS (SELECT 1 FROM resources WHERE origin_peer_id IS NULL AND code = $1)
 `
 
-type ResourceCodeTakenParams struct {
-	HomePeerID uuid.UUID
-	Code       string
-}
-
-func (q *Queries) ResourceCodeTaken(ctx context.Context, arg ResourceCodeTakenParams) (bool, error) {
-	row := q.db.QueryRow(ctx, resourceCodeTaken, arg.HomePeerID, arg.Code)
+func (q *Queries) ResourceCodeTaken(ctx context.Context, code string) (bool, error) {
+	row := q.db.QueryRow(ctx, resourceCodeTaken, code)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -333,8 +313,6 @@ type ResourceKPIsRow struct {
 	ONegThreshold    int32
 }
 
-// Beds, shared and on-loan of one department; ventilators of the node; O− of
-// the department, else the first O− of the node.
 func (q *Queries) ResourceKPIs(ctx context.Context, dept string) (ResourceKPIsRow, error) {
 	row := q.db.QueryRow(ctx, resourceKPIs, dept)
 	var i ResourceKPIsRow
@@ -374,8 +352,8 @@ func (q *Queries) TruncateResources(ctx context.Context) error {
 const updateResource = `-- name: UpdateResource :execrows
 UPDATE resources
 SET sub = $1, location = $2, status = $3, quantity = $4, shared = $5,
-    version = version + 1, hlc = $6, updated_at = $7
-WHERE id = $8 AND version = $9
+    version = version + 1, updated_at = $6
+WHERE id = $7 AND version = $8
 `
 
 type UpdateResourceParams struct {
@@ -384,13 +362,11 @@ type UpdateResourceParams struct {
 	Status    string
 	Quantity  *int32
 	Shared    bool
-	Hlc       int64
 	UpdatedAt time.Time
 	ID        uuid.UUID
-	Version   int32
+	Version   int64
 }
 
-// Writes the mutable fields when the stored version is still @version.
 func (q *Queries) UpdateResource(ctx context.Context, arg UpdateResourceParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateResource,
 		arg.Sub,
@@ -398,7 +374,6 @@ func (q *Queries) UpdateResource(ctx context.Context, arg UpdateResourceParams) 
 		arg.Status,
 		arg.Quantity,
 		arg.Shared,
-		arg.Hlc,
 		arg.UpdatedAt,
 		arg.ID,
 		arg.Version,

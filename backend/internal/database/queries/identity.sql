@@ -1,7 +1,3 @@
--- Identity module: departments, roles, staff, credentials, second factors,
--- sessions, invites, preferences. Every list is bounded by the size of one
--- hospital's staff (LIMIT 1000) and backed by a primary key or index.
-
 -- name: ListDepartments :many
 SELECT * FROM departments ORDER BY name LIMIT 1000;
 

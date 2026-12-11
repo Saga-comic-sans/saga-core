@@ -11,12 +11,8 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// patientID is the UUID of a mock patient (p-0042-7781 in the mock).
 func (e *Env) patientID(mrn string) uuid.UUID { return e.id("p-" + mrn) }
 
-// SeedPatients inserts the patient columns of every department and the 242
-// mock patients, owned by this node (self is the mock id of this hospital).
-// It runs after SeedPlatform and SeedIdentity.
 func SeedPatients(ctx context.Context, q *sqlc.Queries, env *Env, self string) error {
 	for _, d := range departments {
 		for i, c := range defaultColumns {
@@ -44,12 +40,11 @@ func SeedPatients(ctx context.Context, q *sqlc.Queries, env *Env, self string) e
 		}
 		updated := env.minutesAgo(p.updatedMinAgo)
 		if p.dept == "cardiology" && p.index < len(featuredPatients) {
-			// The mock lists the Figma patients first; here the default order is
-			// last updated first, so they are the most recently updated.
+
 			updated = env.now.Add(-time.Duration(p.index) * time.Second)
 		}
 		err = q.InsertPatient(ctx, sqlc.InsertPatientParams{
-			ID: env.patientID(p.mrn), HomePeerID: env.id(self), Mrn: p.mrn, FirstName: p.first, LastName: p.last, Sex: p.sex,
+			ID: env.patientID(p.mrn), Mrn: p.mrn, FirstName: p.first, LastName: p.last, Sex: p.sex,
 			Dob:       time.Date(2026-p.age, time.Month(p.dobMonth+1), p.dobDay, 0, 0, 0, 0, time.UTC),
 			BloodType: p.blood, Phone: p.phone, Wilaya: p.wilaya, Allergies: nonNilStrings(p.allergies), DepartmentID: p.dept,
 			Ward: p.ward, Bed: bed, AttendingID: pgtype.UUID{Bytes: env.id(p.attending), Valid: true}, Status: p.status,

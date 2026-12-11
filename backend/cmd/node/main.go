@@ -1,5 +1,3 @@
-// Command node is a hospital's backend: the HTTP API on /api/v1 and /healthz.
-// `node seed` fills the database with the demo data (SAGA_DEMO=1 only).
 package main
 
 import (
@@ -42,7 +40,7 @@ import (
 )
 
 func main() {
-	// Distroless has no curl/wget: `node healthcheck` is the container probe.
+
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		os.Exit(probe("http://127.0.0.1" + addrPort(os.Getenv("HTTP_ADDR"), ":8080") + "/healthz"))
 	}
@@ -52,12 +50,11 @@ func main() {
 		slog.Error("config", "err", err)
 		os.Exit(1)
 	}
-	logger := log.New("node", cfg.LogLevel).With("hospital_id", cfg.HospitalID)
+	logger := log.New("node", cfg.LogLevel).With("node_id", cfg.NodeID)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// pgxpool connects lazily, so the node starts even if Postgres is not up yet.
 	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 	if err != nil {
 		logger.Error("postgres pool", "err", err)
@@ -66,7 +63,11 @@ func main() {
 	defer pool.Close()
 
 	db := store.New(pool, ids.UUIDv7{})
-	seedEnv := seed.Env{Demo: cfg.Demo, Clock: domain.SystemClock{}, IDs: ids.UUIDv7{}, Hospital: cfg.HospitalID}
+	if err := syncPeers(ctx, logger, db, cfg); err != nil {
+		logger.Error("peers", "err", err)
+		os.Exit(1)
+	}
+	seedEnv := seed.Env{Demo: cfg.Demo, Clock: domain.SystemClock{}, IDs: ids.UUIDv7{}, Node: cfg.NodeID}
 	if len(os.Args) > 1 && os.Args[1] == "seed" {
 		if err := seed.Run(ctx, db, seedEnv); err != nil {
 			logger.Error("seed", "err", err)
@@ -76,9 +77,8 @@ func main() {
 		return
 	}
 
-	// Keep retrying forever: the local leaf may start after us.
 	nc, err := nats.Connect(cfg.NATSURL,
-		nats.Name("saga-node-"+cfg.HospitalID),
+		nats.Name("saga-"+cfg.NodeID),
 		nats.RetryOnFailedConnect(true),
 		nats.MaxReconnects(-1),
 		nats.ReconnectWait(time.Second),
@@ -107,7 +107,7 @@ func main() {
 		Demo:   cfg.Demo,
 		Reseed: func(ctx context.Context) error { return seed.Run(ctx, db, seedEnv) },
 	})
-	// One LISTEN connection feeds every open event stream; it stops with ctx.
+
 	listener := store.NewListener(pool, logger)
 	go listener.Run(ctx)
 	notifySvc := notifications.NewService(db, db, db, db, clock, ids.UUIDv7{})
@@ -145,17 +145,33 @@ func main() {
 			code, status = http.StatusServiceUnavailable, "degraded"
 		}
 		json.Write(w, code, map[string]string{
-			"status":      status,
-			"hospital_id": cfg.HospitalID,
-			"db":          dbStatus,
-			"nats":        natsStatus,
+			"status":  status,
+			"node_id": cfg.NodeID,
+			"db":      dbStatus,
+			"nats":    natsStatus,
 		})
 	})
 
 	serve(ctx, logger, cfg.HTTPAddr, mux)
 }
 
-// serve runs srv until ctx is cancelled, then shuts down gracefully.
+func syncPeers(ctx context.Context, logger *slog.Logger, db *store.Store, cfg config.Node) error {
+	var err error
+	for attempt := 1; attempt <= 30; attempt++ {
+		if err = db.SyncPeers(ctx, cfg.NodeID, cfg.Peers, time.Now()); err == nil {
+			logger.Info("peers synced", "peers", len(cfg.Peers))
+			return nil
+		}
+		logger.Warn("peers sync failed, retrying", "attempt", attempt, "err", err)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+	return err
+}
+
 func serve(ctx context.Context, logger *slog.Logger, addr string, h http.Handler) {
 	srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
@@ -171,7 +187,6 @@ func serve(ctx context.Context, logger *slog.Logger, addr string, h http.Handler
 	}
 }
 
-// probe GETs url and returns a process exit code (0 healthy, 1 not).
 func probe(url string) int {
 	c := http.Client{Timeout: 3 * time.Second}
 	resp, err := c.Get(url)
@@ -185,7 +200,6 @@ func probe(url string) int {
 	return 0
 }
 
-// addrPort returns the ":port" suffix of addr (or def when addr is empty).
 func addrPort(addr, def string) string {
 	if addr == "" {
 		addr = def

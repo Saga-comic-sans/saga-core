@@ -1,7 +1,3 @@
-/* Liquid glass (DESIGN.md §5), after liquidglass.dev: tint + backdrop blur 16 px +
-   saturation 1.6 + 1 px rim + a specular highlight lit from the top-left (-45°).
-   Only for surfaces that float above content. */
-
 @utility glass {
   position: relative;
   isolation: isolate;
@@ -26,7 +22,6 @@
     var(--shadow-modal);
 }
 
-/* Specular rim: a thin gradient stroke brightest at the top-left. */
 @utility glass-specular {
   &::before {
     content: "";

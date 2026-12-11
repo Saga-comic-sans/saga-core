@@ -1,9 +1,5 @@
 import { useEffect, useState } from "react";
 
-/**
- * Counts the leading number of a value up from zero on mount ("1,284", "78%", "6 / 18", "4.6 days").
- * Text around the number is kept; reduced motion shows the final value at once.
- */
 export function CountUp({ value, ms = 900 }: { value: string | number; ms?: number }) {
   const text = String(value);
   const m = text.match(/^(\D*)([\d,]*\.?\d+)(.*)$/s);

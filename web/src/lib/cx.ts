@@ -1,7 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 
-// Teach tailwind-merge the composite type utilities so `cx("text-body", "text-meta")` keeps the last one.
 const merge = extendTailwindMerge({
   extend: {
     classGroups: {

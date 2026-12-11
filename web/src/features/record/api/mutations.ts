@@ -1,16 +1,3 @@
-// Invalidation map. Every write changes the record (events, versions) of one patient.
-// | mutation            | keys                                                       |
-// | useSaveRecord       | recordKeys.detail(id) (the editor keeps its text)          |
-// | useSignRecord       | recordKeys.detail(id)                                      |
-// | useRestoreVersion   | recordKeys.detail(id)                                      |
-// | useAddComment       | recordKeys.detail(id)                                      |
-// | useResolveComment   | recordKeys.detail(id)                                      |
-// | useUploadFile       | recordKeys.files(id), recordKeys.detail(id) (activity)     |
-// | useShareRecord      | sets recordKeys.detail(id); recordKeys.patientLists (sharedWith) |
-// | useRevokeShare      | recordKeys.detail(id), recordKeys.patientLists (sharedWith) |
-// | useAddVital         | recordKeys.detail(id)                                      |
-// | useAddMedication    | recordKeys.detail(id) (list and activity)                  |
-// A 409 from save, sign or restore is handled by the caller (reload action), not toasted here.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { isApiError } from "@/shared/api/errors";
@@ -25,7 +12,6 @@ export function useSaveRecord(id: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ html, baseVersion }: { html: string; baseVersion: number }) => recordService.save(id, html, baseVersion),
-    // Not awaited: the editor moves its base version on success before the refetch lands.
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: recordKeys.detail(id), exact: true });
     },
@@ -57,7 +43,6 @@ export function useRestoreVersion(id: string) {
   });
 }
 
-/** A comment, or a reply when parentId is set. */
 export function useAddComment(id: string) {
   const qc = useQueryClient();
   return useMutation({
@@ -97,7 +82,6 @@ export function useShareRecord(id: string) {
       qc.invalidateQueries({ queryKey: recordKeys.patientLists });
       toast.success("Record shared read-only", { description: "The hospital can open it until the share expires." });
     },
-    // 422 (purpose, expiry) is shown in the dialog.
     onError: toastError("Could not share the record", true),
   });
 }
@@ -123,7 +107,6 @@ export function useAddVital(id: string) {
       qc.invalidateQueries({ queryKey: recordKeys.detail(id), exact: true });
       toast.success(`${v.label} recorded`, { description: v.state === "critical" ? "Critical: the care team was alerted." : undefined });
     },
-    // 422 is shown in the form.
     onError: toastError("Could not record the vital", true),
   });
 }
@@ -136,7 +119,6 @@ export function useAddMedication(id: string) {
       qc.invalidateQueries({ queryKey: recordKeys.detail(id), exact: true });
       toast.success(`${m.name} ${m.dose} prescribed`);
     },
-    // 422 is shown in the form.
     onError: toastError("Could not prescribe", true),
   });
 }

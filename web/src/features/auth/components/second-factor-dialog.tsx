@@ -11,10 +11,6 @@ import { useSecondFactorStore } from "@/shared/stores/second-factor-store";
 import { useDemoSecondFactorCode } from "../api/queries";
 import { useVerifySecondFactor } from "../api/mutations";
 
-/**
- * Asks for the 6-digit code when the node answers 403 `second_factor_required` (patient data needs it).
- * On success every query refetches and the route loaders run again; a failed write can be repeated.
- */
 export function SecondFactorDialog() {
   const t = useT();
   const router = useRouter();

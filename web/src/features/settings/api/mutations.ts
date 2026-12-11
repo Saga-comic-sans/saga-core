@@ -1,14 +1,3 @@
-// Invalidation map. Every write adds an audit row, so every mutation also refreshes settingsKeys.all
-// (node settings, sessions, audit) and the shared staff and hospitals keys.
-// | mutation             | keys                                              |
-// | useUpdateSettings    | settingsKeys.all (hospitals read offlineMode)     |
-// | useUpdateMe          | settingsKeys.me (shared with the shell), all      |
-// | useChangePassword    | settingsKeys.all (other sessions are revoked)     |
-// | useRevokeSession     | settingsKeys.all                                  |
-// | useInviteStaff       | settingsKeys.all                                  |
-// | useUpdateStaff       | settingsKeys.all, settingsKeys.me (own admin flag)|
-// | useRemoveStaff       | settingsKeys.all                                  |
-// | useResetDemoData     | none: the page reloads                            |
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { settingsKeys } from "./keys";
@@ -62,7 +51,6 @@ export function useChangePassword() {
       refresh();
       toast.success("Password changed", { description: "Your other sessions were signed out." });
     },
-    // 422 and 403 are shown in the dialog.
   });
 }
 
@@ -86,7 +74,6 @@ export function useInviteStaff() {
       refresh();
       toast.success(`Invitation created for ${r.staff.email}`);
     },
-    // 422 and 409 are shown in the dialog.
   });
 }
 

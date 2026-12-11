@@ -1,5 +1,3 @@
-// Scaffolds src/features/<name> with the mandatory structure. Run: make new-feature NAME=<kebab-name>
-// Rules: guides/frontend/feature-modules.md
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

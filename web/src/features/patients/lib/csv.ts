@@ -1,4 +1,3 @@
-/** Parse CSV text (quoted fields, "" escapes, CRLF, BOM). Blank lines are dropped. */
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];

@@ -8,7 +8,6 @@ export function Skeleton({ className }: { className?: string }) {
   return <span aria-hidden className={cx("skeleton block h-4", className)} />;
 }
 
-/** Skeleton text lines with natural, uneven widths. */
 export function SkeletonLines({ lines = 3, className }: { lines?: number; className?: string }) {
   const widths = ["w-11/12", "w-4/5", "w-3/5", "w-10/12", "w-2/3"];
   return (
@@ -29,7 +28,6 @@ export function Spinner({ size = 16, className }: { size?: number; className?: s
   );
 }
 
-/** A level within a known range (Board UI meter). `critical` uses the alert red. */
 export function Meter({ value, max = 100, tone = "default", className, label }: { value: number; max?: number; tone?: "default" | "good" | "critical"; className?: string; label?: string }) {
   const pct = Math.max(0, Math.min(100, (value / max) * 100));
   return (

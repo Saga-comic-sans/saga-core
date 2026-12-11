@@ -15,7 +15,6 @@ export function getThread(id: string): Promise<AssistantThread> {
   });
 }
 
-/** Ask a question in a thread (a new one when threadId is missing). Returns the thread with the answer appended. */
 export function ask(question: string, opts: { threadId?: string; patientId?: string; dept: DepartmentId }): Promise<AssistantThread> {
   return respond(
     () => {

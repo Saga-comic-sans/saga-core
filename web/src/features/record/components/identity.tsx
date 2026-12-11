@@ -21,7 +21,6 @@ import { useRevokeShare, useShareRecord, useSignRecord } from "../api/mutations"
 import { SHARE_DEFAULT_DAYS, SHARE_MAX_DAYS, dateInDays, expiryOf } from "../lib/share";
 import type { Patient, RecordPresence } from "../types";
 
-/** Identity strip (Figma: SAGA / Hospital components › Patient header). */
 export function Identity({ patient, present, isSharing, onSharingChange }: { patient: Patient; present: RecordPresence[]; isSharing: boolean; onSharingChange: (open: boolean) => void }) {
   const t = useT();
   const navigate = useNavigate();

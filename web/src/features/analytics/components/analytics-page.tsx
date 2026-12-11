@@ -22,7 +22,6 @@ const route = getRouteApi("/_app/analytics");
 const FLOW_RAMP = ["bg-heat-1", "bg-heat-2", "bg-heat-3", "bg-heat-4", "bg-primary"];
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 
-/** The department's analytics. The period lives in the URL (?period=year). */
 export function AnalyticsPage() {
   const t = useT();
   const { dept } = useDepartment();

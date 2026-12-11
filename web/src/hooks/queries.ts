@@ -16,10 +16,8 @@ export const keys = {
 
 const fail = (title: string) => (e: unknown) => toast.error(title, { description: e instanceof Error ? e.message : "Try again in a moment." });
 
-/* ----- Resources & network ----- */
 export const useHospitals = () => useQuery({ queryKey: keys.hospitals, queryFn: network.listHospitals, refetchInterval: 30_000 });
 
-/* ----- Workflows ----- */
 export const useWorkflows = () => useQuery({ queryKey: keys.workflows, queryFn: workflows.listWorkflows });
 export const useWorkflow = (id: string) => useQuery({ queryKey: keys.workflow(id), queryFn: () => workflows.getWorkflow(id) });
 export const useRequests = () => useQuery({ queryKey: keys.requests, queryFn: workflows.listRequests, refetchInterval: 15_000 });
@@ -71,9 +69,6 @@ export function useRespondRequest() {
   });
 }
 
-/* ----- Insights, settings ----- */
-
-/* ----- Assistant ----- */
 export const useThreads = () => useQuery({ queryKey: keys.threads, queryFn: assistant.listThreads });
 export const useThread = (id?: string) => useQuery({ queryKey: keys.thread(id ?? ""), queryFn: () => assistant.getThread(id!), enabled: !!id });
 

@@ -1,5 +1,3 @@
-// Package identity serves the identity operations: sign-in, join, me, sessions,
-// departments, roles and staff. Handlers decode, call the domain and map.
 package identity
 
 import (
@@ -13,13 +11,11 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// Identity implements the identity part of gen.StrictServerInterface.
 type Identity struct {
 	svc   *identity.Service
 	clock domain.Clock
 }
 
-// New returns the identity handlers.
 func New(svc *identity.Service, clock domain.Clock) *Identity {
 	return &Identity{svc: svc, clock: clock}
 }
@@ -29,7 +25,6 @@ func client(ctx context.Context) identity.Client {
 	return identity.Client{IP: i.IP, UserAgent: i.UserAgent}
 }
 
-// SignIn implements gen.StrictServerInterface.
 func (h *Identity) SignIn(ctx context.Context, req gen.SignInRequestObject) (gen.SignInResponseObject, error) {
 	cu, token, err := h.svc.SignIn(ctx, req.Body.Email, req.Body.Password, client(ctx))
 	if err != nil {
@@ -39,7 +34,6 @@ func (h *Identity) SignIn(ctx context.Context, req gen.SignInRequestObject) (gen
 	return gen.SignIn200JSONResponse{Body: h.currentUser(cu), Headers: gen.SignIn200ResponseHeaders{SetCookie: &cookie}}, nil
 }
 
-// SignOut implements gen.StrictServerInterface.
 func (h *Identity) SignOut(ctx context.Context, _ gen.SignOutRequestObject) (gen.SignOutResponseObject, error) {
 	if err := h.svc.SignOut(ctx); err != nil {
 		return nil, err
@@ -48,8 +42,6 @@ func (h *Identity) SignOut(ctx context.Context, _ gen.SignOutRequestObject) (gen
 	return gen.SignOut204Response{Headers: gen.SignOut204ResponseHeaders{SetCookie: &cookie}}, nil
 }
 
-// VerifySecondFactor implements gen.StrictServerInterface. WebAuthn assertions
-// come with a later issue; only TOTP codes are checked.
 func (h *Identity) VerifySecondFactor(ctx context.Context, req gen.VerifySecondFactorRequestObject) (gen.VerifySecondFactorResponseObject, error) {
 	if req.Body.Code == nil {
 		return nil, domain.Invalid("code", "Enter the 6-digit code from your authenticator app")
@@ -60,7 +52,6 @@ func (h *Identity) VerifySecondFactor(ctx context.Context, req gen.VerifySecondF
 	return gen.VerifySecondFactor204Response{}, nil
 }
 
-// JoinNode implements gen.StrictServerInterface.
 func (h *Identity) JoinNode(ctx context.Context, req gen.JoinNodeRequestObject) (gen.JoinNodeResponseObject, error) {
 	b := req.Body
 	cu, token, err := h.svc.Join(ctx, identity.JoinInput{Code: b.Code, Name: b.Name, DepartmentID: b.DepartmentId, Password: b.Password}, client(ctx))
@@ -71,7 +62,6 @@ func (h *Identity) JoinNode(ctx context.Context, req gen.JoinNodeRequestObject) 
 	return gen.JoinNode200JSONResponse{Body: h.currentUser(cu), Headers: gen.JoinNode200ResponseHeaders{SetCookie: &cookie}}, nil
 }
 
-// GetMe implements gen.StrictServerInterface.
 func (h *Identity) GetMe(ctx context.Context, _ gen.GetMeRequestObject) (gen.GetMeResponseObject, error) {
 	cu, err := h.svc.Me(ctx)
 	if err != nil {
@@ -80,8 +70,6 @@ func (h *Identity) GetMe(ctx context.Context, _ gen.GetMeRequestObject) (gen.Get
 	return gen.GetMe200JSONResponse(h.currentUser(cu)), nil
 }
 
-// UpdateMe implements gen.StrictServerInterface. Staff rows carry no version
-// yet, so If-Match is not checked.
 func (h *Identity) UpdateMe(ctx context.Context, req gen.UpdateMeRequestObject) (gen.UpdateMeResponseObject, error) {
 	b := req.Body
 	p := identity.MePatch{Name: b.Name, Title: b.Title, Email: b.Email, Phone: b.Phone}
@@ -96,7 +84,6 @@ func (h *Identity) UpdateMe(ctx context.Context, req gen.UpdateMeRequestObject) 
 	return gen.UpdateMe200JSONResponse(h.currentUser(cu)), nil
 }
 
-// ChangePassword implements gen.StrictServerInterface.
 func (h *Identity) ChangePassword(ctx context.Context, req gen.ChangePasswordRequestObject) (gen.ChangePasswordResponseObject, error) {
 	if err := h.svc.ChangePassword(ctx, req.Body.Current, req.Body.Next); err != nil {
 		return nil, err
@@ -104,7 +91,6 @@ func (h *Identity) ChangePassword(ctx context.Context, req gen.ChangePasswordReq
 	return gen.ChangePassword204Response{}, nil
 }
 
-// ListSessions implements gen.StrictServerInterface.
 func (h *Identity) ListSessions(ctx context.Context, _ gen.ListSessionsRequestObject) (gen.ListSessionsResponseObject, error) {
 	list, current, err := h.svc.ListSessions(ctx)
 	if err != nil {
@@ -121,7 +107,6 @@ func (h *Identity) ListSessions(ctx context.Context, _ gen.ListSessionsRequestOb
 	return out, nil
 }
 
-// RevokeSession implements gen.StrictServerInterface.
 func (h *Identity) RevokeSession(ctx context.Context, req gen.RevokeSessionRequestObject) (gen.RevokeSessionResponseObject, error) {
 	id, err := parseID(req.Id)
 	if err != nil {
@@ -133,7 +118,6 @@ func (h *Identity) RevokeSession(ctx context.Context, req gen.RevokeSessionReque
 	return gen.RevokeSession204Response{}, nil
 }
 
-// ListDepartments implements gen.StrictServerInterface.
 func (h *Identity) ListDepartments(ctx context.Context, _ gen.ListDepartmentsRequestObject) (gen.ListDepartmentsResponseObject, error) {
 	list, err := h.svc.ListDepartments(ctx)
 	if err != nil {
@@ -146,7 +130,6 @@ func (h *Identity) ListDepartments(ctx context.Context, _ gen.ListDepartmentsReq
 	return out, nil
 }
 
-// ListRoles implements gen.StrictServerInterface.
 func (h *Identity) ListRoles(ctx context.Context, _ gen.ListRolesRequestObject) (gen.ListRolesResponseObject, error) {
 	list, err := h.svc.ListRoles(ctx)
 	if err != nil {
@@ -159,7 +142,6 @@ func (h *Identity) ListRoles(ctx context.Context, _ gen.ListRolesRequestObject) 
 	return out, nil
 }
 
-// ListStaff implements gen.StrictServerInterface.
 func (h *Identity) ListStaff(ctx context.Context, _ gen.ListStaffRequestObject) (gen.ListStaffResponseObject, error) {
 	list, err := h.svc.ListStaff(ctx)
 	if err != nil {
@@ -173,7 +155,6 @@ func (h *Identity) ListStaff(ctx context.Context, _ gen.ListStaffRequestObject) 
 	return out, nil
 }
 
-// InviteStaff implements gen.StrictServerInterface.
 func (h *Identity) InviteStaff(ctx context.Context, req gen.InviteStaffRequestObject) (gen.InviteStaffResponseObject, error) {
 	b := req.Body
 	st, code, err := h.svc.Invite(ctx, identity.InviteInput{Name: b.Name, Email: b.Email, Role: b.Role, DepartmentID: b.DepartmentId})
@@ -187,8 +168,6 @@ func (h *Identity) InviteStaff(ctx context.Context, req gen.InviteStaffRequestOb
 	return out, nil
 }
 
-// UpdateStaff implements gen.StrictServerInterface. Staff rows carry no
-// version yet, so If-Match is not checked.
 func (h *Identity) UpdateStaff(ctx context.Context, req gen.UpdateStaffRequestObject) (gen.UpdateStaffResponseObject, error) {
 	id, err := parseID(req.Id)
 	if err != nil {
@@ -202,7 +181,6 @@ func (h *Identity) UpdateStaff(ctx context.Context, req gen.UpdateStaffRequestOb
 	return gen.UpdateStaff200JSONResponse(toStaff(st, h.clock.Now())), nil
 }
 
-// RemoveStaff implements gen.StrictServerInterface.
 func (h *Identity) RemoveStaff(ctx context.Context, req gen.RemoveStaffRequestObject) (gen.RemoveStaffResponseObject, error) {
 	id, err := parseID(req.Id)
 	if err != nil {
@@ -214,7 +192,6 @@ func (h *Identity) RemoveStaff(ctx context.Context, req gen.RemoveStaffRequestOb
 	return gen.RemoveStaff204Response{}, nil
 }
 
-// parseID reads a path id; a malformed id cannot name a row, so it is not found.
 func parseID(s string) (uuid.UUID, error) {
 	id, err := uuid.Parse(s)
 	if err != nil {
@@ -244,7 +221,6 @@ func (h *Identity) currentUser(cu identity.CurrentUser) gen.CurrentUser {
 	}
 }
 
-// GetDemoSecondFactorCode implements gen.StrictServerInterface.
 func (h *Identity) GetDemoSecondFactorCode(ctx context.Context, _ gen.GetDemoSecondFactorCodeRequestObject) (gen.GetDemoSecondFactorCodeResponseObject, error) {
 	code, err := h.svc.DemoSecondFactorCode(ctx)
 	if err != nil {

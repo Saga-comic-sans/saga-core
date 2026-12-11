@@ -26,7 +26,7 @@ func TestPresenceBeat(t *testing.T) {
 	if got := p.beat(rec, haddad, true, t0.Add(20*time.Second)); len(got) != 1 || !got[0].Editing {
 		t.Fatalf("Haddad sees %+v, want Saidi editing", got)
 	}
-	// Saidi's last beat was at +10 s: gone 30 s later.
+
 	if got := p.beat(rec, haddad, false, t0.Add(41*time.Second)); len(got) != 0 {
 		t.Fatalf("after the TTL: got %+v", got)
 	}

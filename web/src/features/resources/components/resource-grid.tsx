@@ -19,7 +19,6 @@ import type { Resource } from "../types";
 const COLS: (MessageKey | "")[] = ["", "resources.col.resource", "resources.col.id", "resources.col.location", "resources.col.status", "resources.col.availability", "resources.col.shared", "resources.col.updated", ""];
 const W = [40, undefined, 130, 190, 140, 230, 100, 130, 48];
 
-/** Grouped resource grid (Figma: Resources). Groups collapse; resources can be shared with the network. */
 export function ResourceGrid({ items, loading, dept, onEditStock, onClearFilters }: { items: Resource[] | undefined; loading: boolean; dept: string; onEditStock: (r: Resource) => void; onClearFilters?: () => void }) {
   const t = useT();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set(["Pharmacy"]));
@@ -105,7 +104,6 @@ function Row({ r, dept, selected, onSelect, onEditStock }: { r: Resource; dept: 
   const st = RESOURCE_STATUS[r.status];
   const I = RESOURCE_ICON[r.type];
   const stock = isStock(r);
-  // Low stock, maintenance and lent resources cannot be offered to the network.
   const cannotShare = r.status === "low" || r.status === "maintenance" || r.status === "on-loan";
   const toggle = (v: boolean) =>
     share.mutate({ id: r.id, shared: v }, { onSuccess: () => toast.success(t(v ? "resources.toast.offered" : "resources.toast.kept", { name: r.name })) });

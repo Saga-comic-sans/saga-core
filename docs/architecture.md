@@ -22,26 +22,33 @@ design documents:
 ## Goals
 
 - **Local-first hospitals.** A hospital never stops working because of the
-  network, the hub, another hospital or the metadata service.
-- **Safe data exchange.** No lost events, no double effects, no stale data
-  overwriting fresh data.
-- **No single point of failure for patient care.** Shared infrastructure (hub,
-  PD) can fail without stopping care inside any hospital.
+  network, another hospital or the metadata service.
+- **Safe data exchange.** No lost sends and no double effects.
+- **No single point of failure for patient care.** No central node sits on the
+  data path, and PD can fail without stopping care inside any hospital.
 - **Auditable.** Cross-hospital access can be traced.
 - **Secure by default.** Private CA and mutual TLS on every inter-hospital link.
 
 ## Core rules
 
 - **No cross-hospital consensus for patient data.**
-- **Single-writer ownership.** Each record has a `home_hospital_id`. Only the
-  home hospital writes it. Other hospitals hold read-only replicas with a
-  `last_synced_at` timestamp.
+- **Nodes never store other nodes' records.** No replicas, no version checks
+  between nodes, no `last_synced_at`. Data crosses nodes in two ways:
+  - **Requests** (gRPC over mTLS): live reads, shown and not stored. If the
+    peer is unreachable, the data is shown as unavailable.
+  - **Sends** (NATS JetStream): targeted and queued until the receiver is
+    online. The receiver stores the data as its own, with `origin_peer_id` set
+    to the sender.
+- **Node IDs** are `node-a`, `node-b`, `node-c` everywhere (config `NODE_ID`).
+- **Membership:** `peers` is a local projection: this node from `NODE_ID`, the
+  others from the static `PEERS` config (PD later). No coordinator node. See
+  [ADR-005](adr/005-no-replicas-targeted-sends.md).
 - **UUIDv7 ids.** Time-ordered, generated anywhere without coordination.
 - **Self-describing events.** Every event carries `event_id`, `origin`,
   `aggregate`, `aggregate_id`, `version`, `hlc` (Hybrid Logical Clock),
   `type`, `schema_version` and `data`.
-- **Outbox/inbox for every inter-hospital event.**
-- **The app never blocks on the hub or on PD.**
+- **Outbox/inbox for every send.**
+- **The app never blocks on a peer or on PD.**
 
 ## One hospital and its links
 
@@ -51,21 +58,18 @@ flowchart LR
         WEB["web<br/>Vite + React (mock data)"] -.->|"HTTP (planned)"| NODE["node<br/>Go: API, relay, consumer"]
         NODE -->|SQL| PG[("postgres<br/>source of truth")]
         MIG["migrate<br/>goose, one-shot"] -->|schema| PG
-        NODE -->|publish / consume| LEAF["nats leaf<br/>JetStream domain hospital_a"]
-        NODE -.->|cached cluster view| PD["pd<br/>metadata, Raft (planned)"]
+        NODE -->|publish / consume| NATS["nats, standalone<br/>JetStream domain node-a"]
+        NODE -.->|cached member list| PD["pd<br/>metadata, Raft (planned)"]
     end
 
-    subgraph SHARED["shared"]
-        HUB["NATS hub cluster"]
-    end
-
-    subgraph PEERS["other hospitals"]
-        PNODE["node b, node c"]
+    subgraph PEERS["other nodes"]
+        PNODE["node-b, node-c backends"]
+        PNATS["node-b, node-c nats"]
         PPD["pd b, pd c"]
     end
 
-    LEAF <-->|"leafnode link, mTLS"| HUB
-    NODE <-->|"gRPC reads, mTLS (planned)"| PNODE
+    NODE <-->|"consumers on peers' OUT_ streams, mTLS (planned)"| PNATS
+    NODE <-->|"gRPC requests, mTLS (planned)"| PNODE
     PD <-->|"Raft, mTLS (planned)"| PPD
 ```
 
@@ -76,26 +80,26 @@ managed by goose migrations in `backend/db/migrations`, and Go code accesses it
 through sqlc-generated queries on pgx/v5.
 
 **node (Go).** The backend of one hospital. It serves the HTTP API used by
-`web`, runs a gRPC server and client for inter-hospital reads, and runs two
-background goroutines: the outbox **relay** and the hub **consumer** (Planned).
-Today it connects to Postgres and to its local NATS leaf and reports both in
-`GET /healthz`.
+`web`, runs a gRPC server and client for live requests between nodes, and runs
+two background parts: the outbox **relay** and the **peer consumers** (Planned).
+Today it connects to Postgres and to its local NATS server (a leaf in the dev
+stack) and reports both in `GET /healthz`.
 
 **web (Vite + React).** The hospital's user interface, a single-page app
 served as static files. Today it runs entirely on in-memory mock data
 (`web/src/mocks`) behind an async API layer (`web/src/api`), and does not call
 the node. Wiring that layer to the node API is Planned.
 
-**gRPC (Planned).** Used for on-demand reads such as `GetPatient` from a
-record's home hospital, always with deadlines. If the call fails, the node
-falls back to its local replica and marks it stale with `last_synced_at`.
-Writes to another hospital's data never use a blocking call. They go through
-events or through sagas (workflows).
+**gRPC (Planned).** Used for live requests such as `GetPatient` to the node
+that holds the record, always with deadlines. The result is shown, not stored.
+If the call fails, the data is reported as unavailable; there is no local copy
+to fall back to. Changes on another node never use a blocking call: they go
+through sends or through sagas (workflows).
 
 **PD (Planned).** A metadata service, one per hospital, always a separate
 container. PD instances form a Raft cluster (go.etcd.io/raft/v3) that stores
-**metadata only**: membership, endpoints, certificate fingerprints, liveness
-leases and backup locations. It never stores patient data.
+**metadata only**: node IDs, NATS and gRPC URLs, certificate fingerprints,
+liveness leases and backup locations. It never stores patient data.
 
 - 3–5 voters; the other hospitals' PDs join as learners.
 - PreVote and CheckQuorum, election timeouts tuned for WAN latency.
@@ -111,12 +115,14 @@ Today PD is a stub: it serves `GET /healthz` and checks that its data
 directory, a named Docker volume reserved for the Raft WAL and snapshots, is
 writable.
 
-**NATS.** Each hospital runs one NATS leaf node with JetStream in its own
-domain. All leaves connect to a shared hub over mTLS (one server in dev, a
-3-node cluster with R3 streams in production, Planned). The node publishes
-only to its local leaf. Hub streams source from every hospital, and each
-hospital consumes from the hub with a durable consumer. The full flow, failure
-behavior and alternatives are in [nats-architecture.md](nats-architecture.md).
+**NATS.** Each node runs one standalone NATS server with JetStream in its own
+domain (`node-a`). There is no hub, no leaf node and no NATS cluster. The relay
+publishes only to the local server, into `OUT_<NODE>`, on targeted subjects
+`saga.<from>.to.<to>.<type>` (or `.to.all.` for broadcasts). Each peer reads
+through a filtered durable consumer `to-<peer>` over a direct mTLS link. The
+dev stack still runs the hub-and-leaf alternative (see
+[Local development](#local-development)). The full flow, failure behavior and
+alternatives are in [nats-architecture.md](nats-architecture.md).
 
 **Security.**
 
@@ -133,8 +139,9 @@ behavior and alternatives are in [nats-architecture.md](nats-architecture.md).
 - Encryption at rest (Planned).
 
 **Backups (Planned).** Per hospital, pgBackRest or WAL-G takes base backups and
-archives WAL. Backups are pushed to 1–2 peer hospitals, encrypted with the
-owner's key, so peers store them but cannot read them. `deploy/backup/` is
+archives WAL. Backups are pushed to 1–2 peer nodes over gRPC streams (not
+NATS), encrypted with the owner's key, so peers store them but cannot read
+them. Backup locations are recorded in PD. `deploy/backup/` is
 reserved for this and is empty today.
 
 ## Security and membership (Planned)
@@ -162,14 +169,17 @@ reserved for this and is empty today.
 
 ## Data flow (Planned)
 
-1. An API handler writes business data and an `outbox` row in one transaction.
-2. The relay publishes outbox rows to the local leaf (`Nats-Msg-Id = event_id`).
-3. The leaf stores them in `OUT_<HOSPITAL>`.
-4. The hub stream `HOSPITAL_EVENTS` sources from every hospital's stream.
-5. Each hospital's consumer applies events through its `inbox` table and acks
-   after commit.
+1. An API handler writes business data and an `outbox` row in one
+   transaction. `to_peer_ids` names the target node(s).
+2. The relay publishes the row to the node's own NATS server, stream
+   `OUT_<NODE>`, subject `saga.<from>.to.<to>.<type>`, with
+   `Nats-Msg-Id = event_id`.
+3. Each target reads it through its durable consumer `to-<self>` on the
+   sender's server, filtered to messages addressed to it or to `all`.
+4. The target inserts an `inbox` row and stores the data as its own in one
+   transaction, then acks.
 
-Details: [nats-architecture.md § Event flow](nats-architecture.md#3-event-flow-planned).
+Details: [nats-architecture.md § Send flow](nats-architecture.md#4-send-flow-planned).
 
 ## Consistency model
 
@@ -185,9 +195,9 @@ choose between consistency (every read sees the latest write) and availability
   agreement. Writes stay local, and other hospitals converge once events
   arrive.
 
-Single-writer ownership is what makes AP safe. Two hospitals never write the
-same record, so there are no conflicting versions to merge, only replicas
-that are more or less up to date.
+AP is safe because nodes never share records. Each node writes only its own
+data. A send hands data over and the receiver stores it as its own, so two
+nodes never write the same record and there are no versions to merge.
 
 ## Monorepo structure
 
@@ -211,11 +221,11 @@ contracts. They are not internal details of either binary.
 │   ├── internal/
 │   │   ├── node/
 │   │   │   ├── api/           HTTP API for web
-│   │   │   ├── grpc/          inter-hospital gRPC server and clients
+│   │   │   ├── grpc/          gRPC server and clients for live requests
 │   │   │   ├── domain/        domain model (patients, events)
 │   │   │   ├── store/         transaction helpers around the generated queries
-│   │   │   ├── outbox/        relay: outbox rows to the local NATS leaf
-│   │   │   ├── inbox/         consumer: hub events applied idempotently
+│   │   │   ├── outbox/        relay: outbox rows to the local NATS server
+│   │   │   ├── inbox/         peer consumers: sends applied idempotently
 │   │   │   └── workflow/      sagas for cross-hospital use cases
 │   │   ├── pd/
 │   │   │   ├── raftnode/      Raft node (go.etcd.io/raft/v3)
@@ -248,9 +258,9 @@ contracts. They are not internal details of either binary.
 │   └── buf.yaml, buf.gen.yaml protobuf lint and generation config
 ├── web/                       Vite + React app (TypeScript, mock data)
 ├── deploy/
-│   ├── compose/               docker-compose.yml: hub + 3 hospitals, 19 containers
+│   ├── compose/               docker-compose.yml: dev hub + 3 hospitals, 19 containers
 │   ├── docker/                web Dockerfile (build context web/)
-│   ├── nats/                  hub.conf and leaf.conf
+│   ├── nats/                  hub.conf and leaf.conf (dev, hub alternative)
 │   ├── pki/                   pki.sh (per-node dev PKI), gen-dev-certs.sh (legacy); output in pki/out, gitignored
 │   └── backup/                backup tooling (empty)
 ├── docs/                      this document, nats-architecture.md, adr/000-template.md
@@ -265,7 +275,10 @@ avoid confusion with the product name.
 
 ## Local development
 
-`deploy/compose/docker-compose.yml` models the whole network on one machine:
+`deploy/compose/docker-compose.yml` models the whole network on one machine.
+It still runs the **hub-and-leaf alternative**, not the chosen design of
+standalone NATS servers linked directly; see
+[nats-architecture.md § Open questions](nats-architecture.md#open-questions).
 
 - **One hub** (`nats-hub`) and **three hospitals** (a, b, c). Each hospital
   has `postgres`, a `nats` leaf, a one-shot `migrate`, `node`, `pd` and `web`.
@@ -294,13 +307,15 @@ Other targets: `make certs`, `make gen` (sqlc and buf through Docker images),
 |---|---|---|
 | Repo layout, Makefile, compose, Dockerfiles | Implemented | 19-container dev stack with healthchecks |
 | Dev PKI (legacy flat CA) | Implemented | Certs for the dev hub and NATS leaves, used by `make up` |
-| NATS leaf per hospital + dev hub | Implemented | JetStream domains, mTLS leafnode links, 5 s pings |
-| NATS hub 3-node cluster (R3) | Planned | — |
-| Streams `OUT_<HOSPITAL>`, `HOSPITAL_EVENTS` | Planned | — |
+| Dev NATS: leaf per hospital + hub (alternative design) | Implemented | JetStream domains, mTLS leafnode links, 5 s pings; to be replaced |
+| Standalone NATS per node, direct mTLS links, `verify_and_map` | Planned | — |
+| Stream `OUT_<NODE>`, targeted subjects, `to-<self>` consumers | Planned | — |
+| `NODE_ID`, `PEERS` config | Implemented | `internal/platform/config`; `store.SyncPeers` fills `peers` at startup; addresses not dialled yet |
+| No-replica schema (`origin_peer_id`, local `version`) | Implemented | Migration `00012`, [ADR-005](adr/005-no-replicas-targeted-sends.md) |
 | Postgres + goose migrate | Scaffolded | Runs, no migrations yet |
 | sqlc | Scaffolded | Config only, no queries |
 | node | Scaffolded | `/healthz` with DB and NATS status |
-| Outbox, relay, consumer, inbox | Planned | — |
+| Outbox, relay, peer consumers, inbox | Planned | Tables exist, no code |
 | gRPC (`GetPatient`, fallback) | Scaffolded | Placeholder `Ping` protos and generated code, no server |
 | `internal/platform/mtls` | Implemented | TLS 1.3 configs, revocation hook, `RequireService`, `PeerNodeID`, hot reload; tested |
 | mTLS wired into NATS, gRPC, PD, backup agent | Planned | — |

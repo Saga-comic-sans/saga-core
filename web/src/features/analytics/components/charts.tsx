@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cx } from "@/lib/cx";
 
-/* Lightweight SVG charts on SAGA tokens (DESIGN.md §9): one green highlight per
-   chart, neutral context, one y-axis, value labels or tooltips on green marks. */
-
 function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [w, setW] = useState(0);
@@ -40,7 +37,6 @@ export function TipRow({ swatch, label, value }: { swatch: ReactNode; label: str
 
 export const Swatch = ({ className }: { className: string }) => <span className={cx("size-2.5 shrink-0 rounded-[2px]", className)} />;
 
-/** Grouped monthly bars: this year (Ink, current period green) beside last year (Mist). */
 export function MonthlyBars({ data, height = 220, highlight, year }: { data: { month: string; thisYear: number; lastYear: number }[]; height?: number; highlight: number; year: number }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
@@ -85,7 +81,6 @@ export function MonthlyBars({ data, height = 220, highlight, year }: { data: { m
   );
 }
 
-/** Vertical histogram with a highlighted (most common) bin. */
 export function Histogram({ data, highlight, height = 200, label, stayLabel = "Stays" }: { data: { bin: string; count: number }[]; highlight: number; height?: number; label: string; stayLabel?: string }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
@@ -121,7 +116,6 @@ export function Histogram({ data, highlight, height = 200, label, stayLabel = "S
   );
 }
 
-/** Horizontal level bars (bed occupancy by ward). ≥ 90 % is a clinical risk and turns red. */
 export function LevelBars({ rows }: { rows: { label: string; used: number; total: number }[] }) {
   return (
     <ul className="flex flex-col gap-4">
@@ -143,7 +137,6 @@ export function LevelBars({ rows }: { rows: { label: string; used: number; total
   );
 }
 
-/** Ranked list with share bars (Board UI bar list). */
 export function BarList({ rows, max }: { rows: { key: string; label: ReactNode; value: number; hint?: ReactNode }[]; max?: number }) {
   const m = max ?? Math.max(...rows.map((r) => r.value));
   return (
@@ -159,7 +152,6 @@ export function BarList({ rows, max }: { rows: { key: string; label: ReactNode; 
   );
 }
 
-/** Tiny trend line for KPI cards; the last point is green. */
 export function Sparkline({ values, width = 120, height = 40, label }: { values: number[]; width?: number; height?: number; label: string }) {
   const mn = Math.min(...values), mx = Math.max(...values);
   const pts = values.map((v, i) => [3 + (i * (width - 6)) / (values.length - 1), height - 4 - ((v - mn) / (mx - mn || 1)) * (height - 10)]);

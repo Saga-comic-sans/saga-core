@@ -22,7 +22,6 @@ type AuditChainPageParams struct {
 	PageSize int32
 }
 
-// Walks the chain in append order (UUIDv7 ids are time-ordered), one page at a time.
 func (q *Queries) AuditChainPage(ctx context.Context, arg AuditChainPageParams) ([]AuditEvent, error) {
 	rows, err := q.db.Query(ctx, auditChainPage, arg.After, arg.PageSize)
 	if err != nil {
@@ -67,7 +66,7 @@ func (q *Queries) CountAuditEvents(ctx context.Context) (int64, error) {
 }
 
 const getNodeSettings = `-- name: GetNodeSettings :one
-SELECT id, hospital_name, node_id, sync_interval_sec, share_by_default, offline_mode, updated_at FROM node_settings WHERE id
+SELECT id, hospital_name, node_id, share_by_default, offline_mode, updated_at FROM node_settings WHERE id
 `
 
 func (q *Queries) GetNodeSettings(ctx context.Context) (NodeSetting, error) {
@@ -77,7 +76,6 @@ func (q *Queries) GetNodeSettings(ctx context.Context) (NodeSetting, error) {
 		&i.ID,
 		&i.HospitalName,
 		&i.NodeID,
-		&i.SyncIntervalSec,
 		&i.ShareByDefault,
 		&i.OfflineMode,
 		&i.UpdatedAt,
@@ -86,7 +84,7 @@ func (q *Queries) GetNodeSettings(ctx context.Context) (NodeSetting, error) {
 }
 
 const getPeer = `-- name: GetPeer :one
-SELECT id, node_id, name, kind, tier, city, wilaya, lat, lng, is_self, is_coordinator, status, latency_ms, sync_progress, last_sync_at, last_seen_at, beds_free, beds_total, o_neg_units, ventilators, shared_resources, shared_workflows, departments, created_at, updated_at FROM peers WHERE id = $1
+SELECT id, node_id, name, kind, tier, city, wilaya, lat, lng, is_self, status, latency_ms, sync_progress, last_sync_at, last_seen_at, beds_free, beds_total, o_neg_units, ventilators, shared_resources, shared_workflows, departments, created_at, updated_at, grpc_addr, nats_url, removed_at, profile_is_demo FROM peers WHERE id = $1
 `
 
 func (q *Queries) GetPeer(ctx context.Context, id uuid.UUID) (Peer, error) {
@@ -103,7 +101,6 @@ func (q *Queries) GetPeer(ctx context.Context, id uuid.UUID) (Peer, error) {
 		&i.Lat,
 		&i.Lng,
 		&i.IsSelf,
-		&i.IsCoordinator,
 		&i.Status,
 		&i.LatencyMs,
 		&i.SyncProgress,
@@ -118,6 +115,10 @@ func (q *Queries) GetPeer(ctx context.Context, id uuid.UUID) (Peer, error) {
 		&i.Departments,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GrpcAddr,
+		&i.NatsUrl,
+		&i.RemovedAt,
+		&i.ProfileIsDemo,
 	)
 	return i, err
 }
@@ -158,56 +159,19 @@ func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventPara
 	return err
 }
 
-const insertPeer = `-- name: InsertPeer :exec
-INSERT INTO peers (id, node_id, name, city, wilaya, lat, lng, is_self, status, latency_ms, sync_progress, last_sync_at,
-                   beds_free, beds_total, o_neg_units, ventilators, shared_resources, shared_workflows, departments)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+const insertSelfPeer = `-- name: InsertSelfPeer :exec
+INSERT INTO peers (id, node_id, name, is_self, status, created_at, updated_at)
+VALUES ($1, $2, $2, true, 'local', $3, $3)
 `
 
-type InsertPeerParams struct {
-	ID              uuid.UUID
-	NodeID          string
-	Name            string
-	City            string
-	Wilaya          string
-	Lat             *float64
-	Lng             *float64
-	IsSelf          bool
-	Status          string
-	LatencyMs       *int32
-	SyncProgress    *int32
-	LastSyncAt      pgtype.Timestamptz
-	BedsFree        int32
-	BedsTotal       int32
-	ONegUnits       int32
-	Ventilators     int32
-	SharedResources int32
-	SharedWorkflows int32
-	Departments     int32
+type InsertSelfPeerParams struct {
+	ID        uuid.UUID
+	NodeID    string
+	CreatedAt time.Time
 }
 
-func (q *Queries) InsertPeer(ctx context.Context, arg InsertPeerParams) error {
-	_, err := q.db.Exec(ctx, insertPeer,
-		arg.ID,
-		arg.NodeID,
-		arg.Name,
-		arg.City,
-		arg.Wilaya,
-		arg.Lat,
-		arg.Lng,
-		arg.IsSelf,
-		arg.Status,
-		arg.LatencyMs,
-		arg.SyncProgress,
-		arg.LastSyncAt,
-		arg.BedsFree,
-		arg.BedsTotal,
-		arg.ONegUnits,
-		arg.Ventilators,
-		arg.SharedResources,
-		arg.SharedWorkflows,
-		arg.Departments,
-	)
+func (q *Queries) InsertSelfPeer(ctx context.Context, arg InsertSelfPeerParams) error {
+	_, err := q.db.Exec(ctx, insertSelfPeer, arg.ID, arg.NodeID, arg.CreatedAt)
 	return err
 }
 
@@ -264,11 +228,9 @@ func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams
 }
 
 const listPeers = `-- name: ListPeers :many
-
-SELECT id, node_id, name, kind, tier, city, wilaya, lat, lng, is_self, is_coordinator, status, latency_ms, sync_progress, last_sync_at, last_seen_at, beds_free, beds_total, o_neg_units, ventilators, shared_resources, shared_workflows, departments, created_at, updated_at FROM peers ORDER BY is_self DESC, name LIMIT 500
+SELECT id, node_id, name, kind, tier, city, wilaya, lat, lng, is_self, status, latency_ms, sync_progress, last_sync_at, last_seen_at, beds_free, beds_total, o_neg_units, ventilators, shared_resources, shared_workflows, departments, created_at, updated_at, grpc_addr, nats_url, removed_at, profile_is_demo FROM peers WHERE removed_at IS NULL ORDER BY is_self DESC, name LIMIT 500
 `
 
-// Platform module: peers (hospitals), node settings, audit log.
 func (q *Queries) ListPeers(ctx context.Context) ([]Peer, error) {
 	rows, err := q.db.Query(ctx, listPeers)
 	if err != nil {
@@ -289,7 +251,6 @@ func (q *Queries) ListPeers(ctx context.Context) ([]Peer, error) {
 			&i.Lat,
 			&i.Lng,
 			&i.IsSelf,
-			&i.IsCoordinator,
 			&i.Status,
 			&i.LatencyMs,
 			&i.SyncProgress,
@@ -304,6 +265,10 @@ func (q *Queries) ListPeers(ctx context.Context) ([]Peer, error) {
 			&i.Departments,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.GrpcAddr,
+			&i.NatsUrl,
+			&i.RemovedAt,
+			&i.ProfileIsDemo,
 		); err != nil {
 			return nil, err
 		}
@@ -319,14 +284,102 @@ const lockAuditChain = `-- name: LockAuditChain :exec
 SELECT pg_advisory_xact_lock(7340042)
 `
 
-// Serialises audit writers: the chain has one head, so appends take turns.
 func (q *Queries) LockAuditChain(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockAuditChain)
 	return err
 }
 
+const markMissingPeersRemoved = `-- name: MarkMissingPeersRemoved :exec
+UPDATE peers SET removed_at = $1, updated_at = $1
+WHERE NOT is_self AND removed_at IS NULL AND NOT (node_id = ANY($2::text[]))
+`
+
+type MarkMissingPeersRemovedParams struct {
+	At   pgtype.Timestamptz
+	Keep []string
+}
+
+func (q *Queries) MarkMissingPeersRemoved(ctx context.Context, arg MarkMissingPeersRemovedParams) error {
+	_, err := q.db.Exec(ctx, markMissingPeersRemoved, arg.At, arg.Keep)
+	return err
+}
+
+const renameSelfPeer = `-- name: RenameSelfPeer :execrows
+UPDATE peers SET node_id = $1, status = 'local', removed_at = NULL, updated_at = $2 WHERE is_self
+`
+
+type RenameSelfPeerParams struct {
+	NodeID    string
+	UpdatedAt time.Time
+}
+
+func (q *Queries) RenameSelfPeer(ctx context.Context, arg RenameSelfPeerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renameSelfPeer, arg.NodeID, arg.UpdatedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setPeerProfile = `-- name: SetPeerProfile :execrows
+UPDATE peers SET name = $2, city = $3, wilaya = $4, lat = $5, lng = $6, status = $7, latency_ms = $8, sync_progress = $9,
+                 last_sync_at = $10, beds_free = $11, beds_total = $12, o_neg_units = $13, ventilators = $14,
+                 shared_resources = $15, shared_workflows = $16, departments = $17, profile_is_demo = $18, updated_at = $19
+WHERE node_id = $1 AND removed_at IS NULL
+`
+
+type SetPeerProfileParams struct {
+	NodeID          string
+	Name            string
+	City            string
+	Wilaya          string
+	Lat             *float64
+	Lng             *float64
+	Status          string
+	LatencyMs       *int32
+	SyncProgress    *int32
+	LastSyncAt      pgtype.Timestamptz
+	BedsFree        int32
+	BedsTotal       int32
+	ONegUnits       int32
+	Ventilators     int32
+	SharedResources int32
+	SharedWorkflows int32
+	Departments     int32
+	ProfileIsDemo   bool
+	UpdatedAt       time.Time
+}
+
+func (q *Queries) SetPeerProfile(ctx context.Context, arg SetPeerProfileParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setPeerProfile,
+		arg.NodeID,
+		arg.Name,
+		arg.City,
+		arg.Wilaya,
+		arg.Lat,
+		arg.Lng,
+		arg.Status,
+		arg.LatencyMs,
+		arg.SyncProgress,
+		arg.LastSyncAt,
+		arg.BedsFree,
+		arg.BedsTotal,
+		arg.ONegUnits,
+		arg.Ventilators,
+		arg.SharedResources,
+		arg.SharedWorkflows,
+		arg.Departments,
+		arg.ProfileIsDemo,
+		arg.UpdatedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const truncatePlatform = `-- name: TruncatePlatform :exec
-TRUNCATE audit_events, inbox, outbox, node_settings, peers CASCADE
+TRUNCATE audit_events, inbox, outbox, node_settings
 `
 
 func (q *Queries) TruncatePlatform(ctx context.Context) error {
@@ -335,30 +388,55 @@ func (q *Queries) TruncatePlatform(ctx context.Context) error {
 }
 
 const upsertNodeSettings = `-- name: UpsertNodeSettings :exec
-INSERT INTO node_settings (id, hospital_name, node_id, sync_interval_sec, share_by_default, offline_mode, updated_at)
-VALUES (true, $1, $2, $3, $4, $5, $6)
+INSERT INTO node_settings (id, hospital_name, node_id, share_by_default, offline_mode, updated_at)
+VALUES (true, $1, $2, $3, $4, $5)
 ON CONFLICT (id) DO UPDATE SET
-    hospital_name = EXCLUDED.hospital_name, node_id = EXCLUDED.node_id, sync_interval_sec = EXCLUDED.sync_interval_sec,
+    hospital_name = EXCLUDED.hospital_name, node_id = EXCLUDED.node_id,
     share_by_default = EXCLUDED.share_by_default, offline_mode = EXCLUDED.offline_mode, updated_at = EXCLUDED.updated_at
 `
 
 type UpsertNodeSettingsParams struct {
-	HospitalName    string
-	NodeID          string
-	SyncIntervalSec int32
-	ShareByDefault  bool
-	OfflineMode     bool
-	UpdatedAt       time.Time
+	HospitalName   string
+	NodeID         string
+	ShareByDefault bool
+	OfflineMode    bool
+	UpdatedAt      time.Time
 }
 
 func (q *Queries) UpsertNodeSettings(ctx context.Context, arg UpsertNodeSettingsParams) error {
 	_, err := q.db.Exec(ctx, upsertNodeSettings,
 		arg.HospitalName,
 		arg.NodeID,
-		arg.SyncIntervalSec,
 		arg.ShareByDefault,
 		arg.OfflineMode,
 		arg.UpdatedAt,
+	)
+	return err
+}
+
+const upsertPeer = `-- name: UpsertPeer :exec
+INSERT INTO peers (id, node_id, name, grpc_addr, nats_url, status, created_at, updated_at)
+VALUES ($1, $2, $2, $3, $4, 'offline', $5, $5)
+ON CONFLICT (node_id) DO UPDATE SET
+    grpc_addr = EXCLUDED.grpc_addr, nats_url = EXCLUDED.nats_url, removed_at = NULL, updated_at = EXCLUDED.updated_at
+WHERE NOT peers.is_self
+`
+
+type UpsertPeerParams struct {
+	ID        uuid.UUID
+	NodeID    string
+	GrpcAddr  string
+	NatsUrl   string
+	CreatedAt time.Time
+}
+
+func (q *Queries) UpsertPeer(ctx context.Context, arg UpsertPeerParams) error {
+	_, err := q.db.Exec(ctx, upsertPeer,
+		arg.ID,
+		arg.NodeID,
+		arg.GrpcAddr,
+		arg.NatsUrl,
+		arg.CreatedAt,
 	)
 	return err
 }

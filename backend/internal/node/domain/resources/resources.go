@@ -1,6 +1,3 @@
-// Package resources is the resources module: beds, equipment, blood bank and
-// pharmacy stock of each department, sharing with the network and loans to
-// other hospitals.
 package resources
 
 import (
@@ -16,7 +13,6 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// Resource types.
 const (
 	TypeBed       = "bed"
 	TypeEquipment = "equipment"
@@ -24,7 +20,6 @@ const (
 	TypePharmacy  = "pharmacy"
 )
 
-// Resource statuses.
 const (
 	StatusAvailable   = "available"
 	StatusInUse       = "in-use"
@@ -43,11 +38,9 @@ var (
 	}
 )
 
-// Resource is one bed or device (a unit resource, Quantity nil) or one stock
-// line (a quantity resource: blood bank, pharmacy).
 type Resource struct {
 	ID           uuid.UUID
-	HomePeerID   uuid.UUID
+	OriginPeerID *uuid.UUID
 	Code         string
 	Name         string
 	Sub          string
@@ -56,18 +49,16 @@ type Resource struct {
 	Location     string
 	Status       string
 	Quantity     *int
-	Threshold    *int // safety stock
+	Threshold    *int
 	Shared       bool
 	DepartmentID string
 	UpdatedAt    time.Time
 	Version      int
-	LoanedTo     *uuid.UUID // borrower of the open loan
+	LoanedTo     *uuid.UUID
 }
 
-// IsQuantity reports whether the resource is counted (blood, pharmacy).
 func (r Resource) IsQuantity() bool { return r.Type == TypeBlood || r.Type == TypePharmacy }
 
-// unitLevels is the gauge of a unit resource for each status.
 var unitLevels = map[string]map[string]struct {
 	level int
 	label string
@@ -82,9 +73,6 @@ var unitLevels = map[string]map[string]struct {
 	},
 }
 
-// Level returns the gauge (0-100) and its label. Quantity resources:
-// min(100, quantity / (threshold × 2.5) × 100) and "<n> units" (blood) or
-// "<n> doses" (pharmacy); unit resources: from the status.
 func (r Resource) Level() (int, string) {
 	if r.IsQuantity() {
 		q := 0
@@ -97,7 +85,7 @@ func (r Resource) Level() (int, string) {
 		}
 		label := fmt.Sprintf("%d %s", q, unit)
 		if r.Threshold == nil || *r.Threshold == 0 {
-			return 60, label // no safety stock set yet
+			return 60, label
 		}
 		return int(math.Min(100, math.Round(float64(q)/(float64(*r.Threshold)*2.5)*100))), label
 	}
@@ -107,24 +95,20 @@ func (r Resource) Level() (int, string) {
 	return 20, r.Status
 }
 
-// below reports whether quantity q is under the safety stock.
 func (r Resource) below(q int) bool { return r.Threshold != nil && q < *r.Threshold }
 
-// KPIs are the cards above the resource list.
 type KPIs struct {
-	BedsFree, BedsTotal               int // of the department
-	VentilatorsFree, VentilatorsTotal int // of the node
+	BedsFree, BedsTotal               int
+	VentilatorsFree, VentilatorsTotal int
 	ONeg, ONegThreshold               int
-	Shared, OnLoan                    int // of the department
+	Shared, OnLoan                    int
 }
 
-// Summary is a department's resources and KPIs.
 type Summary struct {
 	Items []Resource
 	KPIs  KPIs
 }
 
-// Loan lends a resource to another hospital.
 type Loan struct {
 	ID         uuid.UUID
 	ResourceID uuid.UUID
@@ -136,7 +120,6 @@ type Loan struct {
 	ReturnedAt *time.Time
 }
 
-// Repo is what the resources module needs from storage.
 type Repo interface {
 	DepartmentExists(ctx context.Context, tx domain.Tx, id string) (bool, error)
 	NodeSettings(ctx context.Context, tx domain.Tx) (platform.NodeSettings, error)
@@ -144,15 +127,14 @@ type Repo interface {
 
 	ListResources(ctx context.Context, tx domain.Tx, dept string) ([]Resource, error)
 	ResourceKPIs(ctx context.Context, tx domain.Tx, dept string) (KPIs, error)
-	// ResourceForUpdate reads a resource and locks it until tx ends.
+
 	ResourceForUpdate(ctx context.Context, tx domain.Tx, id uuid.UUID) (Resource, error)
 	SelfPeerID(ctx context.Context, tx domain.Tx) (uuid.UUID, error)
-	ResourceCodeTaken(ctx context.Context, tx domain.Tx, home uuid.UUID, code string) (bool, error)
+	ResourceCodeTaken(ctx context.Context, tx domain.Tx, code string) (bool, error)
 	InsertResource(ctx context.Context, tx domain.Tx, r Resource, at time.Time) error
-	// SaveResource writes the mutable fields when the stored version is still
-	// r.Version and returns the new version; ErrConflict otherwise.
+
 	SaveResource(ctx context.Context, tx domain.Tx, r Resource, at time.Time) (int, error)
-	// RecountSelfCapacity recomputes this node's published capacity on its own peers row.
+
 	RecountSelfCapacity(ctx context.Context, tx domain.Tx, at time.Time) error
 
 	InsertLoan(ctx context.Context, tx domain.Tx, l Loan) error
@@ -160,7 +142,6 @@ type Repo interface {
 	CloseLoan(ctx context.Context, tx domain.Tx, id uuid.UUID, at time.Time) error
 }
 
-// Deps are the collaborators of the module.
 type Deps struct {
 	Tx       domain.TxRunner
 	Repo     Repo
@@ -172,13 +153,10 @@ type Deps struct {
 	IDs      domain.IDs
 }
 
-// Service runs the resources use cases.
 type Service struct{ d Deps }
 
-// NewService wires the resources module.
 func NewService(d Deps) *Service { return &Service{d: d} }
 
-// List returns the resources and KPIs of dept.
 func (s *Service) List(ctx context.Context, dept string) (Summary, error) {
 	if _, err := domain.ActorFrom(ctx); err != nil {
 		return Summary{}, err
@@ -208,19 +186,16 @@ func (s *Service) department(ctx context.Context, tx domain.Tx, dept string) err
 	return nil
 }
 
-// NewResource is a resource to add.
 type NewResource struct {
 	Name, Type, Location, DepartmentID string
 	Quantity                           *int
-	Shared                             *bool // nil: the node's share-by-default for beds and equipment
+	Shared                             *bool
 }
 
 var groups = map[string]string{TypeBed: "Beds · new", TypeEquipment: "Equipment", TypeBlood: "Blood bank", TypePharmacy: "Pharmacy"}
 
-// codeTries bounds the search for a free code.
 const codeTries = 20
 
-// Create adds a resource with a code <TYP>-<4 digits> unique on this node.
 func (s *Service) Create(ctx context.Context, in NewResource) (Resource, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -259,11 +234,7 @@ func (s *Service) Create(ctx context.Context, in NewResource) (Resource, error) 
 		if err != nil {
 			return err
 		}
-		home, err := s.d.Repo.SelfPeerID(ctx, tx)
-		if err != nil {
-			return err
-		}
-		code, err := s.freeCode(ctx, tx, home, in.Type)
+		code, err := s.freeCode(ctx, tx, in.Type)
 		if err != nil {
 			return err
 		}
@@ -272,7 +243,7 @@ func (s *Service) Create(ctx context.Context, in NewResource) (Resource, error) 
 			shared = *in.Shared
 		}
 		out = Resource{
-			ID: s.d.IDs.New(), HomePeerID: home, Code: code, Name: in.Name, Sub: "Added on " + ns.Node, Type: in.Type,
+			ID: s.d.IDs.New(), Code: code, Name: in.Name, Sub: "Added on " + ns.Node, Type: in.Type,
 			Group: groups[in.Type], Location: in.Location, Status: StatusAvailable, Quantity: in.Quantity, Shared: shared,
 			DepartmentID: in.DepartmentID, UpdatedAt: now, Version: 1,
 		}
@@ -289,14 +260,13 @@ func (s *Service) Create(ctx context.Context, in NewResource) (Resource, error) 
 	return out, err
 }
 
-// freeCode draws <TYP>-<4 digits> codes from the id generator until one is free.
-func (s *Service) freeCode(ctx context.Context, tx domain.Tx, home uuid.UUID, typ string) (string, error) {
+func (s *Service) freeCode(ctx context.Context, tx domain.Tx, typ string) (string, error) {
 	prefix := strings.ToUpper(typ[:3])
 	for range codeTries {
 		id := s.d.IDs.New()
-		n := binary.BigEndian.Uint32(id[12:16]) % 10000 // random bits of a UUIDv7
+		n := binary.BigEndian.Uint32(id[12:16]) % 10000
 		code := fmt.Sprintf("%s-%04d", prefix, n)
-		taken, err := s.d.Repo.ResourceCodeTaken(ctx, tx, home, code)
+		taken, err := s.d.Repo.ResourceCodeTaken(ctx, tx, code)
 		if err != nil {
 			return "", err
 		}
@@ -307,15 +277,11 @@ func (s *Service) freeCode(ctx context.Context, tx domain.Tx, home uuid.UUID, ty
 	return "", fmt.Errorf("no free %s code: %w", prefix, domain.ErrConflict)
 }
 
-// Patch changes a resource; nil fields stay.
 type Patch struct {
 	Status, Location, Sub *string
 	Quantity              *int
 }
 
-// Update applies p. version, when set, must be the stored one (If-Match).
-// Setting a quantity under the safety stock makes the resource low and, when
-// it crosses the threshold, raises one alert for the whole node.
 func (s *Service) Update(ctx context.Context, id uuid.UUID, version *int, p Patch) (Resource, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -369,8 +335,6 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version *int, p Patc
 	return out, err
 }
 
-// setQuantity sets r's quantity and status, and raises the low-stock alert
-// when the quantity falls under the threshold (not again while it stays under).
 func (s *Service) setQuantity(ctx context.Context, tx domain.Tx, r *Resource, q int) error {
 	old := 0
 	if r.Quantity != nil {
@@ -396,8 +360,6 @@ func (s *Service) setQuantity(ctx context.Context, tx domain.Tx, r *Resource, q 
 	})
 }
 
-// save writes r; when r is shared (or SetShared just changed that), this
-// node's published capacity is recomputed in the same transaction.
 func (s *Service) save(ctx context.Context, tx domain.Tx, r Resource, now time.Time, sharingChanged bool) (Resource, error) {
 	v, err := s.d.Repo.SaveResource(ctx, tx, r, now)
 	if err != nil {
@@ -412,7 +374,6 @@ func (s *Service) save(ctx context.Context, tx domain.Tx, r Resource, now time.T
 	return r, nil
 }
 
-// wrote records the audit row and announces the change to open tabs.
 func (s *Service) wrote(ctx context.Context, tx domain.Tx, a domain.Actor, now time.Time, action string, r Resource) error {
 	e := a.Entry(now, action, r.Name)
 	e.ObjectType, e.ObjectID = "resource", &r.ID
@@ -422,7 +383,6 @@ func (s *Service) wrote(ctx context.Context, tx domain.Tx, a domain.Actor, now t
 	return s.d.Publish.Publish(ctx, tx, domain.Event{Name: domain.EventResource, ID: r.ID})
 }
 
-// SharedChanged is the data of the resource.shared_changed outbox event.
 type SharedChanged struct {
 	ResourceID   uuid.UUID `json:"resourceId"`
 	Code         string    `json:"code"`
@@ -434,8 +394,6 @@ type SharedChanged struct {
 	Shared       bool      `json:"shared"`
 }
 
-// SetShared offers the resource to the network or withdraws it: an outbox
-// event for the other hospitals and this node's capacity counters recomputed.
 func (s *Service) SetShared(ctx context.Context, id uuid.UUID, shared bool) (Resource, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -474,7 +432,6 @@ func (s *Service) SetShared(ctx context.Context, id uuid.UUID, shared bool) (Res
 	return out, err
 }
 
-// NewLoan lends a resource to another hospital.
 type NewLoan struct {
 	HospitalID uuid.UUID
 	Quantity   int
@@ -482,8 +439,6 @@ type NewLoan struct {
 	RunID      *uuid.UUID
 }
 
-// Lend lends a resource: a unit resource goes on-loan, a quantity resource
-// loses the lent quantity.
 func (s *Service) Lend(ctx context.Context, id uuid.UUID, in NewLoan) (Loan, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -548,8 +503,6 @@ func (s *Service) Lend(ctx context.Context, id uuid.UUID, in NewLoan) (Loan, err
 	return out, err
 }
 
-// Return closes a loan and gives the resource back: available again, or the
-// quantity restored.
 func (s *Service) Return(ctx context.Context, loanID uuid.UUID) (Loan, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {

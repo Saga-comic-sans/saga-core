@@ -7,7 +7,6 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// A notification for one member reaches only that member's streams.
 func TestBroadcastFiltersPerStaff(t *testing.T) {
 	t.Parallel()
 	l := NewListener(nil, nil)
@@ -44,7 +43,6 @@ func drain(ch <-chan domain.Event) <-chan domain.Event {
 	return ch
 }
 
-// A stream that lags behind gets a sync instead of silently missing events.
 func TestBroadcastOverflowBecomesSync(t *testing.T) {
 	t.Parallel()
 	l := NewListener(nil, nil)

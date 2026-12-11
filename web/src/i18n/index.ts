@@ -4,10 +4,6 @@ import { en } from "./en";
 import { fr } from "./fr";
 import { ar } from "./ar";
 
-/**
- * Interface language (ports the old client's en/fr/ar). Clinical content such as
- * records and diagnoses stays in the language it was written in.
- */
 export type Locale = "en" | "fr" | "ar";
 export type MessageKey = keyof typeof en;
 
@@ -22,7 +18,6 @@ export function applyLocale(l: Locale) {
   document.documentElement.dir = l === "ar" ? "rtl" : "ltr";
 }
 
-/** Look a key up in the current language, falling back to English. `{name}` placeholders are filled from vars. */
 export function translate(locale: Locale, key: MessageKey, vars?: Record<string, string | number>) {
   const s = DICTS[locale][key] ?? en[key];
   return vars ? s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? `{${k}}`)) : s;

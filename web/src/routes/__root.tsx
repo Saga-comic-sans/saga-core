@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 const BOOT_KEY = "saga.booted";
 
 function Root() {
-  // The node "boots" once per session: the Figma logo animation plays through to the full logo.
   const [booting, setBooting] = useState(() => {
     try {
       return sessionStorage.getItem(BOOT_KEY) !== "1";
@@ -25,7 +24,6 @@ function Root() {
       try {
         sessionStorage.setItem(BOOT_KEY, "1");
       } catch {
-        /* ignore */
       }
     }, 2600);
     return () => clearTimeout(id);

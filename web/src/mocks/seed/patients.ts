@@ -2,7 +2,6 @@ import { createRng, daysAgo, minutesAgo } from "../rng";
 import type { Column, DepartmentId, Medication, Patient, PatientStatus, Vital } from "../types";
 import { staff } from "./network";
 
-/** Built-in columns plus one custom field (CNAS no.) added by the department. */
 export const defaultColumns: Column[] = [
   { id: "mrn", label: "MRN", type: "text", builtIn: true, visible: true },
   { id: "patient", label: "Patient", type: "text", builtIn: true, visible: true },
@@ -54,7 +53,6 @@ const DOCTORS: Record<DepartmentId, string[]> = {
   oncology: ["s-toumi"],
 };
 
-/** Named patients from the Figma screens, kept first so the demo matches the designs. */
 const FEATURED: Partial<Patient>[] = [
   { mrn: "0042-7781", firstName: "Amina", lastName: "Belkacem", sex: "F", bloodType: "O−", ward: "Cardio B", bed: "12B", attendingId: "s-haddad", status: "admitted", allergies: ["Penicillin"], cnas: "16 8204 1132 47", reason: "chest pain" },
   { mrn: "0042-7790", firstName: "Karim", lastName: "Mansouri", sex: "M", bloodType: "A+", ward: "ICU", bed: "03", attendingId: "s-rahmani", status: "critical", allergies: [], cnas: "15 6619 0873 12", reason: "CABG, post-op day 2" },

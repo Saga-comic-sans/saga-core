@@ -1,6 +1,3 @@
-// Package seed fills a node with the demo data of the web mocks
-// (web/src/mocks/seed). Each module has a seeder; Run truncates and reruns them
-// all in one transaction, so running it twice gives the same rows.
 package seed
 
 import (
@@ -14,23 +11,28 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// ErrNotDemo refuses to seed a node that does not run with SAGA_DEMO=1.
 var ErrNotDemo = errors.New("seed: refusing to run without SAGA_DEMO=1")
 
-// Env is what every seeder shares.
 type Env struct {
-	Demo     bool
-	Clock    domain.Clock
-	IDs      domain.IDs
-	Hospital string               // HOSPITAL_ID: hospital_a, hospital_b, hospital_c
-	ByMock   map[string]uuid.UUID // mock id (s-haddad, oran) -> UUIDv7, so references line up
-	now      time.Time
+	Demo      bool
+	Clock     domain.Clock
+	IDs       domain.IDs
+	Node      string
+	ByMock    map[string]uuid.UUID
+	peerMocks map[string]bool
+	now       time.Time
 }
 
-// selfByHospital maps HOSPITAL_ID to the mock hospital this node plays.
-var selfByHospital = map[string]string{"hospital_a": "alger", "hospital_b": "oran", "hospital_c": "constantine"}
+var mockByNode = map[string]string{"node-a": "alger", "node-b": "oran", "node-c": "constantine"}
 
-// id returns the UUID of a mock id, making one the first time.
+func (e *Env) peerID(mock string) (uuid.UUID, bool) {
+	if _, ok := e.peerMocks[mock]; !ok {
+		return uuid.UUID{}, false
+	}
+	id, ok := e.ByMock[mock]
+	return id, ok
+}
+
 func (e *Env) id(mock string) uuid.UUID {
 	if id, ok := e.ByMock[mock]; ok {
 		return id
@@ -47,16 +49,15 @@ func (e *Env) daysAgo(d, hour int) time.Time {
 	return time.Date(y, mo, day, hour, 0, 0, 0, e.now.Location())
 }
 
-// Run truncates the demo modules and seeds them again, in one transaction.
 func Run(ctx context.Context, st *store.Store, env Env) error {
 	if !env.Demo {
 		return ErrNotDemo
 	}
-	self, ok := selfByHospital[env.Hospital]
+	self, ok := mockByNode[env.Node]
 	if !ok {
-		return fmt.Errorf("seed: unknown HOSPITAL_ID %q (want hospital_a, hospital_b or hospital_c)", env.Hospital)
+		return fmt.Errorf("seed: no demo hospital for NODE_ID %q (want node-a, node-b or node-c)", env.Node)
 	}
-	env.ByMock, env.now = map[string]uuid.UUID{}, env.Clock.Now()
+	env.ByMock, env.peerMocks, env.now = map[string]uuid.UUID{}, map[string]bool{}, env.Clock.Now()
 	return st.InTx(ctx, func(ctx context.Context, tx domain.Tx) error {
 		q := st.Q(tx)
 		steps := []struct {

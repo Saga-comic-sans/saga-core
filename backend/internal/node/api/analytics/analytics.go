@@ -1,4 +1,3 @@
-// Package analytics serves the department analytics and its CSV report.
 package analytics
 
 import (
@@ -12,18 +11,15 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// Analytics implements the analytics part of gen.StrictServerInterface.
 type Analytics struct {
 	svc   *analytics.Service
-	hosps *platform.Service // names the hospitals of the CSV
+	hosps *platform.Service
 }
 
-// New returns the analytics handlers.
 func New(svc *analytics.Service, hosps *platform.Service) *Analytics {
 	return &Analytics{svc: svc, hosps: hosps}
 }
 
-// GetAnalytics implements gen.StrictServerInterface.
 func (h *Analytics) GetAnalytics(ctx context.Context, req gen.GetAnalyticsRequestObject) (gen.GetAnalyticsResponseObject, error) {
 	period := ""
 	if req.Params.Period != nil {
@@ -37,7 +33,6 @@ func (h *Analytics) GetAnalytics(ctx context.Context, req gen.GetAnalyticsReques
 	return gen.GetAnalytics200JSONResponse(a), err
 }
 
-// ExportAnalytics implements gen.StrictServerInterface.
 func (h *Analytics) ExportAnalytics(ctx context.Context, req gen.ExportAnalyticsRequestObject) (gen.ExportAnalyticsResponseObject, error) {
 	period := ""
 	if req.Params.Period != nil {
@@ -67,7 +62,6 @@ func (h *Analytics) ExportAnalytics(ctx context.Context, req gen.ExportAnalytics
 	}, nil
 }
 
-// dto has the JSON shape of gen.Analytics, whose nested types are anonymous.
 type dto struct {
 	KPIs struct {
 		Admissions       int     `json:"admissions"`

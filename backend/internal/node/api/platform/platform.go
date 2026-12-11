@@ -1,5 +1,3 @@
-// Package platform serves the platform operations: health, hospitals,
-// settings, the audit log and the demo reset.
 package platform
 
 import (
@@ -11,19 +9,16 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// Platform implements the platform part of gen.StrictServerInterface.
 type Platform struct {
 	svc    *platform.Service
 	clock  domain.Clock
-	health func(ctx context.Context) error // nil when every dependency is up
+	health func(ctx context.Context) error
 }
 
-// New returns the platform handler; health checks the node's dependencies.
 func New(svc *platform.Service, clock domain.Clock, health func(ctx context.Context) error) *Platform {
 	return &Platform{svc: svc, clock: clock, health: health}
 }
 
-// GetHealth implements gen.StrictServerInterface.
 func (h *Platform) GetHealth(ctx context.Context, _ gen.GetHealthRequestObject) (gen.GetHealthResponseObject, error) {
 	if err := h.health(ctx); err != nil {
 		return gen.GetHealth503JSONResponse{Error: "unavailable", Message: "A dependency of this node is down"}, nil
@@ -31,7 +26,6 @@ func (h *Platform) GetHealth(ctx context.Context, _ gen.GetHealthRequestObject) 
 	return gen.GetHealth200JSONResponse{Status: "ok"}, nil
 }
 
-// ListHospitals implements gen.StrictServerInterface.
 func (h *Platform) ListHospitals(ctx context.Context, _ gen.ListHospitalsRequestObject) (gen.ListHospitalsResponseObject, error) {
 	list, err := h.svc.ListHospitals(ctx)
 	if err != nil {
@@ -44,7 +38,6 @@ func (h *Platform) ListHospitals(ctx context.Context, _ gen.ListHospitalsRequest
 	return out, nil
 }
 
-// GetHospital implements gen.StrictServerInterface.
 func (h *Platform) GetHospital(ctx context.Context, req gen.GetHospitalRequestObject) (gen.GetHospitalResponseObject, error) {
 	id, err := uuid.Parse(req.Id)
 	if err != nil {
@@ -72,7 +65,6 @@ func (h *Platform) toHospital(x platform.Hospital) gen.Hospital {
 	return out
 }
 
-// GetSettings implements gen.StrictServerInterface.
 func (h *Platform) GetSettings(ctx context.Context, _ gen.GetSettingsRequestObject) (gen.GetSettingsResponseObject, error) {
 	s, err := h.svc.GetSettings(ctx)
 	if err != nil {
@@ -81,12 +73,10 @@ func (h *Platform) GetSettings(ctx context.Context, _ gen.GetSettingsRequestObje
 	return gen.GetSettings200JSONResponse(toSettings(s)), nil
 }
 
-// UpdateSettings implements gen.StrictServerInterface. notifyCritical is
-// always on and ignored; node settings carry no version, so If-Match is not checked.
 func (h *Platform) UpdateSettings(ctx context.Context, req gen.UpdateSettingsRequestObject) (gen.UpdateSettingsResponseObject, error) {
 	b := req.Body
 	p := platform.SettingsPatch{
-		HospitalName: b.HospitalName, Node: b.Node, SyncIntervalSec: b.SyncIntervalSec, ShareByDefault: b.ShareByDefault,
+		HospitalName: b.HospitalName, Node: b.Node, ShareByDefault: b.ShareByDefault,
 		OfflineMode: b.OfflineMode, NotifyRequests: b.NotifyRequests, NotifyRecords: b.NotifyRecords,
 	}
 	if b.Digest != nil {
@@ -102,13 +92,12 @@ func (h *Platform) UpdateSettings(ctx context.Context, req gen.UpdateSettingsReq
 
 func toSettings(s platform.Settings) gen.Settings {
 	return gen.Settings{
-		HospitalName: s.HospitalName, Node: s.Node, SyncIntervalSec: s.SyncIntervalSec, ShareByDefault: s.ShareByDefault,
+		HospitalName: s.HospitalName, Node: s.Node, ShareByDefault: s.ShareByDefault,
 		OfflineMode: s.OfflineMode, NotifyCritical: true, NotifyRequests: s.NotifyRequests, NotifyRecords: s.NotifyRecords,
 		Digest: gen.SettingsDigest(s.Digest),
 	}
 }
 
-// ListAudit implements gen.StrictServerInterface.
 func (h *Platform) ListAudit(ctx context.Context, req gen.ListAuditRequestObject) (gen.ListAuditResponseObject, error) {
 	page, size := 1, 10
 	if req.Params.Page != nil {
@@ -128,7 +117,6 @@ func (h *Platform) ListAudit(ctx context.Context, req gen.ListAuditRequestObject
 	return out, nil
 }
 
-// VerifyAudit implements gen.StrictServerInterface.
 func (h *Platform) VerifyAudit(ctx context.Context, _ gen.VerifyAuditRequestObject) (gen.VerifyAuditResponseObject, error) {
 	broken, err := h.svc.VerifyAudit(ctx)
 	if err != nil {
@@ -142,7 +130,6 @@ func (h *Platform) VerifyAudit(ctx context.Context, _ gen.VerifyAuditRequestObje
 	return out, nil
 }
 
-// ResetDemoData implements gen.StrictServerInterface.
 func (h *Platform) ResetDemoData(ctx context.Context, _ gen.ResetDemoDataRequestObject) (gen.ResetDemoDataResponseObject, error) {
 	if err := h.svc.Reset(ctx); err != nil {
 		return nil, err

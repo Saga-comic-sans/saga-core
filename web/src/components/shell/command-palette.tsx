@@ -46,7 +46,6 @@ interface Item {
 
 const KIND_ICON: Record<SearchHit["kind"], Icon> = { patient: UsersIcon, record: FileTextIcon, hospital: HospitalIcon, remote: HospitalIcon, resource: FirstAidKitIcon, workflow: FlowArrowIcon };
 
-/** ⌘K palette (Figma: Command palette): one search across this node and the network. */
 export function CommandPalette() {
   const { open, setOpen } = usePalette();
   const [q, setQ] = useState("");

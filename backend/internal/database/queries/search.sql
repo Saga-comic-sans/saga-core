@@ -1,12 +1,7 @@
--- Search module: ⌘K search over patients, record versions, replicas, resources
--- and workflows, and access requests to other hospitals. Patterns arrive
--- lower-cased and escaped by the domain.
-
 -- name: SearchPatients :many
 SELECT id, first_name, last_name, mrn, nin, ward, bed, department_id
 FROM patients
 WHERE merged_into_id IS NULL
-  AND home_peer_id = (SELECT id FROM peers WHERE is_self)
   AND (lower(first_name || ' ' || last_name) LIKE @pattern::text
        OR mrn ILIKE @pattern::text
        OR (custom->>'cnas') ILIKE @pattern::text)
@@ -20,11 +15,11 @@ WHERE patient_id = ANY(@patient_ids::uuid[])
 ORDER BY patient_id, number DESC;
 
 -- name: SearchReplicas :many
-SELECT p.id, p.home_peer_id, p.admitted_at
+SELECT p.id, p.origin_peer_id, p.admitted_at
 FROM patients p
 WHERE p.nin = @nin::text
-  AND p.home_peer_id <> (SELECT id FROM peers WHERE is_self)
-ORDER BY p.home_peer_id
+  AND p.origin_peer_id IS NOT NULL
+ORDER BY p.origin_peer_id
 LIMIT 20;
 
 -- name: SearchResources :many

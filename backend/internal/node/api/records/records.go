@@ -1,5 +1,3 @@
-// Package records serves the patient record: save, sign, restore, comments,
-// vitals, medications, files and shares. Handlers decode, call the domain and map.
 package records
 
 import (
@@ -19,18 +17,14 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// Records implements the records part of gen.StrictServerInterface.
 type Records struct {
 	svc *patients.Service
 }
 
-// New returns the records handlers.
 func New(svc *patients.Service) *Records { return &Records{svc: svc} }
 
 var parseID = patientsapi.ParseID
 
-// SaveRecord implements gen.StrictServerInterface. If-Match, when sent, must
-// equal baseVersion.
 func (h *Records) SaveRecord(ctx context.Context, req gen.SaveRecordRequestObject) (gen.SaveRecordResponseObject, error) {
 	id, err := parseID(req.Id)
 	if err != nil {
@@ -46,7 +40,6 @@ func (h *Records) SaveRecord(ctx context.Context, req gen.SaveRecordRequestObjec
 	return gen.SaveRecord200JSONResponse{SavedAt: s.At, Version: s.Version}, nil
 }
 
-// SignRecord implements gen.StrictServerInterface.
 func (h *Records) SignRecord(ctx context.Context, req gen.SignRecordRequestObject) (gen.SignRecordResponseObject, error) {
 	id, err := parseID(req.Id)
 	if err != nil {
@@ -59,7 +52,6 @@ func (h *Records) SignRecord(ctx context.Context, req gen.SignRecordRequestObjec
 	return gen.SignRecord200JSONResponse(patientsapi.ToVersion(v, versionLabel(v)+" · live")), nil
 }
 
-// RestoreRecordVersion implements gen.StrictServerInterface.
 func (h *Records) RestoreRecordVersion(ctx context.Context, req gen.RestoreRecordVersionRequestObject) (gen.RestoreRecordVersionResponseObject, error) {
 	id, err := parseID(req.Id)
 	if err != nil {
@@ -76,7 +68,6 @@ func (h *Records) RestoreRecordVersion(ctx context.Context, req gen.RestoreRecor
 	return gen.RestoreRecordVersion200JSONResponse{SavedAt: s.At, Version: s.Version}, nil
 }
 
-// AddComment implements gen.StrictServerInterface.
 func (h *Records) AddComment(ctx context.Context, req gen.AddCommentRequestObject) (gen.AddCommentResponseObject, error) {
 	id, err := parseID(req.Id)
 	if err != nil {
@@ -97,7 +88,6 @@ func (h *Records) AddComment(ctx context.Context, req gen.AddCommentRequestObjec
 	return gen.AddComment201JSONResponse(patientsapi.ToComment(c)), nil
 }
 
-// UpdateComment implements gen.StrictServerInterface.
 func (h *Records) UpdateComment(ctx context.Context, req gen.UpdateCommentRequestObject) (gen.UpdateCommentResponseObject, error) {
 	id, err := parseID(req.Id)
 	if err != nil {
@@ -114,7 +104,6 @@ func (h *Records) UpdateComment(ctx context.Context, req gen.UpdateCommentReques
 	return gen.UpdateComment200JSONResponse(patientsapi.ToComment(c)), nil
 }
 
-// AddVital implements gen.StrictServerInterface.
 func (h *Records) AddVital(ctx context.Context, req gen.AddVitalRequestObject) (gen.AddVitalResponseObject, error) {
 	id, err := parseID(req.Id)
 	if err != nil {
@@ -128,7 +117,6 @@ func (h *Records) AddVital(ctx context.Context, req gen.AddVitalRequestObject) (
 	return gen.AddVital201JSONResponse{Label: v.Label, Value: v.Value, Unit: v.Unit, Range: v.Range, State: gen.VitalState(v.State)}, nil
 }
 
-// AddMedication implements gen.StrictServerInterface; since is a date (YYYY-MM-DD), today when empty.
 func (h *Records) AddMedication(ctx context.Context, req gen.AddMedicationRequestObject) (gen.AddMedicationResponseObject, error) {
 	id, err := parseID(req.Id)
 	if err != nil {
@@ -142,7 +130,6 @@ func (h *Records) AddMedication(ctx context.Context, req gen.AddMedicationReques
 	return gen.AddMedication201JSONResponse(patientsapi.ToMedication(m)), nil
 }
 
-// ListPatientFiles implements gen.StrictServerInterface.
 func (h *Records) ListPatientFiles(ctx context.Context, req gen.ListPatientFilesRequestObject) (gen.ListPatientFilesResponseObject, error) {
 	id, err := parseID(req.Id)
 	if err != nil {
@@ -159,8 +146,6 @@ func (h *Records) ListPatientFiles(ctx context.Context, req gen.ListPatientFiles
 	return out, nil
 }
 
-// UploadPatientFile implements gen.StrictServerInterface: the "file" part of
-// the multipart body, at most 20 MiB.
 func (h *Records) UploadPatientFile(ctx context.Context, req gen.UploadPatientFileRequestObject) (gen.UploadPatientFileResponseObject, error) {
 	id, err := parseID(req.Id)
 	if err != nil {
@@ -193,7 +178,6 @@ func (h *Records) UploadPatientFile(ctx context.Context, req gen.UploadPatientFi
 	}
 }
 
-// tooLarge turns the body limit into a validation error on file.
 func tooLarge(err error) error {
 	var mbe *http.MaxBytesError
 	if errors.As(err, &mbe) {
@@ -202,10 +186,9 @@ func tooLarge(err error) error {
 	if errors.Is(err, domain.ErrValidation) || errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrForbidden) {
 		return err
 	}
-	return errors.Join(domain.ErrNotAllowed, err) // a malformed multipart body
+	return errors.Join(domain.ErrNotAllowed, err)
 }
 
-// DownloadFile implements gen.StrictServerInterface; the read is audited.
 func (h *Records) DownloadFile(ctx context.Context, req gen.DownloadFileRequestObject) (gen.DownloadFileResponseObject, error) {
 	id, err := parseID(req.Id)
 	if err != nil {
@@ -215,14 +198,13 @@ func (h *Records) DownloadFile(ctx context.Context, req gen.DownloadFileRequestO
 	if err != nil {
 		return nil, err
 	}
-	// FormatMediaType quotes or RFC 2231-encodes the name, so no header injection.
+
 	cd := mime.FormatMediaType("attachment", map[string]string{"filename": f.Name})
 	return gen.DownloadFile200ApplicationoctetStreamResponse{
 		Body: rc, ContentLength: f.Size, Headers: gen.DownloadFile200ResponseHeaders{ContentDisposition: &cd},
 	}, nil
 }
 
-// ShareRecord implements gen.StrictServerInterface.
 func (h *Records) ShareRecord(ctx context.Context, req gen.ShareRecordRequestObject) (gen.ShareRecordResponseObject, error) {
 	id, err := parseID(req.Id)
 	if err != nil {
@@ -236,7 +218,6 @@ func (h *Records) ShareRecord(ctx context.Context, req gen.ShareRecordRequestObj
 	return gen.ShareRecord201JSONResponse(patientsapi.ToPatient(r)), nil
 }
 
-// RevokeShare implements gen.StrictServerInterface.
 func (h *Records) RevokeShare(ctx context.Context, req gen.RevokeShareRequestObject) (gen.RevokeShareResponseObject, error) {
 	id, err := parseID(req.Id)
 	if err != nil {
@@ -252,7 +233,6 @@ func (h *Records) RevokeShare(ctx context.Context, req gen.RevokeShareRequestObj
 	return gen.RevokeShare204Response{}, nil
 }
 
-// HeartbeatPresence implements gen.StrictServerInterface.
 func (h *Records) HeartbeatPresence(ctx context.Context, req gen.HeartbeatPresenceRequestObject) (gen.HeartbeatPresenceResponseObject, error) {
 	id, err := parseID(req.Id)
 	if err != nil {

@@ -4,7 +4,6 @@ import { toAnalyticsView } from "./mappers";
 import { analyticsService } from "./service";
 import type { AnalyticsPeriod } from "../types";
 
-// No placeholderData: a period or department change shows skeletons, not the old numbers under a new label.
 export const analyticsQueryOptions = (dept: string, period: AnalyticsPeriod) =>
   queryOptions({
     queryKey: analyticsKeys.report(dept, period),

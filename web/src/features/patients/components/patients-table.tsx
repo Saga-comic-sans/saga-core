@@ -27,11 +27,9 @@ export interface PatientsTableProps {
   dir?: SortDir;
   onSort: (s: PatientSort) => void;
   pageSize: number;
-  /** Next action shown under "No patients match" (clear the filters). */
   emptyAction?: React.ReactNode;
 }
 
-/** Board UI data-grid on SAGA tokens: Snow header, 56 px rows, inline-editable cells. */
 export function PatientsTable({ rows, columns, staff, isLoading, isError, onRetry, selected, onSelect, sort, dir, onSort, pageSize, emptyAction }: PatientsTableProps) {
   const PLACEHOLDER: Column[] = ["mrn", "patient", "ageSex", "blood", "ward", "attending", "status", "allergies"].map((id) => ({ id, label: "", type: "text", builtIn: true, visible: true }));
   const visible = columns.length ? columns.filter((c) => c.visible) : PLACEHOLDER;

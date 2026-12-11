@@ -7,7 +7,6 @@ export const Route = createFileRoute("/_app/analytics")({
   validateSearch: parseAnalyticsSearch,
   loader: ({ context, location }) => {
     const { dept } = useDepartment.getState();
-    // Prefetch without blocking: the page shows skeletons while the node computes the widgets.
     void context.queryClient.prefetchQuery(analyticsQueryOptions(dept, periodOf(parseAnalyticsSearch(location.search))));
   },
   errorComponent: RouteError,

@@ -14,12 +14,10 @@ var columnTypes = map[string]bool{"text": true, "number": true, "date": true, "s
 
 var nonKey = regexp.MustCompile(`[^a-z0-9]+`)
 
-// ColumnKey derives a column key from its label like the mock: "CNAS no." -> "cnas-no".
 func ColumnKey(label string) string {
 	return strings.Trim(nonKey.ReplaceAllString(strings.ToLower(label), "-"), "-")
 }
 
-// Columns returns a department's columns by position.
 func (s *Service) Columns(ctx context.Context, dept string) ([]Column, error) {
 	if _, err := s.repo.Department(ctx, nil, dept); err != nil {
 		return nil, err
@@ -27,7 +25,6 @@ func (s *Service) Columns(ctx context.Context, dept string) ([]Column, error) {
 	return s.repo.Columns(ctx, nil, dept)
 }
 
-// NewColumn is the add-column form.
 type NewColumn struct {
 	Label, Type      string
 	Required, Shared bool
@@ -35,8 +32,6 @@ type NewColumn struct {
 	Options          []string
 }
 
-// AddColumn adds a custom column; every patient of the department gets null
-// for it. Only an admin or the head of the department may change columns.
 func (s *Service) AddColumn(ctx context.Context, dept string, in NewColumn) (Column, error) {
 	in.Label = strings.TrimSpace(in.Label)
 	a, err := s.requireSchemaEditor(ctx, dept, "add a column to "+dept)
@@ -88,14 +83,12 @@ func (s *Service) AddColumn(ctx context.Context, dept string, in NewColumn) (Col
 	return c, err
 }
 
-// ColumnPatch changes a column; nil fields stay.
 type ColumnPatch struct {
 	Label                     *string
 	Visible, Required, Shared *bool
 	Position                  *int
 }
 
-// UpdateColumn changes a column.
 func (s *Service) UpdateColumn(ctx context.Context, dept, key string, p ColumnPatch) (Column, error) {
 	a, err := s.requireSchemaEditor(ctx, dept, "change column "+key+" of "+dept)
 	if err != nil {
@@ -128,8 +121,6 @@ func (s *Service) UpdateColumn(ctx context.Context, dept, key string, p ColumnPa
 	return c, err
 }
 
-// RemoveColumn removes a custom column; built-in columns cannot go
-// (domain.ErrNotAllowed). Patients keep their values.
 func (s *Service) RemoveColumn(ctx context.Context, dept, key string) error {
 	a, err := s.requireSchemaEditor(ctx, dept, "remove column "+key+" of "+dept)
 	if err != nil {
@@ -151,8 +142,6 @@ func (s *Service) RemoveColumn(ctx context.Context, dept, key string) error {
 	})
 }
 
-// requireSchemaEditor returns the actor when they are an admin or the head of
-// dept; otherwise it records a deny row and returns ErrForbidden.
 func (s *Service) requireSchemaEditor(ctx context.Context, dept, what string) (domain.Actor, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {

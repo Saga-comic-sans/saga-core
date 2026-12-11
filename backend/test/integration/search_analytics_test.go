@@ -1,7 +1,5 @@
 //go:build integration
 
-// Integration tests of ⌘K search, access requests and the analytics endpoints
-// (issue #4) against the compose database; see identity_test.go for how to run them.
 package integration
 
 import (
@@ -129,12 +127,11 @@ func TestSearch(t *testing.T) {
 	})
 
 	t.Run("hospitals, resources and workflows", func(t *testing.T) {
-		self := e.str(t, "SELECT id::text FROM peers WHERE is_self")
-		e.exec(t, `INSERT INTO resources (id, home_peer_id, department_id, code, name, type) VALUES (gen_random_uuid(), $1, 'cardiology', 'VEN-T-01', 'Searchable ventilator', 'equipment'),
-			(gen_random_uuid(), $1, 'icu', 'VEN-T-02', 'Searchable ventilator ICU', 'equipment')`, self)
-		e.exec(t, `INSERT INTO workflows (id, home_peer_id, code, title, danger, resource_type, response_minutes, defined_by, status)
-			VALUES (gen_random_uuid(), $1, 'WF-T-1', 'Searchable transfer', 'high', 'bed', 30, 'test', 'active'),
-			       (gen_random_uuid(), $1, 'WF-T-2', 'Searchable archived', 'low', 'bed', 30, 'test', 'archived')`, self)
+		e.exec(t, `INSERT INTO resources (id, department_id, code, name, type) VALUES (gen_random_uuid(), 'cardiology', 'VEN-T-01', 'Searchable ventilator', 'equipment'),
+			(gen_random_uuid(), 'icu', 'VEN-T-02', 'Searchable ventilator ICU', 'equipment')`)
+		e.exec(t, `INSERT INTO workflows (id, code, title, danger, resource_type, response_minutes, defined_by, status)
+			VALUES (gen_random_uuid(), 'WF-T-1', 'Searchable transfer', 'high', 'bed', 30, 'test', 'active'),
+			       (gen_random_uuid(), 'WF-T-2', 'Searchable archived', 'low', 'bed', 30, 'test', 'archived')`)
 		st, b := c.do("GET", "/search?q=searchable&dept=cardiology", nil)
 		want(t, st, b, 200, "")
 		h := hits(b)
@@ -152,10 +149,10 @@ func TestSearch(t *testing.T) {
 	})
 
 	t.Run("copies shared with this node and offline nodes", func(t *testing.T) {
-		oran, lag := e.peerID(t, "CHU Oran"), e.peerID(t, "EPH Laghouat")
+		oran, lag := e.peerID(t, "CHU Oran"), e.peerID(t, "CHU Constantine")
 		e.exec(t, "UPDATE peers SET status = 'offline' WHERE id = $1", lag)
 		e.exec(t, "UPDATE patients SET nin = 'NIN-TEST-1' WHERE mrn = $1", featured)
-		e.exec(t, `INSERT INTO patients (id, home_peer_id, mrn, nin, first_name, last_name, sex, dob, department_id)
+		e.exec(t, `INSERT INTO patients (id, origin_peer_id, mrn, nin, first_name, last_name, sex, dob, department_id)
 			VALUES (gen_random_uuid(), $1, 'OR-1', 'NIN-TEST-1', 'Amina', 'Belkacem', 'F', '1980-01-01', 'cardiology')`, oran)
 		st, b := c.do("GET", "/search?q="+featured+"&dept=cardiology", nil)
 		want(t, st, b, 200, "")
@@ -163,7 +160,7 @@ func TestSearch(t *testing.T) {
 		for _, h := range group(hits(b), "Across the network") {
 			d := h["detail"].(string)
 			shared = shared || (strings.HasPrefix(d, "Shared read-only") && strings.Contains(h["title"].(string), "CHU Oran"))
-			request = request || (d == "Request access · offline node" && strings.Contains(h["title"].(string), "EPH Laghouat"))
+			request = request || (d == "Request access · offline node" && strings.Contains(h["title"].(string), "CHU Constantine"))
 		}
 		if !shared || !request {
 			t.Fatalf("shared=%v request=%v in %v", shared, request, b)
@@ -179,7 +176,7 @@ func TestSearch(t *testing.T) {
 func TestRequestAccess(t *testing.T) {
 	e := setup(t)
 	c := e.secure(t, cherif)
-	lag, oran := e.peerID(t, "EPH Laghouat"), e.peerID(t, "CHU Oran")
+	lag, oran := e.peerID(t, "CHU Constantine"), e.peerID(t, "CHU Oran")
 	body := func(h string) map[string]string {
 		return map[string]string{"hospitalId": h, "patientRef": "0042-7781", "reason": "Second opinion"}
 	}
@@ -243,21 +240,20 @@ func TestAnalytics(t *testing.T) {
 	self := e.str(t, "SELECT id::text FROM peers WHERE is_self")
 	oran := e.peerID(t, "CHU Oran")
 
-	// History the demo data lacks: stays last year and long stays this year.
-	e.exec(t, `INSERT INTO patients (id, home_peer_id, mrn, first_name, last_name, sex, dob, department_id, status, admitted_at, discharged_at, diagnosis_code, diagnosis_label)
-		SELECT gen_random_uuid(), $1, 'HIST-' || g, 'Hist', 'Patient' || g, 'F', '1970-01-01', 'cardiology', 'discharged',
+	e.exec(t, `INSERT INTO patients (id, mrn, first_name, last_name, sex, dob, department_id, status, admitted_at, discharged_at, diagnosis_code, diagnosis_label)
+		SELECT gen_random_uuid(), 'HIST-' || g, 'Hist', 'Patient' || g, 'F', '1970-01-01', 'cardiology', 'discharged',
 		       date_trunc('year', now()) - interval '1 year' + (g % 12) * interval '1 month' + interval '3 days',
 		       date_trunc('year', now()) - interval '1 year' + (g % 12) * interval '1 month' + (3 + g % 20) * interval '1 day', 'I10', 'Hypertension'
-		FROM generate_series(1, 30) g`, self)
-	e.exec(t, `INSERT INTO patients (id, home_peer_id, mrn, first_name, last_name, sex, dob, department_id, status, admitted_at, discharged_at, diagnosis_code, diagnosis_label)
-		SELECT gen_random_uuid(), $1, 'LONG-' || g, 'Long', 'Stay' || g, 'M', '1960-01-01', 'cardiology', 'discharged',
+		FROM generate_series(1, 30) g`)
+	e.exec(t, `INSERT INTO patients (id, mrn, first_name, last_name, sex, dob, department_id, status, admitted_at, discharged_at, diagnosis_code, diagnosis_label)
+		SELECT gen_random_uuid(), 'LONG-' || g, 'Long', 'Stay' || g, 'M', '1960-01-01', 'cardiology', 'discharged',
 		       now() - interval '100 days', now() - interval '80 days', 'I50.0', 'Heart failure'
-		FROM generate_series(1, 5) g`, self)
-	e.exec(t, `INSERT INTO resources (id, home_peer_id, department_id, code, name, type, "group", status) VALUES
-		(gen_random_uuid(), $1, 'cardiology', 'B1', 'Bed 1', 'bed', 'Cardio A', 'in-use'),
-		(gen_random_uuid(), $1, 'cardiology', 'B2', 'Bed 2', 'bed', 'Cardio A', 'available'),
-		(gen_random_uuid(), $1, 'cardiology', 'B3', 'Bed 3', 'bed', 'Cardio B', 'in-use'),
-		(gen_random_uuid(), $1, 'cardiology', 'B4', 'Bed 4', 'bed', 'Cardio B', 'in-use')`, self)
+		FROM generate_series(1, 5) g`)
+	e.exec(t, `INSERT INTO resources (id, department_id, code, name, type, "group", status) VALUES
+		(gen_random_uuid(), 'cardiology', 'B1', 'Bed 1', 'bed', 'Cardio A', 'in-use'),
+		(gen_random_uuid(), 'cardiology', 'B2', 'Bed 2', 'bed', 'Cardio A', 'available'),
+		(gen_random_uuid(), 'cardiology', 'B3', 'Bed 3', 'bed', 'Cardio B', 'in-use'),
+		(gen_random_uuid(), 'cardiology', 'B4', 'Bed 4', 'bed', 'Cardio B', 'in-use')`)
 
 	get := func(path string) map[string]any {
 		st, b := c.do("GET", path, nil)
@@ -376,7 +372,7 @@ func TestAnalytics(t *testing.T) {
 	})
 
 	t.Run("requests, funnel and per-hospital", func(t *testing.T) {
-		e.exec(t, `INSERT INTO workflows (id, home_peer_id, code, title, danger, resource_type, response_minutes, defined_by, status)
+		e.exec(t, `INSERT INTO workflows (id, origin_peer_id, code, title, danger, resource_type, response_minutes, defined_by, status)
 			VALUES ('00000000-0000-7000-8000-0000000000a1', $1, 'WF-A', 'Blood', 'high', 'blood', 10, 'test', 'active')`, oran)
 		e.exec(t, `INSERT INTO workflow_runs (id, workflow_id, workflow_version, from_peer_id, to_peer_ids, title, danger, status, due_at, created_at) VALUES
 			('00000000-0000-7000-8000-0000000000b1', '00000000-0000-7000-8000-0000000000a1', 1, $1, ARRAY[$2::uuid], 'in', 'high', 'fulfilled', now() + interval '1 hour', now() - interval '1 day'),

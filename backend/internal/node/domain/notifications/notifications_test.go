@@ -56,7 +56,6 @@ func (f *fake) Preferences(_ context.Context, _ domain.Tx, id uuid.UUID) (identi
 	return identity.Preferences{}, domain.ErrNotFound
 }
 
-// A member with comment (record) notifications off gets no record notice; alerts still arrive.
 func TestNotifyRespectsPreferences(t *testing.T) {
 	t.Parallel()
 	quiet, fresh := uuid.New(), uuid.New()

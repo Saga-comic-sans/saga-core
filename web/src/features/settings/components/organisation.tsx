@@ -21,7 +21,6 @@ import { SettingRow, SettingsCard } from "./settings-ui";
 
 const route = getRouteApi("/_app/settings");
 
-/** Explains a disabled control on hover (react-aria tooltips do not open on disabled buttons). */
 function Why({ reason, children }: { reason?: string; children: ReactElement }) {
   return reason ? <span title={reason}>{children}</span> : children;
 }
@@ -71,7 +70,6 @@ export function MembersSettings() {
               <IconButton icon={DotsThreeIcon} aria-label={`More for ${s.name}`} size="sm" isDisabled={!!adminOnly} />
               <Popover placement="bottom end" className="w-56">
                 <Menu aria-label="Member actions" onAction={(k) => { if (k === "admin") update.mutate({ id: s.id, patch: { admin: !s.admin } }); if (k === "remove") remove.mutate(s.id); }}>
-                  {/* An admin cannot drop their own admin rights or remove themselves (the node refuses it too). */}
                   <MenuItem id="admin" icon={LockKeyIcon} isDisabled={self && s.admin}>{s.admin ? "Remove admin rights" : "Make network admin"}</MenuItem>
                   <MenuSeparator />
                   <MenuItem id="remove" icon={TrashIcon} danger isDisabled={self}>Remove from node</MenuItem>
@@ -198,12 +196,7 @@ export function SyncSettings() {
   const peers = hospitals?.filter((h) => h.status !== "local");
   return (
     <>
-      <SettingsCard title="Network and sync" description="Every change is saved here first, then replicated to the hospitals that need it.">
-        <SettingRow title="Sync interval" hint="How often outgoing changes are flushed when the link is up">
-          <Why reason={adminOnly}>
-            <Select aria-label="Sync interval" className="w-40" isDisabled={!!adminOnly} selectedKey={String(s.syncIntervalSec)} onSelectionChange={(k) => update.mutate({ syncIntervalSec: Number(k) })} options={[[2, "2 seconds"], [5, "5 seconds"], [30, "30 seconds"], [300, "5 minutes"]].map(([v, l]) => ({ id: String(v), label: l as string }))} />
-          </Why>
-        </SettingRow>
+      <SettingsCard title="Network and sync" description="Every change is saved here first, then sent to the hospitals that need it.">
         <SettingRow title="Share new resources by default" hint="Free beds and idle equipment are offered to the network as soon as they are added">
           <Why reason={adminOnly}><Switch aria-label="Share by default" isDisabled={!!adminOnly} isSelected={s.shareByDefault} onChange={(v) => update.mutate({ shareByDefault: v })} /></Why>
         </SettingRow>

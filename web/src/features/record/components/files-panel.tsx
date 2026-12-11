@@ -11,7 +11,6 @@ import { MAX_FILE_BYTES, fileSize, fileUrl } from "../lib/files";
 
 const iconOf = (mime: string): Icon => (mime === "application/pdf" ? FilePdfIcon : mime.startsWith("image/") ? ImageIcon : FileIcon);
 
-/** Files tab of the record: list, attach (multipart, ≤ 20 MiB), download. */
 export function FilesPanel({ patientId }: { patientId: string }) {
   const t = useT();
   const files = usePatientFiles(patientId);

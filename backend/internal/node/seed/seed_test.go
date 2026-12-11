@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// The expected values come from running the formulas of web/src/mocks/seed/network.ts.
 func TestMockFormulas(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ id, name, email, phone string }{
@@ -23,9 +22,6 @@ func TestMockFormulas(t *testing.T) {
 	}
 }
 
-// TestMockPatients pins the port of seedPatients() (web/src/mocks/seed/patients.ts):
-// the expected rows come from running the mock. A drift in the generator or
-// in the order of its calls changes them.
 func TestMockPatients(t *testing.T) {
 	t.Parallel()
 	ps := mockPatients()

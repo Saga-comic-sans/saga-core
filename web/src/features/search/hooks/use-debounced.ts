@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 
-/** `value`, but only after it stopped changing for `ms`. */
 export function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
   useEffect(() => {

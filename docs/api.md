@@ -178,7 +178,8 @@ A background job escalates runs past `due_at` (`escalated`, notification to `esc
 ## Between hospitals (outbox events)
 
 Published by the relay to NATS (`nats-architecture.md`), applied through the
-inbox. `data` is the row shape the receiving node stores as a replica.
+inbox. `data` is what the receiving node stores as its own, with `origin_peer_id`
+set to the sender (no replicas: [ADR-005](adr/005-no-replicas-targeted-sends.md)).
 
 | Type | When | Receivers |
 |---|---|---|

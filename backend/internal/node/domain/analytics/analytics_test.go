@@ -14,7 +14,7 @@ import (
 
 type fake struct {
 	analytics.Repo
-	admissions []int // current, previous
+	admissions []int
 	calls      int
 	received   int
 }
@@ -89,7 +89,7 @@ func TestReportErrors(t *testing.T) {
 	if _, err := s.Report(context.Background(), "cardiology", "week"); err != domain.ErrUnauthenticated {
 		t.Fatalf("auth error = %v", err)
 	}
-	// no previous admissions: no delta, no division by zero
+
 	r, err := s.Report(ctx, "cardiology", "week")
 	if err != nil || r.KPIs.AdmissionsDelta != 0 {
 		t.Fatalf("%+v %v", r.KPIs, err)

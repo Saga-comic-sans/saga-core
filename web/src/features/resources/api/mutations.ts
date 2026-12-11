@@ -1,8 +1,3 @@
-// Invalidation map. Live updates (GET /events "resource") also invalidate resourcesKeys.all.
-// | mutation            | keys                                                            |
-// | useSetShared        | resourcesKeys.list(dept): optimistic, rolled back on error      |
-// | useUpdateResource   | resourcesKeys.all                                               |
-// | useCreateResource   | resourcesKeys.all                                               |
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { translate, useLocale } from "@/i18n";
@@ -51,6 +46,5 @@ export function useCreateResource() {
       qc.invalidateQueries({ queryKey: resourcesKeys.all });
       toast.success(translate(locale, "resources.toast.added", { name: r.name }), { description: `${r.code} · ${r.location}` });
     },
-    // 422 is shown in the dialog.
   });
 }

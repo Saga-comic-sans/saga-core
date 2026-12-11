@@ -1,6 +1,5 @@
 //go:build integration
 
-// Integration tests of the resources, notifications and events endpoints.
 package integration
 
 import (
@@ -27,9 +26,8 @@ func (e *env) text(t *testing.T, sql string, args ...any) string {
 
 func num(v any) int { f, _ := v.(float64); return int(f) }
 
-// sse is an open event stream.
 type sse struct {
-	events chan string // event names
+	events chan string
 	close  func()
 }
 
@@ -62,7 +60,6 @@ func (c *client) stream(t *testing.T) *sse {
 	return s
 }
 
-// await waits up to d for an event named name.
 func (s *sse) await(t *testing.T, name string, d time.Duration) {
 	t.Helper()
 	deadline := time.After(d)
@@ -81,7 +78,6 @@ func (s *sse) await(t *testing.T, name string, d time.Duration) {
 	}
 }
 
-// none checks that no event named name arrives within d.
 func (s *sse) none(t *testing.T, name string, d time.Duration) {
 	t.Helper()
 	deadline := time.After(d)
@@ -127,7 +123,7 @@ func TestResourcesList(t *testing.T) {
 			t.Errorf("kpi %s = %v, want %d", name, k[name], n)
 		}
 	}
-	// Levels are computed: O− 8/(10×2.5) = 32 %, "8 units".
+
 	for _, it := range items {
 		r := it.(map[string]any)
 		if r["code"] == "BB-ONEG-CAR" && (num(r["level"]) != 32 || r["levelLabel"] != "8 units" || r["status"] != "low") {
@@ -140,7 +136,6 @@ func TestResourcesList(t *testing.T) {
 	st, body = e.client(t).do("GET", "/departments/cardiology/resources", nil)
 	want(t, st, body, 401, "unauthenticated")
 
-	// Seeding twice gives the same counts as the mocks.
 	e.seed()
 	if n := e.count(t, "SELECT count(*) FROM resources"); n != 173 {
 		t.Errorf("resources after reseed = %d, want 173", n)
@@ -186,7 +181,6 @@ func TestResourceLowStockAlertOverSSE(t *testing.T) {
 	}
 	tab2.none(t, "notification", 500*time.Millisecond)
 
-	// Errors.
 	st, body = c.doIfMatch("PATCH", "/resources/"+id, version, map[string]any{"quantity": 6})
 	want(t, st, body, 409, "conflict")
 	st, body = c.do("PATCH", "/resources/"+uuid.New().String(), map[string]any{"sub": "x"})
@@ -352,9 +346,6 @@ func TestNotifications(t *testing.T) {
 	want(t, st, body, 401, "unauthenticated")
 }
 
-// A member with comment notifications off gets no record notification; alerts
-// still arrive. Mentions come with the records module; this drives the
-// Notifier they will call, against the database.
 func TestNotificationPreferences(t *testing.T) {
 	e := setup(t)
 	c := e.signedIn(t, nurse)
@@ -380,7 +371,7 @@ func TestNotificationPreferences(t *testing.T) {
 	if n := e.count(t, "SELECT count(*) FROM notifications WHERE staff_id=$1 AND kind='alert'", staff); n != 1 {
 		t.Errorf("alerts %d, want 1", n)
 	}
-	// Own notifications are listed with the node-wide ones; another member does not see them.
+
 	_, mine := c.do("GET", "/notifications", nil)
 	_, theirs := e.signedIn(t, admin).do("GET", "/notifications", nil)
 	if len(mine["list"].([]any)) != 7 || len(theirs["list"].([]any)) != 6 {
@@ -394,16 +385,14 @@ func TestEventsStream(t *testing.T) {
 	want(t, st, body, 401, "unauthenticated")
 
 	s := e.signedIn(t, nurse).stream(t)
-	s.await(t, "heartbeat", 3*time.Second) // the test server beats every second
+	s.await(t, "heartbeat", 3*time.Second)
 
-	// The node loses its LISTEN connection: the listener reconnects by itself
-	// and tells every tab to refetch.
 	n := e.count(t, "SELECT count(*) FROM (SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE query LIKE '%LISTEN saga_events%' AND query NOT LIKE '%pg_terminate_backend%' AND pid <> pg_backend_pid()) x")
 	if n == 0 {
 		t.Fatal("no LISTEN connection found")
 	}
 	s.await(t, "sync", 5*time.Second)
-	// And it hears events again.
+
 	c := e.signedIn(t, nurse)
 	st, body = c.do("PATCH", "/resources/"+e.resourceID(t, "BB-APOS-CAR"), map[string]any{"sub": "Checked"})
 	want(t, st, body, 200, "")

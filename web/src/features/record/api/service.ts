@@ -1,8 +1,6 @@
 import { client } from "@/shared/api/client";
 import type { Medication, NewComment, ShareRequest, Vital } from "../types";
 
-// The ONLY file of this feature that calls the API client (guides/frontend/data-layer.md).
-// The client's error middleware throws ApiError on non-2xx, so `data` is set on return.
 const path = (id: string) => ({ params: { path: { id } } });
 
 export const recordService = {
@@ -20,7 +18,6 @@ export const recordService = {
   upload: async (id: string, file: File) => {
     const form = new FormData();
     form.append("file", file);
-    // The typed body only names the part; the serializer sends the bytes as multipart/form-data.
     return (await client.POST("/patients/{id}/files", { ...path(id), body: { file: file.name }, bodySerializer: () => form })).data!;
   },
 

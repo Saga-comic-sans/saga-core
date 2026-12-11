@@ -1,6 +1,3 @@
-/* SAGA design tokens. Values mirror the Figma "Color" variables (Light / Dark).
-   See DESIGN.md §2. One green, Ink text, red only for clinical risk. */
-
 :root {
   --background: #ffffff;
   --foreground: #16181f;

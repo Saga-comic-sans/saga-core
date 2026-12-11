@@ -21,7 +21,6 @@ const STEPS: [Icon, string, string][] = [
   [WifiSlashIcon, "Keep working offline", "When a link goes down the hospital keeps working. Changes are queued and sync as soon as the link is back."],
 ];
 
-/** Public landing (replaces the old marketing page). */
 function Landing() {
   const signedIn = !!useMe().data;
   const primary = signedIn ? { to: "/patients" as const, label: "Open SAGA" } : { to: "/login" as const, label: "Sign in" };

@@ -19,7 +19,6 @@ func deref(s *string) string {
 	return *s
 }
 
-// SearchRepo implements search.Repo.
 func (s *Store) SearchRepo() search.Repo { return searchRepo{s} }
 
 type searchRepo struct{ *Store }
@@ -72,7 +71,7 @@ func (r searchRepo) Replicas(ctx context.Context, tx domain.Tx, nin string) ([]s
 	rows, err := r.Q(tx).SearchReplicas(ctx, nin)
 	out := make([]search.Replica, len(rows))
 	for i, p := range rows {
-		out[i] = search.Replica{ID: p.ID, PeerID: p.HomePeerID, AdmittedAt: p.AdmittedAt}
+		out[i] = search.Replica{ID: p.ID, PeerID: p.OriginPeerID.Bytes, AdmittedAt: p.AdmittedAt}
 	}
 	return out, mapErr(err)
 }

@@ -1234,7 +1234,6 @@ export interface components {
         Settings: {
             hospitalName: string;
             node: string;
-            syncIntervalSec: number;
             shareByDefault: boolean;
             offlineMode: boolean;
             notifyCritical: boolean;
@@ -1243,11 +1242,10 @@ export interface components {
             /** @enum {string} */
             digest: "off" | "daily" | "weekly";
         };
-        /** @description Any subset. Node fields (hospitalName, node, syncIntervalSec, shareByDefault, offlineMode) are admin-only; notification fields are stored as the user's preferences. */
+        /** @description Any subset. Node fields (hospitalName, node, shareByDefault, offlineMode) are admin-only; notification fields are stored as the user's preferences. */
         SettingsPatch: {
             hospitalName?: string;
             node?: string;
-            syncIntervalSec?: number;
             shareByDefault?: boolean;
             offlineMode?: boolean;
             notifyCritical?: boolean;

@@ -1,7 +1,6 @@
 import { daysAgo, minutesAgo } from "../rng";
 import type { FlowNode, NetworkRequest, Workflow } from "../types";
 
-/** Default node layout for a workflow in the builder (React Flow coordinates). */
 export function defaultNodes(): FlowNode[] {
   return [
     { id: "trigger", kind: "trigger", x: 0, y: 0 },

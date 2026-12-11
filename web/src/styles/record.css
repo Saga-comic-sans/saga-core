@@ -1,5 +1,3 @@
-/* The medical record "paper" (Figma: Patient record › Medical record). Section titles
-   use the mono label style; tables match the treatment table. */
 .record-doc {
   font-size: 14px;
   line-height: 22px;
@@ -57,5 +55,4 @@
   main { padding: 0 !important; }
 }
 
-/* MapLibre containers should use the app font (marker labels are HTML). */
 .maplibregl-map { font: inherit !important; }

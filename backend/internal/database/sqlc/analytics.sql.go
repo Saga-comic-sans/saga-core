@@ -60,7 +60,6 @@ const analyticsDiagnoses = `-- name: AnalyticsDiagnoses :many
 SELECT diagnosis_code AS code, min(diagnosis_label)::text AS label, count(*)::int AS n
 FROM patients
 WHERE department_id = $1::text AND merged_into_id IS NULL AND diagnosis_code <> ''
-  AND home_peer_id = (SELECT id FROM peers WHERE is_self)
   AND admitted_at >= $2::timestamptz AND admitted_at < $3::timestamptz
 GROUP BY diagnosis_code
 ORDER BY n DESC, code
@@ -103,7 +102,6 @@ const analyticsFlow = `-- name: AnalyticsFlow :many
 SELECT status, count(*)::int AS n
 FROM patients
 WHERE department_id = $1::text AND merged_into_id IS NULL
-  AND home_peer_id = (SELECT id FROM peers WHERE is_self)
   AND status <> 'transfer'
   AND (status <> 'discharged' OR discharged_at >= $2::timestamptz)
 GROUP BY status
@@ -175,11 +173,9 @@ func (q *Queries) AnalyticsFunnel(ctx context.Context, arg AnalyticsFunnelParams
 }
 
 const analyticsMonthly = `-- name: AnalyticsMonthly :many
-
 SELECT EXTRACT(YEAR FROM admitted_at)::int AS yr, EXTRACT(MONTH FROM admitted_at)::int AS mon, count(*)::int AS n
 FROM patients
 WHERE department_id = $1::text AND merged_into_id IS NULL
-  AND home_peer_id = (SELECT id FROM peers WHERE is_self)
   AND admitted_at >= $2::timestamptz AND admitted_at < $3::timestamptz
 GROUP BY 1, 2
 `
@@ -196,8 +192,6 @@ type AnalyticsMonthlyRow struct {
 	N   int32
 }
 
-// Analytics module: department widgets, all read-only and bounded by the
-// department and a date range. "Self" is this node's peer row.
 func (q *Queries) AnalyticsMonthly(ctx context.Context, arg AnalyticsMonthlyParams) ([]AnalyticsMonthlyRow, error) {
 	rows, err := q.db.Query(ctx, analyticsMonthly, arg.Dept, arg.FromAt, arg.ToAt)
 	if err != nil {
@@ -249,8 +243,7 @@ SELECT bin, count(*)::int AS n FROM (
     SELECT greatest(1, ceil(extract(epoch FROM (coalesce(discharged_at, $1::timestamptz) - admitted_at)) / 86400))::int AS d
     FROM patients
     WHERE department_id = $2::text AND merged_into_id IS NULL
-      AND home_peer_id = (SELECT id FROM peers WHERE is_self)
-      AND admitted_at >= $3::timestamptz AND admitted_at < $4::timestamptz
+          AND admitted_at >= $3::timestamptz AND admitted_at < $4::timestamptz
   ) s
 ) b
 GROUP BY bin
@@ -298,7 +291,6 @@ SELECT regexp_replace("group", '^Beds · ', '')::text AS ward,
        (count(*) FILTER (WHERE status = 'in-use'))::int AS used, count(*)::int AS total
 FROM resources
 WHERE department_id = $1::text AND type = 'bed'
-  AND home_peer_id = (SELECT id FROM peers WHERE is_self)
 GROUP BY 1
 ORDER BY 1
 `
@@ -309,7 +301,6 @@ type AnalyticsWardsRow struct {
 	Total int32
 }
 
-// Bed groups read "Beds · Cardio B"; the ward is the part after the prefix.
 func (q *Queries) AnalyticsWards(ctx context.Context, dept string) ([]AnalyticsWardsRow, error) {
 	rows, err := q.db.Query(ctx, analyticsWards, dept)
 	if err != nil {
@@ -335,7 +326,6 @@ SELECT count(*)::int AS admissions,
        coalesce(avg(extract(epoch FROM (coalesce(discharged_at, $1::timestamptz) - admitted_at)) / 86400), 0)::float8 AS avg_stay_days
 FROM patients
 WHERE department_id = $2::text AND merged_into_id IS NULL
-  AND home_peer_id = (SELECT id FROM peers WHERE is_self)
   AND admitted_at >= $3::timestamptz AND admitted_at < $4::timestamptz
 `
 

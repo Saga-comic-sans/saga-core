@@ -11,14 +11,11 @@ import (
 	"github.com/hikiuzrx/saga/internal/node/domain"
 )
 
-// Files keeps attachments in one directory (FILES_DIR); it implements
-// patients.Blobs. Names on disk are made here, never taken from the client.
 type Files struct {
 	Dir string
 	IDs domain.IDs
 }
 
-// Save implements patients.Blobs.
 func (f Files) Save(_ context.Context, r io.Reader, max int64) (string, int64, []byte, error) {
 	if err := os.MkdirAll(f.Dir, 0o750); err != nil {
 		return "", 0, nil, err
@@ -40,7 +37,6 @@ func (f Files) Save(_ context.Context, r io.Reader, max int64) (string, int64, [
 	return path, n, h.Sum(nil), nil
 }
 
-// Open implements patients.Blobs.
 func (f Files) Open(_ context.Context, path string) (io.ReadCloser, error) {
 	file, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -49,7 +45,6 @@ func (f Files) Open(_ context.Context, path string) (io.ReadCloser, error) {
 	return file, err
 }
 
-// Remove implements patients.Blobs.
 func (f Files) Remove(_ context.Context, path string) error {
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err

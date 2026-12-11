@@ -35,20 +35,16 @@ function ToolButton({ icon: I, label, active, onPress }: { icon: Icon; label: st
   );
 }
 
-/** The live medical record (Figma: Patient record › Dossier). Autosaves to the node. */
-/** onTyping is called on every keystroke, so the presence heartbeat can say "editing". */
 export function Dossier({ patient, attending, onTyping }: { patient: Patient; attending?: Staff; onTyping?: () => void }) {
   const t = useT();
   const [view, setView] = useState("dossier");
   const save = useSaveRecord(patient.id);
   const { refetch } = usePatient(patient.id);
-  // The live version this editor's text builds on; sent as baseVersion, moved by every own save.
   const base = useRef(patient.recordVersion);
   const [isConflict, setConflict] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const isSaving = useRef(false);
 
-  // One save at a time, so each one builds on the version the previous one created.
   const flush = (e: { getHTML: () => string }) => {
     if (isSaving.current) {
       timer.current = setTimeout(() => flush(e), 400);
@@ -75,7 +71,6 @@ export function Dossier({ patient, attending, onTyping }: { patient: Patient; at
     content: patient.recordHtml,
     editable: !patient.recordSigned,
     editorProps: { attributes: { class: "record-doc", "aria-label": "Medical record" } },
-    // Only real edits save: TipTap also emits update for setEditable and similar calls.
     onUpdate: ({ editor: e, transaction }) => {
       if (!transaction.docChanged) return;
       onTyping?.();
@@ -85,8 +80,6 @@ export function Dossier({ patient, attending, onTyping }: { patient: Patient; at
   });
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  // A newer live version from elsewhere (a restore, another user's save after a reload) replaces the
-  // text; signing locks the editor. Own saves already moved `base`, so they do not reset the cursor.
   useEffect(() => {
     if (!editor) return;
     editor.setEditable(!patient.recordSigned && !isConflict, false);

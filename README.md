@@ -1,8 +1,14 @@
 # saga
 
 Distributed, local-first hospital management system. Each hospital runs its own
-stack (Go node, Vite + React web, PostgreSQL, NATS JetStream leaf, PD) and syncs with
-the others through a shared NATS hub over mTLS.
+stack (Go node, Vite + React web, PostgreSQL, NATS JetStream, PD). Nodes talk
+directly to each other over mTLS: live reads over gRPC, targeted sends over
+NATS JetStream. No node stores another node's records. See
+[docs/nats-architecture.md](docs/nats-architecture.md).
+
+> **Dev stack note.** The compose stack still links hospitals through a shared
+> NATS hub with leaf nodes. That is the suggested alternative design and will
+> be replaced by standalone NATS servers linked directly.
 
 > **Status: scaffolding.** Containers, networking, PKI and tooling are in
 > place. Business logic (outbox/inbox, consumers, gRPC services, Raft) comes

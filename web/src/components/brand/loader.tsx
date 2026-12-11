@@ -3,18 +3,9 @@ import { motion, useReducedMotion, type Transition } from "motion/react";
 import { cx } from "@/lib/cx";
 import { TILES, WORD_PATH, type TileKey } from "./logo";
 
-/* ---------------------------------------------------------------------------
- * Both loaders replay the Figma prototypes on the "logo animation" page with
- * their exact geometry and timings.
- * ------------------------------------------------------------------------- */
-
 const ORDER: TileKey[] = ["tl", "tr", "br", "bl"];
 const INK = "var(--foreground)";
 const GREEN = "var(--primary)";
-
-/* ----- SAGA / Loader (Figma 368:121) -----------------------------------------
- * The local node travels clockwise around the mark: each step the green tile
- * pops 4 units outward on its diagonal. 0.12 s hold, 0.28 s ease (.65,0,.35,1). */
 
 const LOOP: TileKey[] = ["tr", "br", "bl", "tl"];
 const POP: Record<TileKey, [number, number]> = { tl: [-4, -4], tr: [4, -4], br: [4, 4], bl: [-4, 4] };
@@ -47,17 +38,12 @@ export function MarkSpinner({ size = 32, className, label = "Loading" }: { size?
   );
 }
 
-/* ----- SAGA / Logo animation (Figma 368:90) ----------------------------------
- * Scatter → Assemble → Local node → Logo → Compact → Sync → Scatter.
- * Coordinates are the Figma frame's, in units of the 192 px mark (here 100). */
-
 type Step = "scatter" | "assemble" | "local" | "logo" | "compact" | "sync";
 const STEPS: Step[] = ["scatter", "assemble", "local", "logo", "compact", "sync"];
 
-/** Transition used to ENTER each step, and the hold before leaving it. */
 const ENTER: Record<Step, Transition> = {
   scatter: { duration: 0.45, ease: [0.7, 0, 0.84, 0] },
-  assemble: { type: "spring", stiffness: 100, damping: 15, mass: 1 }, // Figma "Gentle"
+  assemble: { type: "spring", stiffness: 100, damping: 15, mass: 1 },
   local: { duration: 0.3, ease: "easeOut" },
   logo: { duration: 0.7, ease: [0.16, 1, 0.3, 1] },
   compact: { duration: 0.5, ease: [0.65, 0, 0.35, 1] },
@@ -66,12 +52,10 @@ const ENTER: Record<Step, Transition> = {
 const HOLD: Record<Step, number> = { scatter: 0.3, assemble: 0.05, local: 0.15, logo: 1.8, compact: 0.1, sync: 0.35 };
 const ENTER_MS: Record<Step, number> = { scatter: 450, assemble: 800, local: 300, logo: 700, compact: 500, sync: 550 };
 
-// Scatter: tiles at half size, pushed 72/192 of the mark outward on their diagonal, invisible.
 const SCATTER: Record<TileKey, [number, number]> = { tl: [-37.5, -37.5], tr: [37.5, -37.5], br: [37.5, 37.5], bl: [-37.5, 37.5] };
 
-// Logo lockup geometry from the Figma frame (mark 192 px → 100 units).
 const U = 100 / 192;
-const LOCKUP_W = 697.85 * U; // mark left edge in "Logo" to wordmark right edge
+const LOCKUP_W = 697.85 * U;
 const MARK_CENTERED_X = 252.92 * U;
 const WORD_X = 265.04 * U;
 const WORD_W = 432.81 * U;
@@ -85,7 +69,7 @@ export function LogoAnimation({ width = 280, loop = true, className }: { width?:
 
   useEffect(() => {
     if (reduce) return;
-    if (!loop && step === "logo") return; // play once: settle on the full logo
+    if (!loop && step === "logo") return;
     const ms = (step === "scatter" && i === 0 ? 0 : ENTER_MS[step]) + HOLD[step] * 1000;
     const id = setTimeout(() => setI((n) => (n + 1) % STEPS.length), ms);
     return () => clearTimeout(id);
@@ -148,7 +132,6 @@ function WordPath() {
   return <path d={WORD_PATH} fill="currentColor" />;
 }
 
-/** Full-screen boot loader: the Figma logo animation on Snow, with boot steps. */
 const BOOT = ["Starting node-03", "Opening the local database", "Joining the hospital network", "Syncing with 6 hospitals"];
 
 export function SplashScreen({ message }: { message?: string }) {
@@ -168,7 +151,6 @@ export function SplashScreen({ message }: { message?: string }) {
   );
 }
 
-/** Centred loader for route-level waits (Figma "SAGA / Loader"). */
 export function PageLoader({ label = "Loading" }: { label?: string }) {
   return (
     <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4">

@@ -11,7 +11,6 @@ import { isApiError } from "@/shared/api/errors";
 import { useAddVital } from "../api/mutations";
 import type { RecordEvent, Vital } from "../types";
 
-/** Usual vitals: picking one fills its unit and normal range. */
 const PRESETS: Record<string, { unit: string; range: string }> = {
   "Heart rate": { unit: "bpm", range: "60–100" },
   "Blood pressure": { unit: "mmHg", range: "90–140" },
@@ -20,7 +19,6 @@ const PRESETS: Record<string, { unit: string; range: string }> = {
   "Respiratory rate": { unit: "/min", range: "12–20" },
 };
 
-/** Vital signs (Figma: SAGA / Hospital components › Vital sign). Values in Geist Mono so they line up. */
 export function Vitals({ patientId, vitals, canEdit }: { patientId: string; vitals: Vital[]; canEdit: boolean }) {
   const t = useT();
   const [isAdding, setAdding] = useState(false);

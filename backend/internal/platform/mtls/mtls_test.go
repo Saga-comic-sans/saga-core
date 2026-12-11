@@ -11,8 +11,6 @@ import (
 	"time"
 )
 
-// handshake runs one TLS handshake over loopback TCP and returns the server
-// and client errors plus what the server saw of the peer.
 func handshake(t *testing.T, server, client *tls.Config) (serverErr, clientErr error, peer *x509.Certificate) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -38,7 +36,7 @@ func handshake(t *testing.T, server, client *tls.Config) (serverErr, clientErr e
 		err = tc.Handshake()
 		var p *x509.Certificate
 		if err == nil {
-			// Read until the client closes so a client-side rejection surfaces.
+
 			_, _ = tc.Read(make([]byte, 1))
 			if certs := tc.ConnectionState().PeerCertificates; len(certs) > 0 {
 				p = certs[0]
@@ -55,8 +53,7 @@ func handshake(t *testing.T, server, client *tls.Config) (serverErr, clientErr e
 	tc := tls.Client(conn, client)
 	clientErr = tc.Handshake()
 	if clientErr == nil {
-		// In TLS 1.3 the server checks the client certificate after the
-		// client's handshake returns; a read surfaces its alert.
+
 		_ = tc.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
 		if _, err := tc.Read(make([]byte, 1)); err != nil && !isTimeout(err) {
 			clientErr = err
@@ -107,18 +104,16 @@ func TestHandshake(t *testing.T) {
 
 	otherRoot := newRoot(t)
 	otherCA := newIntermediate(t, otherRoot, "node-b")
-	// Signed under another root, but trusting the real one: the server must reject it.
+
 	leafForeign, keyForeign := newLeaf(t, otherCA, leafSpec{node: "node-b", service: "grpc"})
 	foreignB := writeService(t, t.TempDir(), root, leafForeign, keyForeign, otherCA)
-	// Valid cert, but trusting another root: the client must reject the server.
+
 	leafTrust, keyTrust := newLeaf(t, caB, leafSpec{node: "node-b", service: "grpc"})
 	trustsOther := writeService(t, t.TempDir(), otherRoot, leafTrust, keyTrust, caB)
 
-	// node-b presents its leaf without the intermediate: peers only have the root.
 	leafB, keyB := newLeaf(t, caB, leafSpec{node: "node-b", service: "grpc"})
 	noIntermediate := writeService(t, t.TempDir(), root, leafB, keyB)
 
-	// node-a's intermediate signs a name outside node-a.saga.
 	evilLeaf, evilKey := newLeaf(t, caA, leafSpec{node: "node-b", service: "grpc"})
 	constraintViolation := writeService(t, t.TempDir(), root, evilLeaf, evilKey, caA)
 
@@ -294,7 +289,6 @@ func TestHotReload(t *testing.T) {
 		t.Fatal("first certificate not served")
 	}
 
-	// Renewal rewrites both files; a later mtime triggers the reload.
 	second, secondKey := newLeaf(t, caA, leafSpec{node: "node-a", service: "grpc"})
 	writeService(t, dir, root, second, secondKey, caA)
 	later := time.Now().Add(time.Minute)
@@ -310,7 +304,6 @@ func TestHotReload(t *testing.T) {
 		t.Fatalf("handshake after reload: server %v, client %v", serverErr, clientErr)
 	}
 
-	// A broken rewrite keeps the last good pair.
 	writeFile(t, f.key, []byte("garbage"))
 	afterBreak := later.Add(time.Minute)
 	if err := os.Chtimes(f.key, afterBreak, afterBreak); err != nil {

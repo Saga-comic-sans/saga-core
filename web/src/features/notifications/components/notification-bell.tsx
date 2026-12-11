@@ -12,7 +12,6 @@ import type { Notification } from "../types";
 
 const KIND_ICON = { request: FlowArrowIcon, alert: WarningCircleIcon, record: NotePencilIcon, sync: ShareNetworkIcon, system: ClockCounterClockwiseIcon } as const;
 
-/** Header bell: the member's own and node-wide notifications, refreshed live by the event stream. */
 export function NotificationBell() {
   const t = useT();
   const { data, isLoading, isError, refetch } = useNotifications();

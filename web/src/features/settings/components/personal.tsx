@@ -20,7 +20,6 @@ export function ProfileSettings() {
   const { locale, setLocale } = useLocale();
   const [form, setForm] = useState({ name: "", title: "", email: "", phone: "", locale: "en" as Locale });
   useEffect(() => {
-    // The interface language lives on this device (it can be picked before sign-in).
     if (me) setForm({ name: me.name, title: me.title, email: me.email, phone: me.phone, locale });
   }, [me, locale]);
   if (isError) return <ErrorState onRetry={() => refetch()} />;

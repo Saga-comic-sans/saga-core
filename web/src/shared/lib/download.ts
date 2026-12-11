@@ -1,4 +1,3 @@
-/** Hand a blob to the browser as a file download. */
 export function downloadBlob(filename: string, blob: Blob): void {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -7,7 +6,6 @@ export function downloadBlob(filename: string, blob: Blob): void {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-/** Build and download a CSV in the browser (export buttons, templates). */
 export function downloadCsv(filename: string, rows: (string | number | null | undefined)[][]): void {
   const esc = (v: string | number | null | undefined) => {
     const s = v == null ? "" : String(v);

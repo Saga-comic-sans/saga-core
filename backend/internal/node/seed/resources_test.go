@@ -5,9 +5,6 @@ import (
 	"testing"
 )
 
-// The expected rows come from running seedResources() of
-// web/src/mocks/seed/resources.ts; the generator runs in the same order, so a
-// later row only matches when every earlier draw did.
 func TestMockResourcesMatchTheMocks(t *testing.T) {
 	t.Parallel()
 	list := mockResources()
