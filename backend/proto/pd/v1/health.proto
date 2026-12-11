@@ -8,6 +8,8 @@ service PDService {
   rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
   rpc Status(StatusRequest) returns (StatusResponse);
   rpc Members(MembersRequest) returns (MembersResponse);
+  rpc Join(JoinRequest) returns (JoinResponse);
+  rpc UpdateProfile(UpdateProfileRequest) returns (UpdateProfileResponse);
 }
 
 message PingRequest {}
@@ -60,10 +62,50 @@ message MembersRequest {
   Consistency consistency = 1;
 }
 
+message Profile {
+  string name = 1;
+  string city = 2;
+  double lat = 3;
+  double lng = 4;
+}
+
 message Member {
   uint64 raft_id = 1;
   string node_id = 2;
   string addr = 3;
+  string grpc_addr = 4;
+  string nats_url = 5;
+  string backup_addr = 6;
+  Profile profile = 7;
+  string status = 8;
+  bool voter = 9;
+  string ca_fingerprint = 10;
+  int64 lease_expires_unix_ms = 11;
+  bool down = 12;
+}
+
+message JoinRequest {
+  string node_id = 1;
+  string pd_addr = 2;
+  string grpc_addr = 3;
+  string nats_url = 4;
+  string backup_addr = 5;
+  Profile profile = 6;
+  repeated bytes forwarded_chain = 7;
+}
+
+message JoinResponse {
+  repeated Member members = 1;
+  uint64 applied_index = 2;
+}
+
+message UpdateProfileRequest {
+  string node_id = 1;
+  Profile profile = 2;
+}
+
+message UpdateProfileResponse {
+  uint64 index = 1;
 }
 
 message MembersResponse {

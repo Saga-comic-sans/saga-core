@@ -101,33 +101,31 @@ func TestLoadNode(t *testing.T) {
 	}
 }
 
-func TestParsePDPeers(t *testing.T) {
+func TestParseSeeds(t *testing.T) {
 	t.Parallel()
-	ok := "node-a=pd.node-a.saga:7000,node-b=pd.node-b.saga:7000,node-c=pd.node-c.saga:7000"
 	tests := []struct {
-		name, in, self, wantErr string
-		want                    int
+		name, in, wantErr string
+		want              []Seed
 	}{
-		{name: "three members", in: ok, self: "node-a", want: 3},
-		{name: "self missing", in: ok, self: "node-d", wantErr: "this node"},
-		{name: "two members", in: "node-a=a:1,node-b=b:1", self: "node-a", wantErr: "at least 3"},
-		{name: "duplicate", in: ok + ",node-a=x:1", self: "node-a", wantErr: "twice"},
-		{name: "bad id", in: "Node=a:1,node-b=b:1,node-c=c:1", self: "node-b", wantErr: "does not match"},
-		{name: "missing port", in: "node-a=a,node-b=b:1,node-c=c:1", self: "node-a", wantErr: "node-a"},
-		{name: "missing =", in: "node-a a:1", self: "node-a", wantErr: "want"},
+		{name: "empty", in: ""},
+		{name: "dns names", in: "pd.node-a.saga:7000, pd.node-b.saga:7000", want: []Seed{{"node-a", "pd.node-a.saga:7000"}, {"node-b", "pd.node-b.saga:7000"}}},
+		{name: "node=addr", in: "node-c=10.0.0.3:7000", want: []Seed{{"node-c", "10.0.0.3:7000"}}},
+		{name: "bare ip", in: "10.0.0.3:7000", wantErr: "pd.<node>.saga"},
+		{name: "bad node", in: "Node=10.0.0.3:7000", wantErr: "does not match"},
+		{name: "no port", in: "pd.node-a.saga", wantErr: "missing port"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := ParsePDPeers(tt.in, tt.self)
+			got, err := ParseSeeds(tt.in)
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("err = %v, want %q", err, tt.wantErr)
 				}
 				return
 			}
-			if err != nil || len(got) != tt.want {
-				t.Fatalf("got %v, %v", got, err)
+			if err != nil || !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("got %v, %v; want %v", got, err, tt.want)
 			}
 		})
 	}

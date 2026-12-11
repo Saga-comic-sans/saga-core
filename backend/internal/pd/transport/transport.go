@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -47,15 +48,18 @@ type Peer struct {
 type TLSFiles struct{ Cert, Key, Root string }
 
 type Config struct {
-	Self   Peer
-	Peers  []Peer
-	TLS    TLSFiles
-	Raft   Raft
-	Logger *slog.Logger
+	Self       Peer
+	Peers      []Peer
+	TLS        TLSFiles
+	Raft       Raft
+	Logger     *slog.Logger
+	Revocation mtls.RevocationChecker
 }
 
 type Transport struct {
 	cfg   Config
+	mu    sync.RWMutex
+	ctx   context.Context
 	peers map[uint64]*peerLink
 }
 
@@ -67,6 +71,7 @@ type peerLink struct {
 	conn      atomic.Pointer[grpc.ClientConn]
 	t         *Transport
 	log       *slog.Logger
+	cancel    context.CancelFunc
 
 	sent     atomic.Uint64
 	acked    atomic.Uint64
@@ -83,25 +88,62 @@ type PeerStats struct {
 }
 
 func New(cfg Config) *Transport {
-	t := &Transport{cfg: cfg, peers: map[uint64]*peerLink{}}
-	for _, p := range cfg.Peers {
-		if p.RaftID == cfg.Self.RaftID {
-			continue
-		}
-		t.peers[p.RaftID] = &peerLink{peer: p, queue: make(chan *raftpb.Message, queueSize), t: t, log: cfg.Logger.With("peer", p.NodeID)}
-	}
-	return t
+	return &Transport{cfg: cfg, peers: map[uint64]*peerLink{}}
 }
 
 func (t *Transport) Start(ctx context.Context) {
-	for _, p := range t.peers {
-		go p.run(ctx)
+	t.mu.Lock()
+	t.ctx = ctx
+	t.mu.Unlock()
+	t.SetPeers(t.cfg.Peers)
+}
+
+func (t *Transport) SetPeers(peers []Peer) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.ctx == nil {
+		t.cfg.Peers = peers
+		return
 	}
+	want := map[uint64]Peer{}
+	for _, p := range peers {
+		if p.RaftID != t.cfg.Self.RaftID && p.Addr != "" {
+			want[p.RaftID] = p
+		}
+	}
+	for id, link := range t.peers {
+		if np, ok := want[id]; !ok || np.Addr != link.peer.Addr {
+			link.cancel()
+			delete(t.peers, id)
+		}
+	}
+	for id, p := range want {
+		if _, ok := t.peers[id]; ok {
+			continue
+		}
+		ctx, cancel := context.WithCancel(t.ctx)
+		link := &peerLink{peer: p, queue: make(chan *raftpb.Message, queueSize), t: t, log: t.cfg.Logger.With("peer", p.NodeID), cancel: cancel}
+		t.peers[id] = link
+		go link.run(ctx)
+	}
+}
+
+func (t *Transport) Lookup(node string) (uint64, bool) {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	for id, l := range t.peers {
+		if l.peer.NodeID == node {
+			return id, true
+		}
+	}
+	return 0, false
 }
 
 func (t *Transport) Send(msgs []*raftpb.Message) {
 	for _, m := range msgs {
+		t.mu.RLock()
 		p, ok := t.peers[m.GetTo()]
+		t.mu.RUnlock()
 		if !ok {
 			continue
 		}
@@ -119,6 +161,8 @@ func (t *Transport) Send(msgs []*raftpb.Message) {
 }
 
 func (t *Transport) Reachable() map[string]bool {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
 	out := map[string]bool{}
 	for _, p := range t.peers {
 		out[p.peer.NodeID] = p.isReachable()
@@ -127,6 +171,8 @@ func (t *Transport) Reachable() map[string]bool {
 }
 
 func (t *Transport) Stats() map[string]PeerStats {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
 	out := map[string]PeerStats{}
 	for _, p := range t.peers {
 		st := PeerStats{Reachable: p.isReachable(), Sent: p.sent.Load(), Acked: p.acked.Load(), Sessions: p.sessions.Load()}
@@ -192,12 +238,11 @@ func (p *peerLink) run(ctx context.Context) {
 }
 
 func (p *peerLink) session(ctx context.Context) error {
-	host, _, err := net.SplitHostPort(p.peer.Addr)
-	if err != nil {
+	if _, _, err := net.SplitHostPort(p.peer.Addr); err != nil {
 		return err
 	}
 	f := p.t.cfg.TLS
-	tlsCfg, err := mtls.ClientConfig(f.Cert, f.Key, f.Root, host, mtls.WithPeerCheck(mtls.RequireService("pd")))
+	tlsCfg, err := mtls.ClientConfig(f.Cert, f.Key, f.Root, ServerName(p.peer.NodeID), p.t.clientOptions()...)
 	if err != nil {
 		return err
 	}
@@ -306,17 +351,23 @@ func send(stream pdv1.RaftService_StreamClient, m *raftpb.Message) error {
 
 type Server struct {
 	pdv1.UnimplementedRaftServiceServer
-	raft    Raft
-	members map[string]uint64
-	log     *slog.Logger
+	raft   Raft
+	lookup func(node string) (uint64, bool)
+	log    *slog.Logger
 }
 
-func NewServer(r Raft, peers []Peer, logger *slog.Logger) *Server {
-	m := map[string]uint64{}
-	for _, p := range peers {
-		m[p.NodeID] = p.RaftID
+func NewServer(r Raft, lookup func(node string) (uint64, bool), logger *slog.Logger) *Server {
+	return &Server{raft: r, lookup: lookup, log: logger}
+}
+
+func ServerName(node string) string { return "pd." + node + ".saga" }
+
+func (t *Transport) clientOptions() []mtls.Option {
+	opts := []mtls.Option{mtls.WithPeerCheck(mtls.RequireService("pd"))}
+	if t.cfg.Revocation != nil {
+		opts = append(opts, mtls.WithRevocation(t.cfg.Revocation))
 	}
-	return &Server{raft: r, members: m, log: logger}
+	return opts
 }
 
 func (s *Server) Stream(stream pdv1.RaftService_StreamServer) error {
@@ -414,15 +465,19 @@ func (s *Server) identify(ctx context.Context) (uint64, error) {
 	if svc != "pd" {
 		return 0, status.Errorf(codes.PermissionDenied, "%s/%s may not join the raft stream", node, svc)
 	}
-	id, ok := s.members[node]
+	id, ok := s.lookup(node)
 	if !ok {
 		return 0, status.Errorf(codes.PermissionDenied, "%s is not a member", node)
 	}
 	return id, nil
 }
 
-func ServerCredentials(f TLSFiles) (credentials.TransportCredentials, error) {
-	cfg, err := mtls.ServerConfig(f.Cert, f.Key, f.Root, mtls.WithPeerCheck(mtls.RequireService("pd", "grpc")))
+func ServerCredentials(f TLSFiles, rev mtls.RevocationChecker) (credentials.TransportCredentials, error) {
+	opts := []mtls.Option{mtls.WithPeerCheck(mtls.RequireService("pd", "grpc"))}
+	if rev != nil {
+		opts = append(opts, mtls.WithRevocation(rev))
+	}
+	cfg, err := mtls.ServerConfig(f.Cert, f.Key, f.Root, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("pd tls: %w", err)
 	}

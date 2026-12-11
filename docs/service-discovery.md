@@ -5,12 +5,12 @@ are in [pki-and-mtls.md](pki-and-mtls.md), joining and removal in
 [node-lifecycle.md](node-lifecycle.md), and network layers in
 [networking.md](networking.md).
 
-> **Status.** Implemented: the Raft core with a **static** 3-voter cluster
-> (node-a, node-b, node-c), durable WAL and snapshots, the mTLS gRPC transport,
-> a versioned FSM (members and a config store) and the admin API; see
-> [PD internals](#pd-internals). **Planned:** member records with addresses and
-> status beyond the static list, leases, watches, the revocation list and
-> dynamic membership (PD-2 #29, PD-3 #30).
+> **Status.** Implemented: the Raft core (#33) with durable WAL and snapshots,
+> the mTLS gRPC transport and a versioned FSM; dynamic membership (#29):
+> bootstrap, join through seeds, learners and voters, member records with
+> addresses, profiles and leases, the revocation list and the admin endpoints;
+> see [PD internals](#pd-internals) and [node-lifecycle.md](node-lifecycle.md).
+> **Planned:** watches and nodes reading PD (PD-3 #30).
 
 ## Purpose
 
@@ -25,7 +25,7 @@ PD is never on the data path. Events go over NATS and reads go over gRPC,
 directly between nodes. PD only tells a node where those peers are and whether
 they may be trusted.
 
-## PD (Planned)
+## PD
 
 - One PD per node, as a separate process or container.
 - PD instances form a Raft cluster using `go.etcd.io/raft/v3`, with PreVote and
@@ -61,7 +61,7 @@ voters tolerate 1 failure; 5 voters tolerate 2.
 
 ## PD internals
 
-`cmd/pd` with `internal/pd/{raftnode,transport,fsm,api}`, on `go.etcd.io/raft/v3`
+`cmd/pd` with `internal/pd/{server,raftnode,transport,fsm,api}`, on `go.etcd.io/raft/v3`
 and etcd's `wal` and `snap` packages, following `contrib/raftexample`.
 
 ### Storage
@@ -71,11 +71,13 @@ and etcd's `wal` and `snap` packages, following `contrib/raftexample`.
 | `PD_DATA_DIR/raft-id` | The Raft id, derived from the node id (FNV-64a) on first start and checked on every restart; a data dir from another node is refused |
 | `PD_DATA_DIR/wal/` | etcd WAL: HardState and entries, fsynced before anything is sent |
 | `PD_DATA_DIR/snap/` | etcd snapshots: the whole FSM state at an applied index; the last 3 are kept |
+| `PD_DATA_DIR/peers.json` | Last known peer addresses, used by the transport after a restart until the log is replayed |
 
 On start PD loads the newest snapshot the WAL knows, replays the WAL, restores
 HardState and entries into `raft.MemoryStorage` and the FSM from the snapshot.
-A first start (no WAL) starts the static cluster from `PD_INITIAL_PEERS`; later
-starts restart from the saved state.
+A first start (no WAL) either bootstraps a one-voter cluster or joins through
+seeds ([startup decision](node-lifecycle.md#startup-decision)); later starts
+restart from the saved state.
 
 ### Ready loop
 
@@ -88,15 +90,18 @@ One goroutine (`raftnode.Node.Run`) handles each `Ready` in this order:
 3. append the entries to `MemoryStorage`;
 4. send the messages;
 5. apply committed entries: normal entries to the FSM (waking the proposer),
-   configuration changes to Raft and the members map;
+   configuration changes (`ConfChange` and `ConfChangeV2`) to Raft and the
+   member records, then update the transport's peers;
 6. `Advance`.
 
 ### Transport
 
 - gRPC `RaftService.Stream`, one bidirectional stream per peer, mTLS with the
   `pd` certificates (`pd.<node>.saga`). A stream is accepted only from a `pd`
-  certificate of a member, and every message's sender must be the Raft id
-  derived from that certificate.
+  certificate that is not revoked or removed, and every message's sender must
+  be the Raft id derived from that certificate.
+- Peers are dynamic: the set of outgoing links follows the approved members
+  after every configuration change or snapshot.
 - One bounded outgoing queue per peer. A full queue, or a peer whose stream is
   down, drops the message and reports the peer unreachable; Raft retransmits.
 - The receiver acknowledges delivery about every 250 ms; a stream whose
@@ -112,8 +117,14 @@ One goroutine (`raftnode.Node.Run`) handles each `Ready` in this order:
   so old logs stay readable as commands are added.
 - Apply is deterministic: no clock, no randomness; the snapshot is JSON with
   sorted keys.
-- State: the members (from the configuration-change entries of the static
-  cluster) and a `config` key/value store (`SetConfig`).
+- State: the member records (written by configuration changes, whose context
+  carries the record), the revocation list (intermediate fingerprint → node),
+  ownership transfers and a `config` key/value store.
+- Commands: `set_config`, `renew_lease`, `update_profile`, `revoke`,
+  `decommission` (all version 1).
+- Membership changes are Raft `ConfChangeV2` proposals. A change Raft ignores
+  (another one is still pending, e.g. leaving a joint configuration) is
+  proposed again with the same request id until it is applied.
 
 ### Consistency
 
@@ -139,8 +150,23 @@ when it returns, and a leader without a majority steps down.
 
 | Interface | Endpoints |
 |---|---|
-| gRPC `PDService` (`PD_ADDR`, `:7000`; certificates `pd` or `grpc`) | `SetConfig`, `GetConfig(consistency)`, `Status`, `Members`, `Ping` |
-| HTTP (`HTTP_ADDR`, `:7080`) | `GET /healthz`, `GET /status` (id, role, leader, term, commit/applied/snapshot index, per-peer reachability and stream counters), `GET /members` |
+| gRPC `PDService` (`PD_ADDR`, `:7000`; certificates `pd` or `grpc`) | `SetConfig`, `GetConfig(consistency)`, `Status`, `Members`, `Ping`, `Join` (`pd` certificate), `UpdateProfile` (own node only) |
+| HTTP (`HTTP_ADDR`, `:7080`) | `GET /healthz`, `GET /status` (id, role, leader, term, commit/applied/snapshot index, voters, learners, per-peer reachability and stream counters), `GET /members` (records with `down`, transfers) |
+| HTTPS admin (`PD_ADMIN_ADDR`, `:7443`; admin certificate) | `POST /members/{id}/promote`, `/demote`, `/revoke`, `/decommission` ([node-lifecycle.md](node-lifecycle.md#admin-endpoints)) |
+
+### Configuration
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PD_BOOTSTRAP` | `false` | Create a new cluster on a first start |
+| `PD_SEEDS` | | Seeds, `pd.<node>.saga:<port>` or `<node>=<host:port>`, comma separated; wins over the file |
+| `PD_SEEDS_FILE` | | `seeds.json` from the admission bundle |
+| `PD_JOIN_TIMEOUT` | `2m` | Give up joining after this |
+| `PD_ADVERTISE_ADDR` | `pd.<node>.saga:<port of PD_ADDR>` | Address other PDs dial |
+| `PD_ADMIN_ADDR` | `:7443` | Admin listener |
+| `PD_LEASE_INTERVAL`, `PD_LEASE_TTL` | `10s`, `30s` | Lease renewal and expiry |
+| `PD_NODE_GRPC_ADDR`, `PD_NODE_NATS_URL`, `PD_BACKUP_ADDR` | | Addresses recorded at join |
+| `PD_PROFILE_NAME`, `PD_PROFILE_CITY`, `PD_PROFILE_LAT`, `PD_PROFILE_LNG` | | Profile recorded at join |
 
 ## Member record
 
@@ -148,25 +174,30 @@ PD stores one record per node. Example:
 
 ```json
 {
+  "raft_id": 16615784268835639404,
   "node_id": "node-4",
-  "grpc_addr": "grpc.node-4.saga:<port>",
-  "nats_addr": "nats.node-4.saga:<port>",
-  "pd_addr": "pd.node-4.saga:<port>",
-  "ca_fingerprint": "sha256:<fingerprint of node-4's intermediate certificate>",
+  "addr": "pd.node-4.saga:7000",
+  "grpc_addr": "grpc.node-4.saga:9090",
+  "nats_url": "tls://nats.node-4.saga:4222",
+  "backup_addr": "",
+  "profile": {"name": "Hospital 4", "city": "Oran", "lat": 35.69, "lng": -0.63},
   "status": "approved",
-  "lease_expires_at": "2026-12-11T10:15:30Z"
+  "voter": false,
+  "ca_fingerprint": "<sha256 of node-4's intermediate certificate, hex>",
+  "lease_expires_unix_ms": 1797012121516,
+  "down": false
 }
 ```
 
 | Field | Meaning |
 |---|---|
-| `node_id` | Node identifier, must match the name in its certificate |
-| `grpc_addr`, `nats_addr`, `pd_addr` | Addresses peers dial for each service |
+| `node_id`, `raft_id` | Node identifier (must match its certificate) and the Raft id derived from it |
+| `addr`, `grpc_addr`, `nats_url`, `backup_addr` | Addresses peers dial for each service |
+| `profile` | Name, city and coordinates; changed only by the node itself |
+| `status` | `approved`, `revoked` or `removed` |
+| `voter` | Voter or learner |
 | `ca_fingerprint` | Fingerprint of the node's intermediate CA certificate |
-| `status` | `approved` or `revoked` |
-| `lease_expires_at` | When the node's liveness lease expires |
-
-Host names in the example are illustrative; ports are not decided.
+| `lease_expires_unix_ms`, `down` | Lease expiry; `down` is computed when read, never stored |
 
 ## Liveness
 

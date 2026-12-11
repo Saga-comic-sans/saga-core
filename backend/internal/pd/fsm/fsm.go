@@ -9,13 +9,28 @@ import (
 	"github.com/hikiuzrx/saga/pkg/json"
 )
 
-const TypeSetConfig = "set_config"
+const (
+	TypeSetConfig     = "set_config"
+	TypeRenewLease    = "renew_lease"
+	TypeUpdateProfile = "update_profile"
+	TypeRevoke        = "revoke"
+	TypeDecommission  = "decommission"
+)
 
-var Versions = map[string]int{TypeSetConfig: 1}
+const (
+	StatusApproved = "approved"
+	StatusRevoked  = "revoked"
+	StatusRemoved  = "removed"
+)
+
+var Versions = map[string]int{
+	TypeSetConfig: 1, TypeRenewLease: 1, TypeUpdateProfile: 1, TypeRevoke: 1, TypeDecommission: 1,
+}
 
 var (
 	ErrUnknownCommand = errors.New("fsm: unknown command type or version")
 	ErrInvalidCommand = errors.New("fsm: invalid command")
+	ErrUnknownMember  = errors.New("fsm: unknown member")
 )
 
 type Command struct {
@@ -30,10 +45,51 @@ type SetConfig struct {
 	Value string `json:"value"`
 }
 
-type Member struct {
-	RaftID uint64 `json:"raft_id"`
+type RenewLease struct {
+	NodeID        string `json:"node_id"`
+	RenewedUnixMs int64  `json:"renewed_unix_ms"`
+	TTLMs         int64  `json:"ttl_ms"`
+}
+
+type UpdateProfile struct {
+	NodeID  string  `json:"node_id"`
+	Profile Profile `json:"profile"`
+}
+
+type Revoke struct {
 	NodeID string `json:"node_id"`
-	Addr   string `json:"addr"`
+}
+
+type Decommission struct {
+	NodeID   string `json:"node_id"`
+	NewOwner string `json:"new_owner"`
+}
+
+type Profile struct {
+	Name string  `json:"name"`
+	City string  `json:"city"`
+	Lat  float64 `json:"lat"`
+	Lng  float64 `json:"lng"`
+}
+
+type Member struct {
+	RaftID             uint64  `json:"raft_id"`
+	NodeID             string  `json:"node_id"`
+	Addr               string  `json:"addr"`
+	GRPCAddr           string  `json:"grpc_addr,omitempty"`
+	NATSURL            string  `json:"nats_url,omitempty"`
+	BackupAddr         string  `json:"backup_addr,omitempty"`
+	Profile            Profile `json:"profile"`
+	Status             string  `json:"status"`
+	Voter              bool    `json:"voter"`
+	CAFingerprint      string  `json:"ca_fingerprint,omitempty"`
+	LeaseExpiresUnixMs int64   `json:"lease_expires_unix_ms"`
+}
+
+type Transfer struct {
+	From  string `json:"from"`
+	To    string `json:"to"`
+	Index uint64 `json:"index"`
 }
 
 type Result struct {
@@ -47,28 +103,59 @@ func Validate(c Command) error {
 	if !ok || v != c.Version {
 		return fmt.Errorf("%w: %s v%d", ErrUnknownCommand, c.Type, c.Version)
 	}
+	bad := func(what string) error { return fmt.Errorf("%w: %s", ErrInvalidCommand, what) }
 	switch c.Type {
 	case TypeSetConfig:
 		var p SetConfig
-		if err := json.Unmarshal(c.Payload, &p); err != nil || p.Key == "" {
-			return fmt.Errorf("%w: set_config needs a key", ErrInvalidCommand)
+		if json.Unmarshal(c.Payload, &p) != nil || p.Key == "" {
+			return bad("set_config needs a key")
+		}
+	case TypeRenewLease:
+		var p RenewLease
+		if json.Unmarshal(c.Payload, &p) != nil || p.NodeID == "" || p.TTLMs <= 0 {
+			return bad("renew_lease needs a node and a ttl")
+		}
+	case TypeUpdateProfile:
+		var p UpdateProfile
+		if json.Unmarshal(c.Payload, &p) != nil || p.NodeID == "" {
+			return bad("update_profile needs a node")
+		}
+	case TypeRevoke:
+		var p Revoke
+		if json.Unmarshal(c.Payload, &p) != nil || p.NodeID == "" {
+			return bad("revoke needs a node")
+		}
+	case TypeDecommission:
+		var p Decommission
+		if json.Unmarshal(c.Payload, &p) != nil || p.NodeID == "" || p.NewOwner == "" || p.NewOwner == p.NodeID {
+			return bad("decommission needs a node and a different new owner")
 		}
 	}
 	return nil
 }
 
-func NewSetConfig(key, value string) (Command, error) {
-	payload, err := json.Marshal(SetConfig{Key: key, Value: value})
+func NewCommand(typ string, payload any) (Command, error) {
+	b, err := json.Marshal(payload)
 	if err != nil {
 		return Command{}, err
 	}
-	return Command{Type: TypeSetConfig, Version: Versions[TypeSetConfig], Payload: payload}, nil
+	return Command{Type: typ, Version: Versions[typ], Payload: b}, nil
+}
+
+func NewSetConfig(key, value string) (Command, error) {
+	return NewCommand(TypeSetConfig, SetConfig{Key: key, Value: value})
 }
 
 type state struct {
-	Applied uint64            `json:"applied"`
-	Members map[string]Member `json:"members"`
-	Config  map[string]string `json:"config"`
+	Applied   uint64            `json:"applied"`
+	Members   map[string]Member `json:"members"`
+	Config    map[string]string `json:"config"`
+	Revoked   map[string]string `json:"revoked"`
+	Transfers []Transfer        `json:"transfers"`
+}
+
+func newState() state {
+	return state{Members: map[string]Member{}, Config: map[string]string{}, Revoked: map[string]string{}}
 }
 
 type FSM struct {
@@ -76,9 +163,7 @@ type FSM struct {
 	s  state
 }
 
-func New() *FSM {
-	return &FSM{s: state{Members: map[string]Member{}, Config: map[string]string{}}}
-}
+func New() *FSM { return &FSM{s: newState()} }
 
 func (f *FSM) Apply(index uint64, data []byte) (Result, error) {
 	f.mu.Lock()
@@ -94,14 +179,61 @@ func (f *FSM) Apply(index uint64, data []byte) (Result, error) {
 	if err := Validate(c); err != nil {
 		return Result{Index: index}, err
 	}
+	res := Result{Index: index}
 	switch c.Type {
 	case TypeSetConfig:
 		var p SetConfig
 		_ = json.Unmarshal(c.Payload, &p)
 		f.s.Config[p.Key] = p.Value
-		return Result{Index: index, Key: p.Key, Value: p.Value}, nil
+		res.Key, res.Value = p.Key, p.Value
+	case TypeRenewLease:
+		var p RenewLease
+		_ = json.Unmarshal(c.Payload, &p)
+		m, ok := f.s.Members[p.NodeID]
+		if !ok || m.Status != StatusApproved {
+			return res, fmt.Errorf("%w %q", ErrUnknownMember, p.NodeID)
+		}
+		if exp := p.RenewedUnixMs + p.TTLMs; exp > m.LeaseExpiresUnixMs {
+			m.LeaseExpiresUnixMs = exp
+		}
+		f.s.Members[p.NodeID] = m
+	case TypeUpdateProfile:
+		var p UpdateProfile
+		_ = json.Unmarshal(c.Payload, &p)
+		m, ok := f.s.Members[p.NodeID]
+		if !ok || m.Status != StatusApproved {
+			return res, fmt.Errorf("%w %q", ErrUnknownMember, p.NodeID)
+		}
+		m.Profile = p.Profile
+		f.s.Members[p.NodeID] = m
+	case TypeRevoke:
+		var p Revoke
+		_ = json.Unmarshal(c.Payload, &p)
+		if err := f.revoke(p.NodeID, StatusRevoked); err != nil {
+			return res, err
+		}
+	case TypeDecommission:
+		var p Decommission
+		_ = json.Unmarshal(c.Payload, &p)
+		if err := f.revoke(p.NodeID, StatusRemoved); err != nil {
+			return res, err
+		}
+		f.s.Transfers = append(f.s.Transfers, Transfer{From: p.NodeID, To: p.NewOwner, Index: index})
 	}
-	return Result{Index: index}, nil
+	return res, nil
+}
+
+func (f *FSM) revoke(node, status string) error {
+	m, ok := f.s.Members[node]
+	if !ok {
+		return fmt.Errorf("%w %q", ErrUnknownMember, node)
+	}
+	if m.CAFingerprint != "" {
+		f.s.Revoked[m.CAFingerprint] = node
+	}
+	m.Status = status
+	f.s.Members[node] = m
+	return nil
 }
 
 func (f *FSM) MarkApplied(index uint64) {
@@ -112,13 +244,39 @@ func (f *FSM) MarkApplied(index uint64) {
 	}
 }
 
-func (f *FSM) AddMember(index uint64, m Member) {
+func (f *FSM) AddMember(index uint64, m Member, voter bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if index > f.s.Applied {
 		f.s.Applied = index
 	}
+	if old, ok := f.s.Members[m.NodeID]; ok && m.Addr == "" {
+		old.Voter = voter
+		f.s.Members[m.NodeID] = old
+		return
+	}
+	if old, ok := f.s.Members[m.NodeID]; ok && old.LeaseExpiresUnixMs > m.LeaseExpiresUnixMs {
+		m.LeaseExpiresUnixMs = old.LeaseExpiresUnixMs
+	}
+	if m.Status == "" {
+		m.Status = StatusApproved
+	}
+	m.Voter = voter
 	f.s.Members[m.NodeID] = m
+}
+
+func (f *FSM) SetVoter(index uint64, raftID uint64, voter bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if index > f.s.Applied {
+		f.s.Applied = index
+	}
+	for k, m := range f.s.Members {
+		if m.RaftID == raftID {
+			m.Voter = voter
+			f.s.Members[k] = m
+		}
+	}
 }
 
 func (f *FSM) RemoveMember(index uint64, raftID uint64) {
@@ -129,7 +287,11 @@ func (f *FSM) RemoveMember(index uint64, raftID uint64) {
 	}
 	for k, m := range f.s.Members {
 		if m.RaftID == raftID {
-			delete(f.s.Members, k)
+			m.Voter = false
+			if m.Status == StatusApproved {
+				m.Status = StatusRemoved
+			}
+			f.s.Members[k] = m
 		}
 	}
 }
@@ -158,6 +320,26 @@ func (f *FSM) Members() ([]Member, uint64) {
 	return out, f.s.Applied
 }
 
+func (f *FSM) Member(node string) (Member, bool) {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	m, ok := f.s.Members[node]
+	return m, ok
+}
+
+func (f *FSM) Revoked(fingerprint string) (string, bool) {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	n, ok := f.s.Revoked[fingerprint]
+	return n, ok
+}
+
+func (f *FSM) Transfers() []Transfer {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	return append([]Transfer(nil), f.s.Transfers...)
+}
+
 func (f *FSM) Snapshot() ([]byte, error) {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
@@ -165,7 +347,7 @@ func (f *FSM) Snapshot() ([]byte, error) {
 }
 
 func (f *FSM) Restore(data []byte) error {
-	s := state{Members: map[string]Member{}, Config: map[string]string{}}
+	s := newState()
 	if len(data) > 0 {
 		if err := json.Unmarshal(data, &s); err != nil {
 			return fmt.Errorf("fsm restore: %w", err)
@@ -175,6 +357,9 @@ func (f *FSM) Restore(data []byte) error {
 		}
 		if s.Config == nil {
 			s.Config = map[string]string{}
+		}
+		if s.Revoked == nil {
+			s.Revoked = map[string]string{}
 		}
 	}
 	f.mu.Lock()
