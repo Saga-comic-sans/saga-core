@@ -12,6 +12,7 @@ const (
 	EventPatient      = "patient"
 	EventResource     = "resource"
 	EventRequest      = "request"
+	EventWorkflow     = "workflow"
 	EventSync         = "sync"
 )
 

@@ -23,6 +23,7 @@ type Querier interface {
 	AnalyticsStay(ctx context.Context, arg AnalyticsStayParams) ([]AnalyticsStayRow, error)
 	AnalyticsWards(ctx context.Context, dept string) ([]AnalyticsWardsRow, error)
 	AnalyticsWindow(ctx context.Context, arg AnalyticsWindowParams) (AnalyticsWindowRow, error)
+	ArchiveReceivedWorkflow(ctx context.Context, arg ArchiveReceivedWorkflowParams) (int64, error)
 	// Current patients per department and status (one hospital: a few hundred rows at most).
 	AssistantCensus(ctx context.Context) ([]AssistantCensusRow, error)
 	AssistantGetPatient(ctx context.Context, id uuid.UUID) (AssistantGetPatientRow, error)
@@ -69,6 +70,7 @@ type Querier interface {
 	GetStaff(ctx context.Context, id uuid.UUID) (GetStaffRow, error)
 	GetStaffByEmail(ctx context.Context, email string) (GetStaffByEmailRow, error)
 	GetSurveillanceAlert(ctx context.Context, id uuid.UUID) (GetSurveillanceAlertRow, error)
+	GetWorkflow(ctx context.Context, id uuid.UUID) (GetWorkflowRow, error)
 	InsertAccessRequest(ctx context.Context, arg InsertAccessRequestParams) error
 	InsertAssistantMessage(ctx context.Context, arg InsertAssistantMessageParams) error
 	InsertAssistantThread(ctx context.Context, arg InsertAssistantThreadParams) error
@@ -98,6 +100,7 @@ type Querier interface {
 	InsertStaff(ctx context.Context, arg InsertStaffParams) error
 	InsertSurveillanceAlert(ctx context.Context, arg InsertSurveillanceAlertParams) error
 	InsertVital(ctx context.Context, arg InsertVitalParams) error
+	InsertWorkflow(ctx context.Context, arg InsertWorkflowParams) error
 	InviteCodeLive(ctx context.Context, arg InviteCodeLiveParams) (bool, error)
 	InviteEmailLive(ctx context.Context, arg InviteEmailLiveParams) (bool, error)
 	LastAuditHash(ctx context.Context) ([]byte, error)
@@ -133,6 +136,7 @@ type Querier interface {
 	ListSurveillanceAlerts(ctx context.Context, arg ListSurveillanceAlertsParams) ([]ListSurveillanceAlertsRow, error)
 	ListUnpublishedOutbox(ctx context.Context, batchSize int32) ([]ListUnpublishedOutboxRow, error)
 	ListWards(ctx context.Context, departmentID string) ([]string, error)
+	ListWorkflows(ctx context.Context) ([]ListWorkflowsRow, error)
 	ListenEvents(ctx context.Context) error
 	ListenOutbox(ctx context.Context) error
 	LiveVersions(ctx context.Context, patientIds []uuid.UUID) ([]LiveVersionsRow, error)
@@ -143,6 +147,7 @@ type Querier interface {
 	// Counts are bounded by a time range on patients_admitted_at; alert lists by a limit.
 	// Serialises scans: the ticker and a manual scan never evaluate at the same time.
 	LockSurveillanceScan(ctx context.Context) error
+	LockWorkflow(ctx context.Context, id uuid.UUID) error
 	MarkInviteUsed(ctx context.Context, arg MarkInviteUsedParams) error
 	MarkMissingPeersRemoved(ctx context.Context, arg MarkMissingPeersRemovedParams) error
 	MarkNotificationsRead(ctx context.Context, arg MarkNotificationsReadParams) (int64, error)
@@ -153,10 +158,12 @@ type Querier interface {
 	MoveOrigin(ctx context.Context, arg MoveOriginParams) (int32, error)
 	NextColumnPosition(ctx context.Context, departmentID string) (int32, error)
 	NextMRNNumber(ctx context.Context, prefix string) (int32, error)
+	NextWorkflowNumber(ctx context.Context) (int32, error)
 	OutboxStats(ctx context.Context, now time.Time) (OutboxStatsRow, error)
 	OwnershipTransferApplied(ctx context.Context, pdIndex int64) (bool, error)
 	PeerIDByNode(ctx context.Context, nodeID string) (PeerIDByNodeRow, error)
 	PublishEvent(ctx context.Context, payload string) error
+	ReceivedWorkflowID(ctx context.Context, arg ReceivedWorkflowIDParams) (uuid.UUID, error)
 	// A dismissed alert silences its syndrome for a while, so the next scan does not reopen it.
 	RecentlyDismissed(ctx context.Context, arg RecentlyDismissedParams) (bool, error)
 	ReconcilePeer(ctx context.Context, arg ReconcilePeerParams) (int64, error)
@@ -190,6 +197,7 @@ type Querier interface {
 	TruncatePatients(ctx context.Context) error
 	TruncatePlatform(ctx context.Context) error
 	TruncateResources(ctx context.Context) error
+	TruncateWorkflows(ctx context.Context) error
 	TryOutboxRelayLock(ctx context.Context) (bool, error)
 	UpdateColumn(ctx context.Context, arg UpdateColumnParams) error
 	UpdatePatient(ctx context.Context, arg UpdatePatientParams) (int64, error)
@@ -197,10 +205,14 @@ type Querier interface {
 	UpdateStaffAssignment(ctx context.Context, arg UpdateStaffAssignmentParams) error
 	UpdateStaffProfile(ctx context.Context, arg UpdateStaffProfileParams) error
 	UpdateSurveillanceAlert(ctx context.Context, arg UpdateSurveillanceAlertParams) (int64, error)
+	UpdateWorkflow(ctx context.Context, arg UpdateWorkflowParams) (int64, error)
 	UpsertCredentials(ctx context.Context, arg UpsertCredentialsParams) error
 	UpsertNodeSettings(ctx context.Context, arg UpsertNodeSettingsParams) error
 	UpsertPeer(ctx context.Context, arg UpsertPeerParams) error
 	UpsertPreferences(ctx context.Context, arg UpsertPreferencesParams) error
+	// A definition published by another node, stored as this node's row with
+	// origin_peer_id = the sender. An older published version never overwrites a newer one.
+	UpsertReceivedWorkflow(ctx context.Context, arg UpsertReceivedWorkflowParams) (int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

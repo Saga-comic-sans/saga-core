@@ -15,6 +15,12 @@ const All = "all"
 // TypePing is a test event that carries no business data.
 const TypePing = "ping"
 
+// Workflow definition types; their data schemas are in backend/events/v1/.
+const (
+	TypeWorkflowPublished = "workflow.published"
+	TypeWorkflowArchived  = "workflow.archived"
+)
+
 // ErrInvalidEvent wraps every reason Emit refuses an event.
 var ErrInvalidEvent = errors.New("outbox: invalid event")
 
@@ -93,7 +99,7 @@ func MsgID(e Event, target string) string {
 type Registry map[string]int
 
 // DefaultRegistry is the set of event types this node may emit.
-var DefaultRegistry = Registry{TypePing: 1}
+var DefaultRegistry = Registry{TypePing: 1, TypeWorkflowPublished: 1, TypeWorkflowArchived: 1}
 
 // SchemaVersion returns the version of a registered type.
 func (r Registry) SchemaVersion(typ string) (int, error) {

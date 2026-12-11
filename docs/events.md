@@ -34,7 +34,18 @@ deduplicated on its own.
 ## Type registry
 
 `outbox.DefaultRegistry` maps each type the node may emit to its schema
-version. `Emit` refuses an unregistered type. Today it holds only `ping`.
+version. `Emit` refuses an unregistered type. Every type but `ping` has a data
+schema under `backend/events/v1/<type>.schema.json`; `TestDataSchemas` checks
+that each registered type has one and that the sender's Go type matches it.
+
+| Type | Sent when | Receiver | Schema |
+|---|---|---|---|
+| `ping` | `POST /dev/ping` | logs it | — |
+| `workflow.published` | a definition is published or restored (to its targets or `all`); after a demo reset | stores a read-only copy keyed by (origin, code), newest `published_version` wins ([ADR-007](adr/007-workflow-definitions-published-to-peers.md)) | `workflow.published.schema.json` |
+| `workflow.archived` | an active definition is archived | archives its copy | `workflow.archived.schema.json` |
+
+A handler that gets invalid data returns a validation error; the node logs and
+drops the message, since redelivery cannot fix it. Any other error is retried.
 
 To add a type:
 

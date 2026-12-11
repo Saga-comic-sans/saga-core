@@ -64,6 +64,7 @@ func Run(ctx context.Context, st *store.Store, env Env) error {
 			name string
 			run  func() error
 		}{
+			{"truncate workflows", func() error { return q.TruncateWorkflows(ctx) }},
 			{"truncate patients", func() error { return q.TruncatePatients(ctx) }},
 			{"truncate platform", func() error { return q.TruncatePlatform(ctx) }},
 			{"truncate notifications", func() error { return q.TruncateNotifications(ctx) }},
@@ -77,6 +78,7 @@ func Run(ctx context.Context, st *store.Store, env Env) error {
 			{"audit", func() error { return SeedAudit(ctx, st, tx, &env) }},
 			{"resources", func() error { return SeedResources(ctx, q, &env) }},
 			{"notifications", func() error { return SeedNotifications(ctx, q, &env) }},
+			{"workflows", func() error { return SeedWorkflows(ctx, q, &env) }},
 		}
 		for _, s := range steps {
 			if err := s.run(); err != nil {

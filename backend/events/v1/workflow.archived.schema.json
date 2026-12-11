@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://saga.local/events/v1/workflow.archived.schema.json",
+  "title": "workflow.archived data (schema version 1)",
+  "description": "The defining node archived an active definition. The receiver archives its copy (origin, code) unless it holds a newer published version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "code",
+    "published_version"
+  ],
+  "properties": {
+    "code": {
+      "type": "string",
+      "pattern": "^WF-[0-9]+$"
+    },
+    "published_version": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

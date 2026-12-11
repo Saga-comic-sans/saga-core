@@ -245,6 +245,12 @@ func checkType(typ string, v any) error {
 	case "integer":
 		f, isNum := v.(float64)
 		ok = isNum && f == math.Trunc(f)
+	case "number":
+		_, ok = v.(float64)
+	case "boolean":
+		_, ok = v.(bool)
+	case "null":
+		ok = v == nil
 	default:
 		return fmt.Errorf("type %q not supported by this check", typ)
 	}

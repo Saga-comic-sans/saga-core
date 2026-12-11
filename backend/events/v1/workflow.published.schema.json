@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://saga.local/events/v1/workflow.published.schema.json",
+  "title": "workflow.published data (schema version 1)",
+  "description": "A workflow definition its node published. The receiver stores it as its own read-only row with origin_peer_id = the sender, keyed by (origin, code); an older published_version never replaces a newer one. See docs/adr/007-workflow-definitions-published-to-peers.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "code",
+    "title",
+    "description",
+    "danger",
+    "resource",
+    "resource_type",
+    "targets",
+    "nearest_first",
+    "max_responders",
+    "roles",
+    "fields",
+    "response_minutes",
+    "escalate",
+    "escalate_to",
+    "notify_sms",
+    "banner",
+    "nodes",
+    "published_version",
+    "defined_by",
+    "published_at"
+  ],
+  "properties": {
+    "code": {
+      "description": "Code on the defining node, e.g. WF-014; unique per origin.",
+      "type": "string",
+      "pattern": "^WF-[0-9]+$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "danger": {
+      "type": "string",
+      "pattern": "^(low|medium|high|critical)$"
+    },
+    "resource": {
+      "type": "string"
+    },
+    "resource_type": {
+      "type": "string",
+      "pattern": "^(bed|equipment|blood|pharmacy|records|staff)$"
+    },
+    "targets": {
+      "description": "Node ids the definition is meant for, or null for every hospital.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^node-[a-z0-9]+$"
+          }
+        }
+      ]
+    },
+    "nearest_first": {
+      "type": "boolean"
+    },
+    "max_responders": {
+      "description": "First 1, 2, 3 or 5 hospitals to accept.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "roles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "fields": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label",
+          "type",
+          "required"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "pattern": "^(text|number|select|date)$"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "response_minutes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "escalate": {
+      "type": "boolean"
+    },
+    "escalate_to": {
+      "type": "string"
+    },
+    "notify_sms": {
+      "type": "boolean"
+    },
+    "banner": {
+      "type": "boolean"
+    },
+    "nodes": {
+      "description": "Builder canvas blocks.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "x",
+          "y"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "pattern": "^(trigger|executors|data|resource|targets|danger|approval|notify|response)$"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "published_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "defined_by": {
+      "description": "Name of the person who defined it (text: staff are local to their node).",
+      "type": "string"
+    },
+    "published_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

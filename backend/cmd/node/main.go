@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/tmc/langchaingo/llms/openai"
@@ -28,6 +29,7 @@ import (
 	resourcesapi "github.com/hikiuzrx/saga/internal/node/api/resources"
 	searchapi "github.com/hikiuzrx/saga/internal/node/api/search"
 	surveillanceapi "github.com/hikiuzrx/saga/internal/node/api/surveillance"
+	workflowsapi "github.com/hikiuzrx/saga/internal/node/api/workflows"
 	"github.com/hikiuzrx/saga/internal/node/cluster"
 	"github.com/hikiuzrx/saga/internal/node/domain"
 	"github.com/hikiuzrx/saga/internal/node/domain/analytics"
@@ -39,6 +41,7 @@ import (
 	"github.com/hikiuzrx/saga/internal/node/domain/resources"
 	"github.com/hikiuzrx/saga/internal/node/domain/search"
 	"github.com/hikiuzrx/saga/internal/node/domain/surveillance"
+	"github.com/hikiuzrx/saga/internal/node/domain/workflows"
 	"github.com/hikiuzrx/saga/internal/node/natsio"
 	"github.com/hikiuzrx/saga/internal/node/outbox"
 	"github.com/hikiuzrx/saga/internal/node/seed"
@@ -85,6 +88,13 @@ func main() {
 			os.Exit(1)
 		}
 		logger.Info("seeded demo data")
+		seedClock, err := outbox.SeedClock(ctx, pool, time.Now)
+		if err != nil {
+			logger.Error("hlc seed", "err", err)
+			os.Exit(1)
+		}
+		emitter := outbox.NewEmitter(cfg.NodeID, seedClock, ids.UUIDv7{}, time.Now, outbox.DefaultRegistry)
+		republish(ctx, logger, workflowService(db, emitter))
 		return
 	}
 
@@ -124,7 +134,12 @@ func main() {
 			logger.Error("relay stopped", "err", err)
 		}
 	})
-	handlers := natsio.Handlers{outbox.TypePing: natsio.PingHandler(logger)}
+	wfSvc := workflowService(db, emitter)
+	handlers := natsio.Handlers{
+		outbox.TypePing:              natsio.PingHandler(logger),
+		outbox.TypeWorkflowPublished: apply(logger, wfSvc.ApplyPublished),
+		outbox.TypeWorkflowArchived:  apply(logger, wfSvc.ApplyArchived),
+	}
 	links := natsio.NewLinks(ctx, natsio.ConsumerConfig{
 		Self: cfg.NodeID, TLS: tlsFiles, DB: pool, Clock: hlcClock, Handlers: handlers,
 		DeadLetters: natsio.PgDeadLetters{DB: pool}, Logger: logger, Revocation: watcher,
@@ -154,8 +169,14 @@ func main() {
 	}
 	idSvc := identity.NewService(db, db, db, clock, ids.UUIDv7{}, identity.Config{SessionTTL: cfg.SessionTTL, Demo: cfg.Demo})
 	platSvc := platform.NewService(db, db, db, clock, platform.Config{
-		Demo:         cfg.Demo,
-		Reseed:       func(ctx context.Context) error { return seed.Run(ctx, db, seedEnv) },
+		Demo: cfg.Demo,
+		Reseed: func(ctx context.Context) error {
+			if err := seed.Run(ctx, db, seedEnv); err != nil {
+				return err
+			}
+			republish(ctx, logger, wfSvc)
+			return nil
+		},
 		DevEndpoints: cfg.DevEndpoints,
 		Events:       store.NewEvents(emitter),
 	})
@@ -183,6 +204,7 @@ func main() {
 		Events:  eventsapi.New(listener, 0),
 		Palette: searchapi.New(searchSvc), Analytics: analyticsapi.New(analyticsSvc, platSvc),
 		Surveillance: surveillanceapi.New(survSvc),
+		Workflows:    workflowsapi.New(wfSvc),
 	}
 	go scanLoop(ctx, logger, survSvc, cfg.SurveillanceInterval)
 
@@ -276,6 +298,34 @@ func retry(ctx context.Context, logger *slog.Logger, what string, fn func() erro
 		}
 	}
 	return err
+}
+
+func workflowService(db *store.Store, emitter *outbox.Emitter) *workflows.Service {
+	return workflows.NewService(workflows.Deps{
+		Tx: db, Repo: db, Audit: db, Events: store.NewEvents(emitter), Publish: db,
+		Clock: domain.SystemClock{}, IDs: ids.UUIDv7{},
+	})
+}
+
+// republish sends the active local workflow definitions to the peers again
+// after a demo reset. A failure is logged: the reset itself has committed.
+func republish(ctx context.Context, logger *slog.Logger, svc *workflows.Service) {
+	if err := svc.PublishActive(ctx); err != nil {
+		logger.Warn("workflows not republished after the reset", "err", err)
+	}
+}
+
+// apply adapts a domain apply function to a NATS handler. Invalid data is
+// logged and dropped: redelivering the same message cannot fix it.
+func apply(logger *slog.Logger, fn func(ctx context.Context, tx domain.Tx, origin string, data []byte) error) natsio.Handler {
+	return func(ctx context.Context, tx pgx.Tx, e outbox.Event) error {
+		err := fn(ctx, tx, e.Origin, e.Data)
+		if errors.Is(err, domain.ErrValidation) {
+			logger.Warn("event dropped: invalid data", "event_id", e.ID, "type", e.Type, "origin", e.Origin, "err", err)
+			return nil
+		}
+		return err
+	}
 }
 
 // scanLoop runs the outbreak detector now and then every interval until ctx

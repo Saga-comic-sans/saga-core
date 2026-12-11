@@ -282,8 +282,10 @@ Mismatches between this design and the repo (see also
    `sync_progress`, `last_sync_at` and the capacity columns are demo data
    (`profile_is_demo` for other nodes), to be replaced by PD leases, consumer
    lag and gRPC requests.
-3. **`workflow_runs` across nodes.** A run received from another node
-   references `workflows(id)`, a row that only exists on the defining node.
-   Decide how received runs refer to their workflow before runs are sent.
-4. **Business handlers.** Only `ping` has a handler; product events are
-   terminated as unknown types until their handlers exist.
+3. **`workflow_runs` across nodes.** Decided in
+   [ADR-007](adr/007-workflow-definitions-published-to-peers.md): definitions
+   are published to peers and stored there as read-only copies, so a received
+   run references the local copy.
+4. **Business handlers.** `ping`, `workflow.published` and `workflow.archived`
+   have handlers ([events](events.md)); other product events are terminated as
+   unknown types until their handlers exist.
