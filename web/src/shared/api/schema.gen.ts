@@ -1153,7 +1153,7 @@ export interface components {
         };
         Error: {
             /**
-             * @description Stable machine code (invalid, unauthenticated, forbidden, second_factor_required, not_found, conflict, validation).
+             * @description Stable machine code (invalid, unauthenticated, forbidden, second_factor_required, not_found, conflict, validation, too_many_requests, not_implemented, internal).
              * @example not_found
              */
             error: string;
@@ -1332,8 +1332,8 @@ export interface components {
         };
         InviteResult: {
             staff: components["schemas"]["Staff"];
-            /** @description One-time join code. */
-            code: string;
+            /** @description One-time join code. Returned only when the node runs with SAGA_DEMO=1, since e-mail delivery is not built. */
+            code?: string;
         };
         StaffPatch: {
             role?: string;
@@ -1923,6 +1923,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description too_many_requests: too many failed attempts, try later */
+        TooManyRequests: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
     };
     parameters: {
         Id: string;
@@ -1934,7 +1943,12 @@ export interface components {
         IfMatch: number;
     };
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description saga_session=<token>; HttpOnly; SameSite=Lax; Path=/ (Secure when not served from localhost) */
+        SessionCookie: string;
+        /** @description Expires the saga_session cookie. */
+        ClearSessionCookie: string;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -2170,6 +2184,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "Set-Cookie": components["headers"]["SessionCookie"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -2179,6 +2194,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             422: components["responses"]["Validation"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     signOut: {
@@ -2193,6 +2209,7 @@ export interface operations {
             /** @description OK */
             204: {
                 headers: {
+                    "Set-Cookie": components["headers"]["ClearSessionCookie"];
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -2242,6 +2259,7 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    "Set-Cookie": components["headers"]["SessionCookie"];
                     [name: string]: unknown;
                 };
                 content: {

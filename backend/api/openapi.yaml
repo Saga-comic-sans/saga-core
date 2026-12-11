@@ -213,6 +213,9 @@ paths:
       responses:
         '200':
           description: OK
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SessionCookie'
           content:
             application/json:
               schema:
@@ -223,6 +226,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '422':
           $ref: '#/components/responses/Validation'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
       security: []
   /auth/sign-out:
     post:
@@ -233,6 +238,9 @@ paths:
       responses:
         '204':
           description: OK
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/ClearSessionCookie'
         '401':
           $ref: '#/components/responses/Unauthenticated'
   /auth/second-factor:
@@ -273,6 +281,9 @@ paths:
       responses:
         '200':
           description: OK
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SessionCookie'
           content:
             application/json:
               schema:
@@ -2094,6 +2105,15 @@ components:
       schema:
         type: integer
       description: Row version; 409 when it is stale.
+  headers:
+    SessionCookie:
+      description: 'saga_session=<token>; HttpOnly; SameSite=Lax; Path=/ (Secure when not served from localhost)'
+      schema:
+        type: string
+    ClearSessionCookie:
+      description: Expires the saga_session cookie.
+      schema:
+        type: string
   responses:
     BadRequest:
       description: 'invalid: the request is malformed or not allowed'
@@ -2131,6 +2151,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    TooManyRequests:
+      description: 'too_many_requests: too many failed attempts, try later'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
   schemas:
     Health:
       type: object
@@ -2145,7 +2171,7 @@ components:
       properties:
         error:
           type: string
-          description: Stable machine code (invalid, unauthenticated, forbidden, second_factor_required, not_found, conflict, validation).
+          description: Stable machine code (invalid, unauthenticated, forbidden, second_factor_required, not_found, conflict, validation, too_many_requests, not_implemented, internal).
           example: not_found
         message:
           type: string
@@ -2552,10 +2578,9 @@ components:
           $ref: '#/components/schemas/Staff'
         code:
           type: string
-          description: One-time join code.
+          description: One-time join code. Returned only when the node runs with SAGA_DEMO=1, since e-mail delivery is not built.
       required:
       - staff
-      - code
     StaffPatch:
       type: object
       properties:
