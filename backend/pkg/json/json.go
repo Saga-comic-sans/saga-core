@@ -35,3 +35,11 @@ func Decode(w http.ResponseWriter, r *http.Request, v any) error {
 	}
 	return nil
 }
+
+type RawMessage = stdjson.RawMessage
+
+func Marshal(v any) ([]byte, error) { return stdjson.Marshal(v) }
+
+func Unmarshal(data []byte, v any) error { return stdjson.Unmarshal(data, v) }
+
+func Valid(data []byte) bool { return stdjson.Valid(data) }
