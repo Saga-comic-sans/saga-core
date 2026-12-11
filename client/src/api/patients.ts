@@ -13,6 +13,8 @@ export interface PatientQuery {
   attending?: string;
   page?: number;
   pageSize?: number;
+  sort?: "name" | "mrn" | "age" | "ward" | "status" | "attending";
+  dir?: "asc" | "desc";
 }
 
 export interface PatientPage {
@@ -47,9 +49,24 @@ export function listPatients(query: PatientQuery): Promise<PatientPage> {
     const counts = { all: searched.length } as Record<PatientTab, number>;
     for (const s of ["admitted", "critical", "observation", "outpatient", "discharged", "transfer"] as PatientStatus[]) counts[s] = searched.filter((p) => p.status === s).length;
     const filtered = tab === "all" ? searched : searched.filter((p) => p.status === tab);
-    // The patients shown in the Figma screens come first, in their order; the rest by last update.
-    const featured = (p: Patient) => /^0042-78\d\d$/.test(p.mrn);
-    const sorted = [...filtered].sort((a, b) => Number(featured(b)) - Number(featured(a)) || (featured(a) ? a.mrn.localeCompare(b.mrn) : b.updatedAt.localeCompare(a.updatedAt)));
+    // Default order: the patients shown in the Figma screens first, then by last update.
+    const featured = (p: Patient) => /^0042-7[78]\d\d$/.test(p.mrn);
+    const key: Record<NonNullable<PatientQuery["sort"]>, (p: Patient) => string | number> = {
+      name: (p) => `${p.lastName} ${p.firstName}`,
+      mrn: (p) => p.mrn,
+      age: (p) => ageOf(p.dob),
+      ward: (p) => `${p.ward} ${p.bed ?? ""}`,
+      status: (p) => p.status,
+      attending: (p) => db.staff.find((s) => s.id === p.attendingId)?.name ?? "",
+    };
+    const { sort, dir = "asc" } = query;
+    const sorted = sort
+      ? [...filtered].sort((a, b) => {
+          const x = key[sort](a), y = key[sort](b);
+          const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+          return dir === "asc" ? c : -c;
+        })
+      : [...filtered].sort((a, b) => Number(featured(b)) - Number(featured(a)) || (featured(a) ? a.mrn.localeCompare(b.mrn) : b.updatedAt.localeCompare(a.updatedAt)));
     return {
       rows: sorted.slice((page - 1) * pageSize, page * pageSize),
       total: filtered.length,
