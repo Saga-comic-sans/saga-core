@@ -49,7 +49,9 @@ Each node's `/healthz` shows its NATS, its `OUT_` stream and every peer (reachab
 | `make status` | `curl` each node's `/healthz` |
 | `make test` | `go vet ./...` and `go test ./...` in `backend/` |
 | `make partition H=a` / `make heal H=a` | Disconnect / reconnect node a's nats and node from all its pair networks |
-| `make cut A=a B=b` / `make link A=a B=b` | Cut / restore the link between two nodes (`saga-wan-ab`) |
+| `make cut A=a B=b` / `make link A=a B=b` | Cut / restore the link between two nodes (`saga-wan-ab`: nats, node and pd) |
+| `make pd-status` | Each PD's Raft status (role, leader, term, indexes, peers) |
+| `make pd-kill-leader` / `make pd-restart NODE=a` | Kill the current PD leader / restart one PD |
 | `make migrate-new NAME=create_x` | New goose SQL migration in `backend/db/migrations/` |
 
 ## Ports (host)
@@ -59,6 +61,7 @@ Each node's `/healthz` shows its NATS, its `OUT_` stream and every peer (reachab
 | web | 3001 | 3002 | 3003 |
 | node HTTP | 8081 | 8082 | 8083 |
 | pd HTTP | 7081 | 7082 | 7083 |
+| pd gRPC (mTLS) | 7001 | 7002 | 7003 |
 | postgres | 5441 | 5442 | 5443 |
 | nats client | 4231 | 4232 | 4233 |
 | nats monitoring | 8231 | 8232 | 8233 |

@@ -5,9 +5,12 @@ are in [pki-and-mtls.md](pki-and-mtls.md), joining and removal in
 [node-lifecycle.md](node-lifecycle.md), and network layers in
 [networking.md](networking.md).
 
-> **Status: Planned.** PD today is a stub that serves `GET /healthz` and checks
-> that its data directory is writable. Raft, member records, leases, watches
-> and the revocation list are not built.
+> **Status.** Implemented: the Raft core with a **static** 3-voter cluster
+> (node-a, node-b, node-c), durable WAL and snapshots, the mTLS gRPC transport,
+> a versioned FSM (members and a config store) and the admin API; see
+> [PD internals](#pd-internals). **Planned:** member records with addresses and
+> status beyond the static list, leases, watches, the revocation list and
+> dynamic membership (PD-2 #29, PD-3 #30).
 
 ## Purpose
 
@@ -55,6 +58,89 @@ flowchart LR
 voters the quorum is 2, so the failure of **either** voter blocks writes. Two
 voters therefore fail twice as often as one, without tolerating any failure. 3
 voters tolerate 1 failure; 5 voters tolerate 2.
+
+## PD internals
+
+`cmd/pd` with `internal/pd/{raftnode,transport,fsm,api}`, on `go.etcd.io/raft/v3`
+and etcd's `wal` and `snap` packages, following `contrib/raftexample`.
+
+### Storage
+
+| Path | Holds |
+|---|---|
+| `PD_DATA_DIR/raft-id` | The Raft id, derived from the node id (FNV-64a) on first start and checked on every restart; a data dir from another node is refused |
+| `PD_DATA_DIR/wal/` | etcd WAL: HardState and entries, fsynced before anything is sent |
+| `PD_DATA_DIR/snap/` | etcd snapshots: the whole FSM state at an applied index; the last 3 are kept |
+
+On start PD loads the newest snapshot the WAL knows, replays the WAL, restores
+HardState and entries into `raft.MemoryStorage` and the FSM from the snapshot.
+A first start (no WAL) starts the static cluster from `PD_INITIAL_PEERS`; later
+starts restart from the saved state.
+
+### Ready loop
+
+One goroutine (`raftnode.Node.Run`) handles each `Ready` in this order:
+
+1. persist the snapshot (if any), then HardState and entries to the WAL, fsynced:
+   **persist before send**, so no peer ever sees a vote or entry this node
+   could forget after a crash;
+2. apply an incoming snapshot to storage and the FSM;
+3. append the entries to `MemoryStorage`;
+4. send the messages;
+5. apply committed entries: normal entries to the FSM (waking the proposer),
+   configuration changes to Raft and the members map;
+6. `Advance`.
+
+### Transport
+
+- gRPC `RaftService.Stream`, one bidirectional stream per peer, mTLS with the
+  `pd` certificates (`pd.<node>.saga`). A stream is accepted only from a `pd`
+  certificate of a member, and every message's sender must be the Raft id
+  derived from that certificate.
+- One bounded outgoing queue per peer. A full queue, or a peer whose stream is
+  down, drops the message and reports the peer unreachable; Raft retransmits.
+- The receiver acknowledges delivery about every 250 ms; a stream whose
+  messages go unacknowledged for 5 s is closed and redialled, so a half-dead
+  connection never looks healthy. Reconnects back off up to 1 s.
+- Snapshots are sent in 256 KiB chunks; the receiver reports back and PD calls
+  `ReportSnapshot`.
+
+### FSM
+
+- Commands are a versioned envelope (`type`, `version`, `request_id`,
+  `payload`). Unknown types or versions are rejected before they are proposed,
+  so old logs stay readable as commands are added.
+- Apply is deterministic: no clock, no randomness; the snapshot is JSON with
+  sorted keys.
+- State: the members (from the configuration-change entries of the static
+  cluster) and a `config` key/value store (`SetConfig`).
+
+### Consistency
+
+| Call | How |
+|---|---|
+| `SetConfig` | `Propose`: wait until applied locally, return the index. A follower's proposal reaches the leader through Raft's proposal forwarding, over the same mTLS stream. No quorum → `Unavailable` after 5 s |
+| `GetConfig` / `Members`, linearizable (default) | `ReadIndex` (Raft forwards it to the leader), wait until applied ≥ that index, then read. No quorum → `Unavailable` |
+| `GetConfig` / `Members`, local | Read the local applied state; may be stale, returns the applied index |
+
+### Snapshots and timing
+
+| Setting | Default | Why |
+|---|---|---|
+| `PD_SNAPSHOT_COUNT` | 10 000 applied entries | Bounded WAL and restart time; 5 000 entries kept after compaction so a slow follower can catch up from the log |
+| `PD_TICK` | 100 ms | One Raft tick |
+| `PD_HEARTBEAT_TICK` | 3 (300 ms) | Several heartbeats fit in a WAN round trip budget |
+| `PD_ELECTION_TICK` | 30 (3 s) | 10× the heartbeat: WAN latency spikes do not trigger elections |
+
+PreVote and CheckQuorum are on: a partitioned node cannot disrupt the cluster
+when it returns, and a leader without a majority steps down.
+
+### API
+
+| Interface | Endpoints |
+|---|---|
+| gRPC `PDService` (`PD_ADDR`, `:7000`; certificates `pd` or `grpc`) | `SetConfig`, `GetConfig(consistency)`, `Status`, `Members`, `Ping` |
+| HTTP (`HTTP_ADDR`, `:7080`) | `GET /healthz`, `GET /status` (id, role, leader, term, commit/applied/snapshot index, per-peer reachability and stream counters), `GET /members` |
 
 ## Member record
 

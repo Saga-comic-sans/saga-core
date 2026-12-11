@@ -105,9 +105,9 @@ this section wins.
 
 | Item | Status | Evidence |
 |---|---|---|
-| Raft Ready loop, WAL + snapshots, FSM | **Missing** | `internal/pd/{raftnode,fsm,transport,api}/doc.go` only; `go.etcd.io/raft/v3` is not in `go.mod`. `cmd/pd/main.go` serves `/healthz` (data-dir writable check). A `pd-<h>` volume exists. |
+| Raft Ready loop, WAL + snapshots, FSM | **Done** (#33) | `internal/pd/raftnode` (Ready loop, etcd WAL and snapshots, ReadIndex, compaction), `internal/pd/fsm` (versioned commands, members, config), `internal/pd/transport` (mTLS gRPC stream), `internal/pd/api`; static 3 voters. In-process tests (`raftnode/cluster_test.go`) and `backend/test/chaos/pd_test.go`. |
 | Bootstrap, join as learner, auto-approval, promotion | **Missing** | Not found. |
-| Leases, revocation list, admin API | **Missing** | Not found. |
+| Leases, revocation list, admin API | **Partial** (#33) | Admin API: gRPC `PDService` and HTTP `/status`, `/members`. Leases and revocation list: PD-2 (#29). |
 
 ### Phase 4: discovery
 
