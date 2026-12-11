@@ -1,7 +1,7 @@
 # saga
 
 Distributed, local-first hospital management system. Each hospital runs its own
-stack (Go node, Next.js web, PostgreSQL, NATS JetStream leaf, PD) and syncs with
+stack (Go node, Vite + React web, PostgreSQL, NATS JetStream leaf, PD) and syncs with
 the others through a shared NATS hub over mTLS.
 
 > **Status: scaffolding.** Containers, networking, PKI and tooling are in
@@ -13,7 +13,7 @@ the others through a shared NATS hub over mTLS.
 - Docker with Compose v2 (Docker Desktop, colima, ...). The full stack is 19
   containers; give the VM at least 4 CPUs / 8 GB (e.g. `colima start --cpu 4 --memory 8`).
 - Go 1.27+
-- Node.js 22+ (only to work on `web/` outside Docker)
+- Node.js 22+ and pnpm (only to work on `web/` outside Docker)
 - `openssl` and `make`
 
 sqlc and buf run from pinned Docker images, and goose is built into the
@@ -80,7 +80,7 @@ backend/                         everything Go (one module: github.com/hikiuzrx/
   test/{integration,chaos}       tests
   docker/                        Dockerfiles: node, pd, migrate (build context backend/)
   go.mod, sqlc.yaml, buf.yaml    module and codegen config
-web/                             Next.js app
+web/                             Vite + React app on mock data
 deploy/                          compose, web Dockerfile, NATS configs, dev PKI, backup
 docs/                            architecture and ADRs
 Makefile                         entry point for the whole stack (run from the repo root)

@@ -152,8 +152,6 @@ services:
   web-a:
     <<: *web
     container_name: saga-web-a
-    environment: { NODE_API_URL: "http://node-a:8080" }
-    depends_on: { node-a: { condition: service_healthy } }
     ports: ["3001:3000"]
     networks: [hospital-a]
 
@@ -214,8 +212,6 @@ services:
   web-b:
     <<: *web
     container_name: saga-web-b
-    environment: { NODE_API_URL: "http://node-b:8080" }
-    depends_on: { node-b: { condition: service_healthy } }
     ports: ["3002:3000"]
     networks: [hospital-b]
 
@@ -276,8 +272,6 @@ services:
   web-c:
     <<: *web
     container_name: saga-web-c
-    environment: { NODE_API_URL: "http://node-c:8080" }
-    depends_on: { node-c: { condition: service_healthy } }
     ports: ["3003:3000"]
     networks: [hospital-c]
 
