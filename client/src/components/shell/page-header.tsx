@@ -27,7 +27,7 @@ import type { DepartmentId, Notification } from "@/mocks/types";
 /** Page header (Figma: SAGA/Header): title · ⌘K search · department switcher · notifications. */
 export function PageHeader({ title, children, className }: { title: ReactNode; children?: ReactNode; className?: string }) {
   return (
-    <header className={cx("mb-6 flex items-center justify-between gap-6 border-b border-border pb-4", className)}>
+    <header className={cx("mb-6 flex items-center justify-between gap-3 border-b border-border pb-4 md:gap-6", className)}>
       <div className="flex min-w-0 items-center gap-3">
         <h1 className="truncate text-page-title">{title}</h1>
         {children}
@@ -69,8 +69,8 @@ function DepartmentSwitcher() {
         <span className="flex size-6 items-center justify-center rounded-[5px] bg-primary text-primary-foreground">
           <Icon size={14} weight="bold" />
         </span>
-        <span className="text-body-strong">{deptName(dept)}</span>
-        <span className="size-[3px] rounded-full bg-faint-foreground" aria-hidden />
+        <span className="hidden text-body-strong sm:inline">{deptName(dept)}</span>
+        <span className="hidden size-[3px] rounded-full bg-faint-foreground xl:block" aria-hidden />
         <span className="hidden text-body text-faint-foreground xl:inline">CHU Alger</span>
         <CaretUpDownIcon size={14} className="text-faint-foreground" />
       </AriaButton>

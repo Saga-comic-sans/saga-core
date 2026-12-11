@@ -34,7 +34,7 @@ const NAV: { to: "/patients" | "/resources" | "/analytics" | "/network" | "/work
 ];
 
 const item =
-  "group relative flex size-10 items-center justify-center rounded-full text-foreground outline-none transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-ring";
+  "group relative flex size-9 shrink-0 items-center justify-center rounded-full md:size-10 text-foreground outline-none transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-ring";
 
 function NavItem({ to, label, icon: I, shortcut, badge }: { to: string; label: string; icon: Icon; shortcut?: string; badge?: number }) {
   return (
@@ -51,7 +51,7 @@ function NavItem({ to, label, icon: I, shortcut, badge }: { to: string; label: s
         {({ isActive }) => (
           <>
             <I size={22} weight={isActive ? "fill" : "regular"} className={isActive ? "text-primary" : undefined} />
-            {isActive && <span className="absolute -end-[11px] top-1/2 h-6 w-1 -translate-y-1/2 rounded-full bg-primary" aria-hidden />}
+            {isActive && <span className="absolute inset-x-0 -bottom-[5px] mx-auto h-1 w-5 rounded-full bg-primary md:inset-x-auto md:-end-[11px] md:bottom-auto md:top-1/2 md:mx-0 md:h-6 md:w-1 md:-translate-y-1/2" aria-hidden />}
             {!!badge && (
               <span className="absolute end-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-micro text-primary-foreground ring-2 ring-card">
                 {badge}
@@ -75,9 +75,9 @@ export function NavRail() {
   const dark = theme === "dark" || (theme === "system" && typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches);
 
   return (
-    <nav aria-label={t("nav.main")} className="fixed bottom-6 start-6 top-6 z-30 flex w-[60px] flex-col justify-between">
-      <div className="glass glass-specular flex flex-col items-center gap-1.5 rounded-full px-2.5 py-4">
-        <Link to="/patients" aria-label={t("nav.home")} className="mb-3 rounded-[6px] outline-none focus-visible:outline-2 focus-visible:outline-ring">
+    <nav aria-label={t("nav.main")} className="fixed inset-x-3 bottom-3 z-30 flex md:inset-x-auto md:bottom-6 md:start-6 md:top-6 md:w-[60px] md:flex-col md:justify-between">
+      <div className="glass glass-specular flex flex-1 items-center justify-between gap-1 rounded-full px-3 py-2 md:flex-none md:flex-col md:justify-start md:gap-1.5 md:px-2.5 md:py-4">
+        <Link to="/patients" aria-label={t("nav.home")} className="mb-3 hidden rounded-[6px] outline-none focus-visible:outline-2 focus-visible:outline-ring md:block">
           <LogoMark size={26} className="text-foreground" />
         </Link>
         {NAV.map((n) => (
@@ -88,14 +88,14 @@ export function NavRail() {
           <AriaButton
             aria-label={t("nav.newPatient")}
             onPress={() => navigate({ to: "/patients", search: { new: 1 } })}
-            className="mt-2 flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground outline-none transition-transform data-[pressed]:scale-95 data-[hovered]:shadow-island data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-ring"
+            className="flex size-9 shrink-0 items-center md:mt-2 justify-center rounded-full bg-primary text-primary-foreground outline-none transition-transform data-[pressed]:scale-95 data-[hovered]:shadow-island data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-ring"
           >
             <PlusIcon size={18} weight="bold" />
           </AriaButton>
         </Tooltip>
       </div>
 
-      <div className="glass glass-specular flex flex-col items-center gap-1.5 rounded-full px-2.5 py-3.5">
+      <div className="glass glass-specular hidden flex-col items-center gap-1.5 rounded-full px-2.5 py-3.5 md:flex">
         <Tooltip placement="end" content={me ? `${me.name} · ${me.title}` : t("nav.profile")}>
           <Link to="/settings" search={{ tab: "profile" }} aria-label={t("nav.profile")} className={cx(item, "hover:bg-transparent")}>
             {me ? <Avatar name={me.name} size="md" solid /> : <span className="size-8 rounded-full skeleton" />}

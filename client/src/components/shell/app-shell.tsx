@@ -38,7 +38,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh bg-background">
       <NavRail />
-      <main key={page} className="pb-10 ps-[106px] pe-9 pt-6 animate-page-in">{children}</main>
+      <main key={page} className="px-4 pb-28 pt-4 animate-page-in md:pb-10 md:ps-[106px] md:pe-9 md:pt-6">{children}</main>
       <CommandPalette />
       <ShortcutsDialog />
     </div>
