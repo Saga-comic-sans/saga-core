@@ -380,8 +380,3 @@ func (unimplemented) ExecuteWorkflow(context.Context, gen.ExecuteWorkflowRequest
 func (unimplemented) SetWorkflowStatus(context.Context, gen.SetWorkflowStatusRequestObject) (gen.SetWorkflowStatusResponseObject, error) {
 	return nil, ErrNotImplemented
 }
-
-// GetDemoSecondFactorCode is not built yet.
-func (unimplemented) GetDemoSecondFactorCode(context.Context, gen.GetDemoSecondFactorCodeRequestObject) (gen.GetDemoSecondFactorCodeResponseObject, error) {
-	return nil, ErrNotImplemented
-}
