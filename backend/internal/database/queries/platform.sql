@@ -59,3 +59,39 @@ SELECT * FROM audit_events WHERE id > sqlc.arg(after) ORDER BY id LIMIT sqlc.arg
 
 -- name: TruncatePlatform :exec
 TRUNCATE audit_events, inbox, outbox, node_settings;
+
+-- name: ReconcilePeer :execrows
+INSERT INTO peers (id, node_id, name, city, lat, lng, grpc_addr, nats_url, status, created_at, updated_at)
+VALUES (sqlc.arg(id), sqlc.arg(node_id), sqlc.arg(name), sqlc.arg(city), sqlc.arg(lat), sqlc.arg(lng),
+        sqlc.arg(grpc_addr), sqlc.arg(nats_url), sqlc.arg(status), sqlc.arg(at), sqlc.arg(at))
+ON CONFLICT (node_id) DO UPDATE SET
+    name = EXCLUDED.name, city = EXCLUDED.city, lat = EXCLUDED.lat, lng = EXCLUDED.lng,
+    grpc_addr = EXCLUDED.grpc_addr, nats_url = EXCLUDED.nats_url, status = EXCLUDED.status,
+    profile_is_demo = false, removed_at = NULL, updated_at = EXCLUDED.updated_at
+WHERE NOT peers.is_self AND (
+    peers.name, peers.city, peers.lat, peers.lng, peers.grpc_addr, peers.nats_url, peers.status, peers.removed_at, peers.profile_is_demo
+) IS DISTINCT FROM (
+    EXCLUDED.name, EXCLUDED.city, EXCLUDED.lat, EXCLUDED.lng, EXCLUDED.grpc_addr, EXCLUDED.nats_url, EXCLUDED.status, NULL::timestamptz, false
+);
+
+-- name: MarkPeerRemoved :execrows
+UPDATE peers SET removed_at = sqlc.arg(at), status = 'offline', updated_at = sqlc.arg(at)
+WHERE node_id = sqlc.arg(node_id) AND NOT is_self AND removed_at IS NULL;
+
+-- name: InsertOwnershipTransfer :execrows
+INSERT INTO ownership_transfers (pd_index, from_node, to_node, rows_moved, applied_at)
+VALUES ($1, $2, $3, $4, $5) ON CONFLICT (pd_index) DO NOTHING;
+
+-- name: OwnershipTransferApplied :one
+SELECT EXISTS (SELECT 1 FROM ownership_transfers WHERE pd_index = $1);
+
+-- name: MoveOrigin :one
+WITH p AS (UPDATE patients SET origin_peer_id = sqlc.narg(to_peer)::uuid WHERE origin_peer_id = sqlc.arg(from_peer)::uuid RETURNING 1),
+     r AS (UPDATE record_versions SET origin_peer_id = sqlc.narg(to_peer)::uuid WHERE origin_peer_id = sqlc.arg(from_peer)::uuid RETURNING 1),
+     s AS (UPDATE resources SET origin_peer_id = sqlc.narg(to_peer)::uuid WHERE origin_peer_id = sqlc.arg(from_peer)::uuid RETURNING 1),
+     w AS (UPDATE workflows SET origin_peer_id = sqlc.narg(to_peer)::uuid WHERE origin_peer_id = sqlc.arg(from_peer)::uuid RETURNING 1),
+     f AS (UPDATE staff SET origin_peer_id = sqlc.narg(to_peer)::uuid WHERE origin_peer_id = sqlc.arg(from_peer)::uuid RETURNING 1)
+SELECT ((SELECT count(*) FROM p) + (SELECT count(*) FROM r) + (SELECT count(*) FROM s) + (SELECT count(*) FROM w) + (SELECT count(*) FROM f))::int AS moved;
+
+-- name: PeerIDByNode :one
+SELECT id, is_self FROM peers WHERE node_id = $1;
