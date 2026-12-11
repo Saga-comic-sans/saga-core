@@ -66,7 +66,7 @@ flowchart LR
 ## Components
 
 **postgres.** PostgreSQL 16 is each hospital's source of truth. The schema is
-managed by goose migrations in `db/migrations`, and Go code accesses it
+managed by goose migrations in `backend/db/migrations`, and Go code accesses it
 through sqlc-generated queries on pgx/v5.
 
 **node (Go).** The backend of one hospital. It serves the HTTP API used by
@@ -155,63 +155,69 @@ that are more or less up to date.
 
 ## Monorepo structure
 
-saga lives in one repository with one Go module (`github.com/hikiuzrx/saga`)
-and two binaries, `cmd/node` and `cmd/pd`. A monorepo keeps the contracts
-between hospitals (protobuf services and event schemas) next to the code that
-produces and consumes them, so a contract change and its implementation land
-in the same commit. `proto/` and `events/` sit at the top level because they
-are those contracts. They are not internal details of either binary.
+saga lives in one repository. All backend code sits in `backend/`: one Go
+module (`github.com/hikiuzrx/saga`) with two binaries, `cmd/node` and
+`cmd/pd`. The frontend (`web/`), deployment files (`deploy/`) and docs stay
+at the repository root, next to a `Makefile` that drives the whole stack.
+
+A monorepo keeps the contracts between hospitals (protobuf services and event
+schemas) next to the code that produces and consumes them, so a contract
+change and its implementation land in the same commit. `backend/proto/` and
+`backend/events/` sit at the top of the backend because they are those
+contracts. They are not internal details of either binary.
 
 ```text
 .
-├── cmd/
-│   ├── node/              hospital backend binary (stub: /healthz with DB + NATS status)
-│   └── pd/                metadata service binary (stub: /healthz with data-dir check)
-├── internal/
-│   ├── node/
-│   │   ├── api/           HTTP API for web
-│   │   ├── grpc/          inter-hospital gRPC server and clients
-│   │   ├── domain/        domain model (patients, events)
-│   │   ├── store/         transaction helpers around the generated queries
-│   │   ├── outbox/        relay: outbox rows to the local NATS leaf
-│   │   ├── inbox/         consumer: hub events applied idempotently
-│   │   └── workflow/      sagas for cross-hospital use cases
-│   ├── pd/
-│   │   ├── raftnode/      Raft node (go.etcd.io/raft/v3)
-│   │   ├── transport/     Raft messages between PDs over mTLS
-│   │   ├── fsm/           metadata state machine
-│   │   └── api/           admin and membership API
-│   ├── platform/
-│   │   ├── config/        env-based config for node (implemented)
-│   │   ├── log/           slog JSON logger (implemented)
-│   │   ├── mtls/          mutual-TLS configs
-│   │   ├── hlc/           Hybrid Logical Clock
-│   │   └── ids/           identifiers (points to pkg/uuid)
-│   └── database/
-│       ├── queries/       sqlc input queries (none yet)
-│       └── sqlc/          sqlc generated code (none yet)
-├── pkg/
-│   ├── env/               typed env-var reader (implemented)
-│   ├── uuid/              UUIDv7 helpers on google/uuid (implemented)
-│   └── json/              HTTP JSON helpers (implemented)
-├── db/migrations/         goose migrations, also sqlc's schema (empty)
-├── proto/                 protobuf contracts: node/v1, pd/v1 (placeholder Ping)
-├── gen/                   generated protobuf/gRPC Go code (committed)
-├── events/v1/             event JSON schemas (empty)
-├── web/                   Next.js app (App Router, TypeScript)
+├── backend/                   all Go code: one module, two binaries
+│   ├── cmd/
+│   │   ├── node/              hospital backend binary (stub: /healthz with DB + NATS status)
+│   │   └── pd/                metadata service binary (stub: /healthz with data-dir check)
+│   ├── internal/
+│   │   ├── node/
+│   │   │   ├── api/           HTTP API for web
+│   │   │   ├── grpc/          inter-hospital gRPC server and clients
+│   │   │   ├── domain/        domain model (patients, events)
+│   │   │   ├── store/         transaction helpers around the generated queries
+│   │   │   ├── outbox/        relay: outbox rows to the local NATS leaf
+│   │   │   ├── inbox/         consumer: hub events applied idempotently
+│   │   │   └── workflow/      sagas for cross-hospital use cases
+│   │   ├── pd/
+│   │   │   ├── raftnode/      Raft node (go.etcd.io/raft/v3)
+│   │   │   ├── transport/     Raft messages between PDs over mTLS
+│   │   │   ├── fsm/           metadata state machine
+│   │   │   └── api/           admin and membership API
+│   │   ├── platform/
+│   │   │   ├── config/        env-based config for node (implemented)
+│   │   │   ├── log/           slog JSON logger (implemented)
+│   │   │   ├── mtls/          mutual-TLS configs
+│   │   │   ├── hlc/           Hybrid Logical Clock
+│   │   │   └── ids/           identifiers (points to pkg/uuid)
+│   │   └── database/
+│   │       ├── queries/       sqlc input queries (none yet)
+│   │       └── sqlc/          sqlc generated code (none yet)
+│   ├── pkg/
+│   │   ├── env/               typed env-var reader (implemented)
+│   │   ├── uuid/              UUIDv7 helpers on google/uuid (implemented)
+│   │   └── json/              HTTP JSON helpers (implemented)
+│   ├── db/migrations/         goose migrations, also sqlc's schema (empty)
+│   ├── proto/                 protobuf contracts: node/v1, pd/v1 (placeholder Ping)
+│   ├── gen/                   generated protobuf/gRPC Go code (committed)
+│   ├── events/v1/             event JSON schemas (empty)
+│   ├── test/
+│   │   ├── integration/       integration tests (empty)
+│   │   └── chaos/             failure tests (empty)
+│   ├── go.mod, go.sum         Go module
+│   ├── sqlc.yaml              sqlc config (pgx/v5, uuid as google/uuid.UUID)
+│   └── buf.yaml, buf.gen.yaml protobuf lint and generation config
+├── web/                       Next.js app (App Router, TypeScript)
 ├── deploy/
-│   ├── compose/           docker-compose.yml: hub + 3 hospitals, 19 containers
-│   ├── docker/            Dockerfiles: node, pd, web, migrate
-│   ├── nats/              hub.conf and leaf.conf
-│   ├── pki/               gen-dev-certs.sh (output in pki/out, gitignored)
-│   └── backup/            backup tooling (empty)
-├── test/
-│   ├── integration/       integration tests (empty)
-│   └── chaos/             failure tests (empty)
-├── docs/                  this document, nats-architecture.md, adr/000-template.md
-├── sqlc.yaml              sqlc config (pgx/v5, uuid as google/uuid.UUID)
-├── buf.yaml, buf.gen.yaml protobuf lint and generation config
-└── Makefile               developer workflow
+│   ├── compose/               docker-compose.yml: hub + 3 hospitals, 19 containers
+│   ├── docker/                Dockerfiles: node, pd, migrate (context backend/), web (context web/)
+│   ├── nats/                  hub.conf and leaf.conf
+│   ├── pki/                   gen-dev-certs.sh (output in pki/out, gitignored)
+│   └── backup/                backup tooling (empty)
+├── docs/                      this document, nats-architecture.md, adr/000-template.md
+└── Makefile                   developer workflow for the whole stack
 ```
 
 The packages under `internal/node` and `internal/pd` contain only a package
@@ -268,7 +274,7 @@ Other targets: `make certs`, `make gen` (sqlc and buf through Docker images),
 | Backups | Planned | — |
 | Audit log, encryption at rest | Planned | — |
 | Failure drills (`partition`, `heal`, `hub-stop`, `hub-start`) | Implemented | Makefile targets |
-| Automated tests | Planned | `test/` folders are empty |
+| Automated tests | Planned | `backend/test/` folders are empty |
 
 ## Open questions
 

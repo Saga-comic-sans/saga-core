@@ -36,17 +36,17 @@ Hub leaf connections: `curl -s localhost:8222/leafz`.
 
 | Target | Description |
 |--------|-------------|
-| `make gen` | Generate sqlc (`internal/database/sqlc`) and protobuf/gRPC (`gen/`) code |
+| `make gen` | Generate sqlc (`backend/internal/database/sqlc`) and protobuf/gRPC (`backend/gen/`) code |
 | `make certs` | Generate dev-only CA and certs (idempotent; `deploy/pki/gen-dev-certs.sh --force` to regenerate) |
-| `make build` | `go build ./...` and build all Docker images |
+| `make build` | `go build ./...` in `backend/` and build all Docker images |
 | `make up` / `make down` | Start (and wait for healthy) / stop the stack, keeping volumes |
 | `make clean` | Stop and **delete all volumes** |
 | `make logs [S=node-a]` | Follow logs, optionally for one service |
 | `make status` | `curl` each node's `/healthz` |
-| `make test` | `go vet ./...` and `go test ./...` |
+| `make test` | `go vet ./...` and `go test ./...` in `backend/` |
 | `make partition H=a` / `make heal H=a` | Disconnect / reconnect hospital a's nats, node and pd from the `saga-wan` network |
 | `make hub-stop` / `make hub-start` | Stop / start the shared NATS hub |
-| `make migrate-new NAME=create_x` | New goose SQL migration in `db/migrations/` |
+| `make migrate-new NAME=create_x` | New goose SQL migration in `backend/db/migrations/` |
 
 ## Ports (host)
 
@@ -67,17 +67,23 @@ Postgres credentials (dev): `saga` / `saga`, database `saga`.
 ## Layout
 
 ```
-cmd/{node,pd}            binaries
-internal/node/...        node packages (api, grpc, domain, store, outbox, inbox, workflow)
-internal/pd/...          pd packages (raftnode, transport, fsm, api)
-internal/platform/...    config, log, mtls, hlc, ids
-internal/database/       sqlc queries + generated code
-pkg/{env,uuid,json}      small shared utilities
-db/migrations            goose migrations (also sqlc's schema source)
-proto/, gen/             protobuf sources and generated Go/gRPC code
-events/v1                event JSON schemas
-web/                     Next.js app
-deploy/                  compose, Dockerfiles, NATS configs, dev PKI, backup
-test/{integration,chaos} tests
-docs/                    architecture and ADRs
+backend/                         everything Go (one module: github.com/hikiuzrx/saga)
+  cmd/{node,pd}                  binaries
+  internal/node/...              node packages (api, grpc, domain, store, outbox, inbox, workflow)
+  internal/pd/...                pd packages (raftnode, transport, fsm, api)
+  internal/platform/...          config, log, mtls, hlc, ids
+  internal/database/             sqlc queries + generated code
+  pkg/{env,uuid,json}            small shared utilities
+  db/migrations                  goose migrations (also sqlc's schema source)
+  proto/, gen/                   protobuf sources and generated Go/gRPC code
+  events/v1                      event JSON schemas
+  test/{integration,chaos}       tests
+  go.mod, sqlc.yaml, buf.yaml    module and codegen config
+web/                             Next.js app
+deploy/                          compose, Dockerfiles, NATS configs, dev PKI, backup
+docs/                            architecture and ADRs
+Makefile                         entry point for the whole stack (run from the repo root)
 ```
+
+To work on the Go code directly, `cd backend` first (`go build ./...`, `go test ./...`).
+Make targets can be run from the repo root.
