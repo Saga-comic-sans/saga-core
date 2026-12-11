@@ -1,36 +1,4 @@
 #!/usr/bin/env bash
-# ============================================================================
-#  DEV ONLY by default - never use the dev keys outside local development.
-#  In dev, the "offline machine" is just out/offline/ next to the node files.
-#  For real nodes, run the node-side and offline-side commands on different
-#  computers (docs/pki-and-mtls.md, "Production admission runbook").
-# ============================================================================
-#
-# Per-node PKI: offline root CA -> one intermediate CA per node
-# (name-constrained to <node>.saga) -> short-lived service certificates.
-# Works for any node id; admitting a node never touches existing nodes.
-# Only public files move between machines: the CSR, the admission bundle
-# (intermediate cert, root cert, age public key, manifest).
-#
-# Offline side (root key, age private keys; --offline-dir):
-#   pki.sh init-root                       root key + root.crt
-#   pki.sh sign-node <node> <ca.csr>       sign a node CSR -> <node>-admission.tar
-#   pki.sh offline-list                    nodes signed by this root (issued.json)
-# Node side (intermediate key, service keys; --node-dir):
-#   pki.sh node-csr <node>                 intermediate key + CSR, prints its fingerprint
-#   pki.sh node-install <node> <bundle>    verify and install an admission bundle
-#   pki.sh issue <node>                    grpc, nats, pd, backup certs + chain files
-#   pki.sh renew <node>                    reissue the service certs
-#   pki.sh list                            expiry of the root, intermediates, service certs
-# Dev only (both sides on one machine):
-#   pki.sh new-node <node>                 node-csr -> sign-node --yes -> node-install
-#
-# Options (anywhere on the line):
-#   --node-dir <path>     node files (default deploy/pki/out, or $PKI_OUT)
-#   --offline-dir <path>  offline files (default <node-dir>/offline)
-#   --out <file>          sign-node: bundle path (default <offline-dir>/<node>-admission.tar)
-#   --force               overwrite what a command would otherwise refuse to replace
-#   --yes                 sign-node: skip the fingerprint confirmation
 set -euo pipefail
 
 SERVICES=(grpc nats pd backup)
@@ -43,10 +11,47 @@ OFFLINE_DIR=""
 BUNDLE_OUT=""
 FORCE=""
 YES=""
+SEEDS=""
+SEEDS_FROM=""
 
 die() { echo "pki: $*" >&2; exit 1; }
 
-usage() { sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() {
+  cat <<'EOF'
+DEV ONLY by default - never use the dev keys outside local development.
+In dev, the "offline machine" is just out/offline/ next to the node files.
+For real nodes, run the node-side and offline-side commands on different
+computers (docs/pki-and-mtls.md, "Production admission runbook").
+
+Per-node PKI: offline root CA -> one intermediate CA per node
+(name-constrained to <node>.saga) -> short-lived service certificates.
+Only public files move between machines: the CSR and the admission bundle
+(intermediate cert, root cert, age public key, PD seeds, manifest).
+
+Offline side (root key, age private keys; --offline-dir):
+  pki.sh init-root                       root key + root.crt
+  pki.sh sign-node <node> <ca.csr>       sign a node CSR -> <node>-admission.tar
+  pki.sh offline-list                    nodes signed by this root (issued.json)
+  pki.sh new-admin <name>                admin client cert spiffe://saga/admin/<name>
+Node side (intermediate key, service keys; --node-dir):
+  pki.sh node-csr <node>                 intermediate key + CSR, prints its fingerprint
+  pki.sh node-install <node> <bundle>    verify and install an admission bundle
+  pki.sh issue <node>                    grpc, nats, pd, backup certs + chain files
+  pki.sh renew <node>                    reissue the service certs
+  pki.sh list                            expiry of the root, intermediates, service certs
+Dev only (both sides on one machine):
+  pki.sh new-node <node>                 node-csr -> sign-node --yes -> node-install
+
+Options (anywhere on the line):
+  --node-dir <path>     node files (default deploy/pki/out, or $PKI_OUT)
+  --offline-dir <path>  offline files (default <node-dir>/offline)
+  --out <file>          sign-node: bundle path (default <offline-dir>/<node>-admission.tar)
+  --seeds <a,b,c>       sign-node: PD seeds for the bundle (pd.<node>.saga:7000 or <node>=<host:port>)
+  --seeds-from <url>    sign-node: read the seeds from a running PD (GET <url>/members)
+  --force               overwrite what a command would otherwise refuse to replace
+  --yes                 sign-node: skip the fingerprint confirmation
+EOF
+}
 
 args=()
 while [[ $# -gt 0 ]]; do
@@ -57,6 +62,10 @@ while [[ $# -gt 0 ]]; do
     --offline-dir=*) OFFLINE_DIR=${1#*=}; shift ;;
     --out)           BUNDLE_OUT=${2:?--out needs a path}; shift 2 ;;
     --out=*)         BUNDLE_OUT=${1#*=}; shift ;;
+    --seeds)         SEEDS=${2:?--seeds needs a list}; shift 2 ;;
+    --seeds=*)       SEEDS=${1#*=}; shift ;;
+    --seeds-from)    SEEDS_FROM=${2:?--seeds-from needs a PD URL}; shift 2 ;;
+    --seeds-from=*)  SEEDS_FROM=${1#*=}; shift ;;
     --force)         FORCE=1; shift ;;
     --yes|-y)        YES=1; shift ;;
     -h|--help)       usage; exit 0 ;;
@@ -67,13 +76,10 @@ done
 OFFLINE_DIR=${OFFLINE_DIR:-$NODE_DIR/offline}
 set -- "${args[@]+"${args[@]}"}"
 
-# ---------------------------------------------------------------- helpers
-
 check_node() {
   [[ "${1:-}" =~ ^node-[a-z0-9]+$ ]] || die "invalid node id '${1:-}' (expected ^node-[a-z0-9]+\$)"
 }
 
-# new_key <file>: ECDSA P-256 private key, readable by the owner only.
 new_key() {
   rm -f "$1"
   (umask 077 && openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$1" 2>/dev/null)
@@ -86,7 +92,6 @@ expiry() { openssl x509 -in "$1" -noout -enddate | cut -d= -f2; }
 
 iso_date() { openssl x509 -in "$1" -noout "-$2" -dateopt iso_8601 | cut -d= -f2; }
 
-# colon_hex: upper-case hex with colons, like openssl's certificate fingerprints.
 colon_hex() { tr '[:lower:]' '[:upper:]' | sed 's/../&:/g; s/:$//'; }
 
 csr_fingerprint() { openssl req -in "$1" -outform DER | openssl dgst -sha256 -r | cut -d' ' -f1 | colon_hex; }
@@ -95,7 +100,6 @@ crt_fingerprint() { openssl x509 -in "$1" -noout -fingerprint -sha256 | cut -d= 
 
 abs_dir() { (cd "$1" 2>/dev/null && pwd) || echo "$1"; }
 
-# dev_layout: the offline dir sits inside the node dir (one machine, dev).
 dev_layout() {
   local node off
   node=$(abs_dir "$NODE_DIR")
@@ -103,10 +107,55 @@ dev_layout() {
   [[ "$off" == "$node"/* ]]
 }
 
+check_seed() {
+  local s=$1
+  if [[ "$s" == *=* ]]; then
+    [[ "${s%%=*}" =~ ^node-[a-z0-9]+$ && "${s#*=}" =~ ^[A-Za-z0-9.:-]+:[0-9]+$ ]] || die "invalid seed '$s' (expected <node>=<host:port>)"
+  else
+    [[ "$s" =~ ^pd\.node-[a-z0-9]+\.saga:[0-9]+$ ]] || die "invalid seed '$s' (expected pd.<node>.saga:<port> or <node>=<host:port>)"
+  fi
+}
+
+seeds_from_pd() {
+  local url=${1%/} members addr="" node="" field value out=()
+  members=$(curl -fsS --max-time 10 "$url/members") || die "cannot read $url/members"
+  while IFS= read -r field; do
+    value=${field#*:\"}
+    value=${value%\"}
+    case "$field" in
+      '"addr"'*)    addr=$value ;;
+      '"node_id"'*) node=$value ;;
+      '"status"'*)
+        [[ "$value" == approved && -n "$addr" && -n "$node" ]] && out+=("$node=$addr")
+        addr="" node="" ;;
+    esac
+  done < <(printf '%s' "$members" | grep -oE '"(addr|node_id|status)":"[^"]*"')
+  [[ ${#out[@]} -gt 0 ]] || die "$url/members lists no approved member"
+  local IFS=,
+  echo "${out[*]}"
+}
+
+write_seeds() {
+  local list=$1 file=$2 s first=1
+  {
+    printf '['
+    IFS=, read -r -a items <<<"$list"
+    for s in "${items[@]}"; do
+      s=${s// /}
+      [[ -n "$s" ]] || continue
+      check_seed "$s"
+      [[ $first -eq 1 ]] || printf ','
+      printf '"%s"' "$s"
+      first=0
+    done
+    printf ']\n'
+  } > "$file"
+  [[ $first -eq 0 ]] || die "no seeds given"
+}
+
 require_root() {
   [[ -f "$OFFLINE_DIR/root.key" ]] || die "no root key in $OFFLINE_DIR: run 'pki.sh init-root' on the offline machine"
   if [[ ! -f "$OFFLINE_DIR/root.crt" ]]; then
-    # Older dev layout kept root.crt only next to the node files.
     if dev_layout && [[ -f "$NODE_DIR/root.crt" ]]; then
       cp "$NODE_DIR/root.crt" "$OFFLINE_DIR/root.crt"
     else
@@ -114,8 +163,6 @@ require_root() {
     fi
   fi
 }
-
-# ---------------------------------------------------------------- offline side
 
 init_root() {
   if [[ -f "$OFFLINE_DIR/root.key" && -z "$FORCE" ]]; then
@@ -151,7 +198,6 @@ EOF
   fi
 }
 
-# log_issue <node> <json-object>: replace or add the node's line in issued.json.
 log_issue() {
   local node=$1 entry=$2 f="$OFFLINE_DIR/issued.json" kept=""
   if [[ -f "$f" ]]; then
@@ -209,7 +255,6 @@ EOF
   rm -f "$ext"
   cp "$OFFLINE_DIR/root.crt" "$work/root.crt"
 
-  # Backup encryption key pair: the private key never leaves the offline side.
   local backup_key=false files=(ca.crt root.crt manifest.json)
   if command -v age-keygen >/dev/null 2>&1; then
     rm -f "$OFFLINE_DIR/backup-$node.key"
@@ -240,6 +285,14 @@ EOF
 }
 EOF
 
+  local seeds=$SEEDS
+  [[ -n "$SEEDS_FROM" && -z "$seeds" ]] && seeds=$(seeds_from_pd "$SEEDS_FROM")
+  if [[ -n "$seeds" ]]; then
+    write_seeds "$seeds" "$work/seeds.json"
+    files+=(seeds.json)
+    echo "seeds: $(cat "$work/seeds.json")"
+  fi
+
   local bundle=${BUNDLE_OUT:-$OFFLINE_DIR/$node-admission.tar}
   mkdir -p "$(dirname "$bundle")"
   tar -C "$work" -cf "$bundle" "${files[@]}"
@@ -261,8 +314,6 @@ offline_list() {
     printf '%-10s until %s  SHA256:%s\n' "$node" "$until" "$fp"
   done < <(grep '^  {"node":' "$f")
 }
-
-# ---------------------------------------------------------------- node side
 
 node_csr() {
   local node=${1:-}
@@ -288,11 +339,10 @@ node_install() {
   local dir="$NODE_DIR/$node"
   [[ -f "$dir/ca.key" ]] || die "$node has no intermediate key in $dir: run 'pki.sh node-csr $node' first"
 
-  # Only the known, flat file names may be in the bundle.
   local entry
   while IFS= read -r entry; do
     case "$entry" in
-      ca.crt|root.crt|manifest.json|backup.pub) ;;
+      ca.crt|root.crt|manifest.json|backup.pub|seeds.json) ;;
       *) die "$bundle: unexpected entry '$entry'" ;;
     esac
   done < <(tar -tf "$bundle")
@@ -333,6 +383,10 @@ node_install() {
   if [[ -f "$work/backup.pub" && ! -L "$work/backup.pub" ]]; then
     cp "$work/backup.pub" "$dir/backup.pub"
   fi
+  if [[ -f "$work/seeds.json" && ! -L "$work/seeds.json" ]]; then
+    grep -qE '^\[("[A-Za-z0-9.:=-]+"(,"[A-Za-z0-9.:=-]+")*)?\]$' "$work/seeds.json" || { rm -rf "$work"; die "$bundle: seeds.json is not a list of seeds"; }
+    cp "$work/seeds.json" "$dir/seeds.json"
+  fi
   rm -rf "$work" "$dir/ca.csr"
   echo "node: $node intermediate installed ($dir/ca.crt); next: pki.sh issue $node"
 }
@@ -368,7 +422,6 @@ EOF
   echo "node: $node service certs issued (${SERVICES[*]}), valid $SERVICE_DAYS days"
 }
 
-# verify <node>: every service cert chains to the root through the node's intermediate.
 verify() {
   local node=$1 dir="$NODE_DIR/$1" svc failed=0
   for svc in "${SERVICES[@]}"; do
@@ -400,7 +453,34 @@ list() {
   done
 }
 
-# ---------------------------------------------------------------- dev
+new_admin() {
+  local name=${1:-}
+  [[ "$name" =~ ^[a-z][a-z0-9-]{0,62}$ ]] || die "invalid admin name '$name' (expected ^[a-z][a-z0-9-]{0,62}\$)"
+  require_root
+  local dir="$OFFLINE_DIR/admin"
+  if [[ -f "$dir/$name.key" && -z "$FORCE" ]]; then
+    die "admin $name already exists in $dir (use --force to replace it)"
+  fi
+  mkdir -p "$dir"
+  chmod 700 "$dir"
+  new_key "$dir/$name.key"
+  local ext
+  ext=$(mktemp)
+  cat > "$ext" <<EOF
+basicConstraints = critical, CA:false
+keyUsage = critical, digitalSignature
+extendedKeyUsage = clientAuth
+subjectAltName = URI:spiffe://saga/admin/$name
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid
+EOF
+  openssl req -new -key "$dir/$name.key" -subj "/CN=admin $name" -out "$dir/$name.csr"
+  openssl x509 -req -in "$dir/$name.csr" -CA "$OFFLINE_DIR/root.crt" -CAkey "$OFFLINE_DIR/root.key" \
+    -set_serial "$(serial)" -sha256 -days "$SERVICE_DAYS" -extfile "$ext" -out "$dir/$name.crt" 2>/dev/null
+  rm -f "$ext" "$dir/$name.csr"
+  echo "admin: $dir/$name.crt (key $dir/$name.key), valid $SERVICE_DAYS days"
+  echo "       curl --cert $dir/$name.crt --key $dir/$name.key --cacert root.crt https://pd.<node>.saga:7443/members/<id>/promote"
+}
 
 new_node() {
   local node=${1:-}
@@ -433,5 +513,6 @@ case "$cmd" in
   issue|renew)  issue "${1:-}" ;;
   list)         list ;;
   new-node)     new_node "${1:-}" ;;
+  new-admin)    new_admin "${1:-}" ;;
   *)            usage; exit 1 ;;
 esac
