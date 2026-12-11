@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { CheckIcon, DownloadSimpleIcon, ShareNetworkIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { ChatCircleDotsIcon, CheckIcon, DownloadSimpleIcon, ShareNetworkIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { Avatar, AvatarStack } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -14,6 +15,7 @@ import type { Patient } from "@/mocks/types";
 
 /** Identity strip (Figma: SAGA / Hospital components › Patient header). */
 export function Identity({ patient }: { patient: Patient }) {
+  const navigate = useNavigate();
   const [sharing, setSharing] = useState(false);
   return (
     <Card className="no-print flex items-center justify-between gap-6 px-6 py-4">
@@ -39,6 +41,7 @@ export function Identity({ patient }: { patient: Patient }) {
           <span className="text-meta text-muted-foreground">2 editing now</span>
         </span>
         <span className="h-6 w-px bg-border" aria-hidden />
+        <Button variant="ghost" icon={ChatCircleDotsIcon} onPress={() => navigate({ to: "/assistant", search: { patient: patient.id } })}>Ask assistant</Button>
         <Button icon={DownloadSimpleIcon} onPress={() => window.print()}>Export PDF</Button>
         <Button icon={ShareNetworkIcon} onPress={() => setSharing(true)}>Share with hospital</Button>
         <Button variant="primary" icon={CheckIcon} onPress={() => toast.success("Entry signed", { description: `Signed by Dr. Yacine Haddad · ${patient.versions[0]?.label.replace(" · live", "")} is now locked` })}>

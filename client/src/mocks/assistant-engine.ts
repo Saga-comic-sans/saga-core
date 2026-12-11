@@ -157,5 +157,6 @@ export function answer(db: Db, question: string, ctx: { dept: DepartmentId; pati
 /** A short thread title from the first question. */
 export function titleFor(q: string) {
   const t = q.trim().replace(/\s+/g, " ").replace(/[?.!]+$/, "");
-  return t.length > 48 ? `${t.slice(0, 46)}…` : t;
+  const c = t.charAt(0).toUpperCase() + t.slice(1);
+  return c.length > 48 ? `${c.slice(0, 46)}…` : c;
 }

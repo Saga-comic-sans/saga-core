@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Dialog, Modal, ModalOverlay } from "react-aria-components";
 import {
   ArrowsLeftRightIcon,
+  ChatCircleDotsIcon,
   ChartLineUpIcon,
   CloudCheckIcon,
   FileTextIcon,
@@ -104,8 +105,10 @@ export function CommandPalette() {
       { id: "p-analytics", group: "Go to", title: "Analytics", icon: ChartLineUpIcon, run: go("/analytics") },
       { id: "p-network", group: "Go to", title: "Network map", icon: MapTrifoldIcon, run: go("/network") },
       { id: "p-workflows", group: "Go to", title: "Workflows", icon: ShareNetworkIcon, run: go("/workflows") },
+      { id: "p-assistant", group: "Go to", title: "Assistant", icon: ChatCircleDotsIcon, run: go("/assistant") },
       { id: "p-settings", group: "Go to", title: "Settings", icon: GearIcon, run: go("/settings") },
     ];
+    const askItem: Item = { id: "ask", group: "Assistant", title: `Ask the assistant: “${q.trim()}”`, icon: ChatCircleDotsIcon, run: () => { setOpen(false); navigate({ to: "/assistant", search: { q: q.trim() } }); } };
     const s = q.toLowerCase().trim();
     const fromSearch: Item[] = (hits ?? []).map((h) => ({
       id: h.id,
@@ -117,7 +120,7 @@ export function CommandPalette() {
       run: go(h.href),
     }));
     const filter = (xs: Item[]) => (s ? xs.filter((x) => x.title.toLowerCase().includes(s)) : xs);
-    return [...(s ? fromSearch : []), ...filter(actions), ...filter(pages)];
+    return [...(s ? fromSearch : []), ...filter(actions), ...filter(pages), ...(s.length > 2 ? [askItem] : [])];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hits, q, mode, dept, theme]);
 
