@@ -82,3 +82,6 @@
   nav, header, .no-print { display: none !important; }
   main { padding: 0 !important; }
 }
+
+/* MapLibre containers should use the app font (marker labels are HTML). */
+.maplibregl-map { font: inherit !important; }
