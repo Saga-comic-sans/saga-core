@@ -390,6 +390,30 @@ type Staff struct {
 	RemovedAt    pgtype.Timestamptz
 }
 
+type SurveillanceAlert struct {
+	ID             uuid.UUID
+	HomePeerID     uuid.UUID
+	Syndrome       string
+	Status         string
+	Severity       string
+	Method         string
+	Observed       int32
+	Expected       float32
+	Score          float32
+	PeakObserved   int32
+	PeakScore      float32
+	WindowEnd      time.Time
+	DetectedAt     time.Time
+	EvaluatedAt    time.Time
+	AcknowledgedBy pgtype.UUID
+	AcknowledgedAt pgtype.Timestamptz
+	ClosedAt       pgtype.Timestamptz
+	BroadcastAt    pgtype.Timestamptz
+	Version        int32
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
 type Vital struct {
 	ID        uuid.UUID
 	PatientID uuid.UUID

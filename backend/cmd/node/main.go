@@ -27,6 +27,7 @@ import (
 	recordsapi "github.com/hikiuzrx/saga/internal/node/api/records"
 	resourcesapi "github.com/hikiuzrx/saga/internal/node/api/resources"
 	searchapi "github.com/hikiuzrx/saga/internal/node/api/search"
+	surveillanceapi "github.com/hikiuzrx/saga/internal/node/api/surveillance"
 	"github.com/hikiuzrx/saga/internal/node/domain"
 	"github.com/hikiuzrx/saga/internal/node/domain/analytics"
 	"github.com/hikiuzrx/saga/internal/node/domain/assistant"
@@ -36,6 +37,7 @@ import (
 	"github.com/hikiuzrx/saga/internal/node/domain/platform"
 	"github.com/hikiuzrx/saga/internal/node/domain/resources"
 	"github.com/hikiuzrx/saga/internal/node/domain/search"
+	"github.com/hikiuzrx/saga/internal/node/domain/surveillance"
 	"github.com/hikiuzrx/saga/internal/node/natsio"
 	"github.com/hikiuzrx/saga/internal/node/outbox"
 	"github.com/hikiuzrx/saga/internal/node/seed"
@@ -156,6 +158,7 @@ func main() {
 		Tx: db, Repo: db, Audit: db, Outbox: db, Publish: db, Notifier: notifySvc, Clock: clock, IDs: ids.UUIDv7{},
 	})
 	patSvc := patients.NewService(db, db, db, clock, ids.UUIDv7{}, store.Files{Dir: cfg.FilesDir, IDs: ids.UUIDv7{}}, notifySvc)
+	survSvc := surveillance.NewService(db, db, db, clock, ids.UUIDv7{}, surveillance.LocalOnly{})
 	searchSvc := search.NewService(db, db.SearchRepo(), db, clock, ids.UUIDv7{})
 	analyticsSvc := analytics.NewService(db.AnalyticsRepo(), clock)
 	server := &api.Server{
@@ -165,7 +168,9 @@ func main() {
 		Resources: resourcesapi.New(resSvc), Notifications: notificationsapi.New(notifySvc),
 		Events:  eventsapi.New(listener, 0),
 		Palette: searchapi.New(searchSvc), Analytics: analyticsapi.New(analyticsSvc, platSvc),
+		Surveillance: surveillanceapi.New(survSvc),
 	}
+	go scanLoop(ctx, logger, survSvc, cfg.SurveillanceInterval)
 
 	mux := http.NewServeMux()
 	mux.Handle(api.BasePath+"/", api.Handler(server, idSvc, logger))
@@ -228,6 +233,32 @@ func syncPeers(ctx context.Context, logger *slog.Logger, db *store.Store, cfg co
 		}
 	}
 	return err
+}
+
+// scanLoop runs the outbreak detector now and then every interval until ctx
+// is cancelled. A failed scan (database not up yet, no seed) is logged and
+// retried at the next tick. An interval of 0 or less turns the timer off.
+func scanLoop(ctx context.Context, logger *slog.Logger, svc *surveillance.Service, every time.Duration) {
+	if every <= 0 {
+		logger.Info("outbreak scan timer off")
+		return
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		res, err := svc.Scan(ctx)
+		switch {
+		case err != nil:
+			logger.Warn("outbreak scan", "err", err)
+		case res.Opened+res.Updated+res.Resolved > 0:
+			logger.Info("outbreak scan", "opened", res.Opened, "updated", res.Updated, "resolved", res.Resolved)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
 
 // assistantService wires the assistant module. Without GRID_API_KEY the

@@ -132,6 +132,7 @@ services:
       GRID_BASE_URL: ${GRID_BASE_URL:-https://app.ai-grid.io/v1}
       GRID_MODEL: ${GRID_MODEL:-Qwen/Qwen3.8-27B}
       FILES_DIR: /data/files
+      SURVEILLANCE_INTERVAL: 15m
     volumes: [files-a:/data/files, certs-a:/certs:ro]
     depends_on:
       postgres-a: { condition: service_healthy }
@@ -222,6 +223,7 @@ services:
       GRID_BASE_URL: ${GRID_BASE_URL:-https://app.ai-grid.io/v1}
       GRID_MODEL: ${GRID_MODEL:-Qwen/Qwen3.8-27B}
       FILES_DIR: /data/files
+      SURVEILLANCE_INTERVAL: 15m
     volumes: [files-b:/data/files, certs-b:/certs:ro]
     depends_on:
       postgres-b: { condition: service_healthy }
@@ -312,6 +314,7 @@ services:
       GRID_BASE_URL: ${GRID_BASE_URL:-https://app.ai-grid.io/v1}
       GRID_MODEL: ${GRID_MODEL:-Qwen/Qwen3.8-27B}
       FILES_DIR: /data/files
+      SURVEILLANCE_INTERVAL: 15m
     volumes: [files-c:/data/files, certs-c:/certs:ro]
     depends_on:
       postgres-c: { condition: service_healthy }

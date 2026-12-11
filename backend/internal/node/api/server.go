@@ -15,6 +15,7 @@ import (
 	recordsapi "github.com/hikiuzrx/saga/internal/node/api/records"
 	resourcesapi "github.com/hikiuzrx/saga/internal/node/api/resources"
 	searchapi "github.com/hikiuzrx/saga/internal/node/api/search"
+	surveillanceapi "github.com/hikiuzrx/saga/internal/node/api/surveillance"
 	"github.com/hikiuzrx/saga/internal/node/domain"
 )
 
@@ -29,6 +30,7 @@ type Server struct {
 	*eventsapi.Events
 	*patientsapi.Patients
 	*recordsapi.Records
+	*surveillanceapi.Surveillance
 	*searchapi.Palette
 	*analyticsapi.Analytics
 	fallback

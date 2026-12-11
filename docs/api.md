@@ -47,6 +47,7 @@ its sqlc queries in `backend/internal/database/queries/<module>.sql`.
 | 8 | assistant | `assistant_threads`, `assistant_messages` | `api/assistant.ts` |
 | 9 | search | none (queries over 3–6) | `api/search.ts` |
 | 10 | analytics | none (queries over 3–6) | `api/insights.ts` (getAnalytics) |
+| 11 | surveillance | `surveillance_alerts` (counts over `patients`) | `features/surveillance` |
 
 ## Endpoints
 
@@ -176,6 +177,18 @@ A background job escalates runs past `due_at` (`escalated`, notification to `esc
 | GET | `/api/v1/departments/{dept}/analytics` | `getAnalytics` | `period=week|month|year` (default `month`; windows of 7, 30 and 365 days against the window before) → `Analytics`; `422` on another period |
 | GET | `/api/v1/departments/{dept}/analytics.csv` | "Export report" | Same data, one section per widget; `Content-Disposition: attachment; filename=saga-<dept>-analytics-<period>.csv` |
 
+### 11. Surveillance
+
+Outbreak surveillance (FR-PUB-001): each node counts its own admissions per
+syndrome and alerts on a clear rise. Design: [outbreak-surveillance.md](outbreak-surveillance.md).
+
+| Method | Path | Front-end | Notes |
+|---|---|---|---|
+| GET | `/api/v1/surveillance/alerts` | `useAlerts` | `state=live|all` → `SurveillanceAlert[]`, live first, at most 100 |
+| PATCH | `/api/v1/surveillance/alerts/{id}` | `useSetAlertStatus` | `{status: acknowledged|dismissed}`, `If-Match`; only the home hospital's alerts (400 for a replica) |
+| GET | `/api/v1/surveillance/signals` | `useSignals` | `SurveillanceSignal[]`: 21 windows of 24 h per syndrome with the expected band |
+| POST | `/api/v1/surveillance/scan` | `useScanSurveillance` | Runs the detector now (it also runs every `SURVEILLANCE_INTERVAL`) → `SurveillanceScan` |
+
 ## Between hospitals (outbox events)
 
 Published by the relay to NATS (`nats-architecture.md`), applied through the
@@ -193,6 +206,7 @@ set to the sender (no replicas: [ADR-005](adr/005-no-replicas-targeted-sends.md)
 | `share.granted`, `share.revoked` | Record share | That peer |
 | `record.version_committed` | New record version of a shared patient | Peers with an active share |
 | `access.requested`, `access.answered` | ⌘K request access | Holder / requester |
+| `surveillance.alert_changed` | Outbreak alert raised, updated, acknowledged, resolved or dismissed (**not sent yet**: no messaging between hospitals) | All |
 
 ## Build order
 
