@@ -3,6 +3,18 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import { NavRail } from "./nav-rail";
 import { CommandPalette } from "./command-palette";
 import { ShortcutsDialog, useShortcutsKey } from "./shortcuts";
+import { notificationsKeys } from "@/features/notifications";
+import { resourcesKeys } from "@/features/resources";
+import { useServerEvents, type ServerEventKeys } from "@/shared/lib/use-server-events";
+import { keys } from "@/hooks/queries";
+
+// What each live event refreshes. Patients and requests keep their legacy keys until their features move.
+const LIVE_KEYS: ServerEventKeys = {
+  notification: [notificationsKeys.all],
+  resource: [resourcesKeys.all],
+  patient: [["patients"], ["patient"]],
+  request: [keys.requests],
+};
 
 const GO: Record<string, string> = { p: "/patients", r: "/resources", a: "/analytics", n: "/network", w: "/workflows", i: "/assistant", s: "/settings" };
 
@@ -33,6 +45,7 @@ function useGoShortcuts() {
 export function AppShell({ children }: { children: ReactNode }) {
   useGoShortcuts();
   useShortcutsKey();
+  useServerEvents(LIVE_KEYS); // one event stream per tab while signed in
   // Re-key on the page (not its search params) so each page eases in once when you arrive.
   const page = useLocation({ select: (l) => l.pathname });
   return (
