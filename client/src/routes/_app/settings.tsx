@@ -1,7 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { BellIcon, PaletteIcon, UserIcon, type Icon } from "@phosphor-icons/react";
+import { BellIcon, ClipboardTextIcon, HospitalIcon, PaletteIcon, ShareNetworkIcon, ShieldCheckIcon, UserIcon, UsersIcon, type Icon } from "@phosphor-icons/react";
 import { PageHeader } from "@/components/shell/page-header";
 import { AppearanceSettings, NotificationSettings, ProfileSettings } from "@/components/settings/personal";
+import { AuditSettings, MembersSettings, NodeSettings, SecuritySettings, SyncSettings } from "@/components/settings/organisation";
 import { cx } from "@/lib/cx";
 
 export const Route = createFileRoute("/_app/settings")({
@@ -16,6 +17,16 @@ export const SECTIONS: { group: string; items: { id: string; label: string; icon
       { id: "profile", label: "Profile", icon: UserIcon, panel: () => <ProfileSettings /> },
       { id: "notifications", label: "Notifications", icon: BellIcon, panel: () => <NotificationSettings /> },
       { id: "appearance", label: "Appearance", icon: PaletteIcon, panel: () => <AppearanceSettings /> },
+      { id: "security", label: "Security", icon: ShieldCheckIcon, panel: () => <SecuritySettings /> },
+    ],
+  },
+  {
+    group: "CHU Alger · node-03",
+    items: [
+      { id: "members", label: "Members", icon: UsersIcon, panel: () => <MembersSettings /> },
+      { id: "node", label: "Hospital and node", icon: HospitalIcon, panel: () => <NodeSettings /> },
+      { id: "sync", label: "Network and sync", icon: ShareNetworkIcon, panel: () => <SyncSettings /> },
+      { id: "audit", label: "Audit log", icon: ClipboardTextIcon, panel: () => <AuditSettings /> },
     ],
   },
 ];
