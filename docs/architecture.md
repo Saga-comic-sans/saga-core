@@ -5,9 +5,15 @@ standalone stack and must keep working fully offline, because WAN outages are
 expected. Hospitals are linked over a network to exchange some data, such as
 patient records and transfers between hospitals.
 
-This document covers the overall design and the repository layout. Event
-exchange between hospitals has its own document:
-[nats-architecture.md](nats-architecture.md).
+This document covers the overall design and the repository layout. Other
+design documents:
+
+- [nats-architecture.md](nats-architecture.md): event exchange between nodes.
+- [pki-and-mtls.md](pki-and-mtls.md): certificate hierarchy and mTLS.
+- [service-discovery.md](service-discovery.md): PD, member records, liveness.
+- [node-lifecycle.md](node-lifecycle.md): bootstrap, join, restart, removal.
+- [networking.md](networking.md): network layers, firewall, WireGuard.
+- [adr/](adr/): architecture decision records.
 
 > **Status.** The repo is at the scaffolding stage. Containers, networks, PKI,
 > NATS topology (dev) and tooling exist; business logic does not. Every section
@@ -123,6 +129,29 @@ behavior and alternatives are in [nats-architecture.md](nats-architecture.md).
 archives WAL. Backups are pushed to 1–2 peer hospitals, encrypted with the
 owner's key, so peers store them but cannot read them. `deploy/backup/` is
 reserved for this and is empty today.
+
+## Security and membership (Planned)
+
+- **Identity** ([pki-and-mtls.md](pki-and-mtls.md)). An offline root CA signs
+  one intermediate CA per node, name-constrained to that node's names. Each
+  node's intermediate signs short-lived certificates for its gRPC, NATS and PD
+  services. Revoking a node means adding its intermediate to a revocation list
+  in PD. See [ADR-001](adr/001-offline-root-per-node-intermediate.md).
+- **Discovery** ([service-discovery.md](service-discovery.md)). PD stores one
+  record per node (addresses, CA fingerprint, status, lease). Nodes watch
+  their local PD, cache the member list on disk, and create or delete NATS
+  consumers and permissions as members are approved or revoked. PD is never on
+  the data path.
+- **Lifecycle** ([node-lifecycle.md](node-lifecycle.md)). One node bootstraps
+  with `PD_BOOTSTRAP=true`. New nodes join as learners through a seed; the PD
+  leader approves them if their certificate chain is valid. Signing the
+  intermediate is the approval. Seeds come from a signed provisioning bundle.
+  See [ADR-002](adr/002-certificate-based-auto-approval.md) and
+  [ADR-003](adr/003-seeds-in-provisioning-bundle.md).
+- **Networking** ([networking.md](networking.md)). Five layers: identity,
+  reachability, mTLS, discovery, data. By default nodes connect directly with
+  firewall allowlists; WireGuard is optional. See
+  [ADR-004](adr/004-wireguard-optional.md).
 
 ## Data flow (Planned)
 
@@ -269,6 +298,10 @@ Other targets: `make certs`, `make gen` (sqlc and buf through Docker images),
 | mTLS for gRPC and PD | Planned | Certs generated, not yet used |
 | PD | Scaffolded | `/healthz`, data-dir volume |
 | PD Raft | Planned | — |
+| Root CA + per-node intermediates, short-lived service certs | Planned | Dev script creates one flat CA |
+| PD member records, leases, watches, revocation list | Planned | — |
+| Bootstrap flag, `Join`, auto-approval, provisioning bundle | Planned | — |
+| Firewall allowlists (nftables from PD), optional WireGuard | Planned | — |
 | web | Scaffolded | Health page |
 | HLC, event schemas | Planned | Empty package and folder |
 | Sagas (`workflow`) | Planned | — |
