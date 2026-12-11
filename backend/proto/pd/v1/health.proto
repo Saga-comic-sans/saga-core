@@ -4,10 +4,69 @@ package pd.v1;
 
 service PDService {
   rpc Ping(PingRequest) returns (PingResponse);
+  rpc SetConfig(SetConfigRequest) returns (SetConfigResponse);
+  rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
+  rpc Status(StatusRequest) returns (StatusResponse);
+  rpc Members(MembersRequest) returns (MembersResponse);
 }
 
 message PingRequest {}
 
 message PingResponse {
   string pd_id = 1;
+}
+
+enum Consistency {
+  CONSISTENCY_UNSPECIFIED = 0;
+  CONSISTENCY_LINEARIZABLE = 1;
+  CONSISTENCY_LOCAL = 2;
+}
+
+message SetConfigRequest {
+  string key = 1;
+  string value = 2;
+}
+
+message SetConfigResponse {
+  uint64 index = 1;
+}
+
+message GetConfigRequest {
+  string key = 1;
+  Consistency consistency = 2;
+}
+
+message GetConfigResponse {
+  string value = 1;
+  bool found = 2;
+  uint64 applied_index = 3;
+}
+
+message StatusRequest {}
+
+message StatusResponse {
+  uint64 raft_id = 1;
+  string node_id = 2;
+  string role = 3;
+  uint64 leader = 4;
+  uint64 term = 5;
+  uint64 commit_index = 6;
+  uint64 applied_index = 7;
+  uint64 snapshot_index = 8;
+  map<string, bool> peers_reachable = 9;
+}
+
+message MembersRequest {
+  Consistency consistency = 1;
+}
+
+message Member {
+  uint64 raft_id = 1;
+  string node_id = 2;
+  string addr = 3;
+}
+
+message MembersResponse {
+  repeated Member members = 1;
+  uint64 applied_index = 2;
 }
