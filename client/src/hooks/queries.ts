@@ -7,6 +7,7 @@ import * as workflows from "@/api/workflows";
 import * as insights from "@/api/insights";
 import * as settings from "@/api/settings";
 import { search } from "@/api/search";
+import * as assistant from "@/api/assistant";
 import type { Column, DepartmentId, Workflow } from "@/mocks/types";
 
 export const keys = {
@@ -25,6 +26,8 @@ export const keys = {
   me: ["me"] as const,
   staff: ["staff"] as const,
   search: (q: string, dept: DepartmentId) => ["search", q, dept] as const,
+  threads: ["threads"] as const,
+  thread: (id: string) => ["thread", id] as const,
 };
 
 const fail = (title: string) => (e: unknown) => toast.error(title, { description: e instanceof Error ? e.message : "Try again in a moment." });
@@ -239,3 +242,29 @@ export function useRemoveStaff() {
 }
 
 export const useSearch = (q: string, dept: DepartmentId) => useQuery({ queryKey: keys.search(q, dept), queryFn: () => search(q, dept), enabled: q.trim().length > 0, placeholderData: keepPreviousData });
+
+/* ----- Assistant ----- */
+export const useThreads = () => useQuery({ queryKey: keys.threads, queryFn: assistant.listThreads });
+export const useThread = (id?: string) => useQuery({ queryKey: keys.thread(id ?? ""), queryFn: () => assistant.getThread(id!), enabled: !!id });
+
+export function useAsk() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { question: string; threadId?: string; patientId?: string; dept: DepartmentId }) => assistant.ask(v.question, v),
+    onSuccess: (t) => {
+      qc.setQueryData(keys.thread(t.id), t);
+      qc.invalidateQueries({ queryKey: keys.threads });
+    },
+    onError: fail("The assistant could not answer"),
+  });
+}
+
+export function useDeleteThread() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: assistant.deleteThread, onSuccess: () => qc.invalidateQueries({ queryKey: keys.threads }), onError: fail("Could not delete the conversation") });
+}
+
+export function useRenameThread() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ id, title }: { id: string; title: string }) => assistant.renameThread(id, title), onSuccess: () => qc.invalidateQueries({ queryKey: keys.threads }) });
+}

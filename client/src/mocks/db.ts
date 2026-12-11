@@ -3,7 +3,7 @@ import { defaultColumns, seedPatients } from "./seed/patients";
 import { seedResources } from "./seed/resources";
 import { requests, workflows } from "./seed/workflows";
 import { audit, notifications } from "./seed/insights";
-import type { AuditEntry, Column, CurrentUser, DepartmentId, Hospital, NetworkRequest, Notification, Patient, Resource, Staff, Workflow } from "./types";
+import type { AssistantThread, AuditEntry, Column, CurrentUser, DepartmentId, Hospital, NetworkRequest, Notification, Patient, Resource, Staff, Workflow } from "./types";
 
 /**
  * The in-memory node database. It plays the part of node-03's PostgreSQL:
@@ -25,6 +25,7 @@ export interface Db {
   requests: NetworkRequest[];
   notifications: Notification[];
   audit: AuditEntry[];
+  threads: AssistantThread[];
   settings: {
     hospitalName: string;
     node: string;
@@ -56,6 +57,7 @@ function seed(): Db {
     requests: structuredClone(requests),
     notifications: structuredClone(notifications),
     audit: structuredClone(audit),
+    threads: [],
     settings: {
       hospitalName: "CHU Alger",
       node: "node-03",
@@ -92,6 +94,7 @@ function load(): Db {
       if (parsed.version === VERSION) {
         const shifted = shiftTimes(parsed, Date.now() - parsed.seededAt);
         shifted.seededAt = Date.now();
+        shifted.threads ??= []; // saved before the assistant existed
         return shifted;
       }
     }
