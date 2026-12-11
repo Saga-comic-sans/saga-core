@@ -12,64 +12,113 @@ import (
 )
 
 type Querier interface {
+	ActiveMedicationByName(ctx context.Context, arg ActiveMedicationByNameParams) (Medication, error)
+	// Existing patients of the department get null for a new column.
+	AddCustomKey(ctx context.Context, arg AddCustomKeyParams) error
 	// Walks the chain in append order (UUIDv7 ids are time-ordered), one page at a time.
 	AuditChainPage(ctx context.Context, arg AuditChainPageParams) ([]AuditEvent, error)
 	CloseLoan(ctx context.Context, arg CloseLoanParams) error
+	ColumnKeyTaken(ctx context.Context, arg ColumnKeyTakenParams) (bool, error)
 	CountAuditEvents(ctx context.Context) (int64, error)
+	// Counts per status with every filter but the tab.
+	CountPatientsByStatus(ctx context.Context, arg CountPatientsByStatusParams) ([]CountPatientsByStatusRow, error)
+	DeleteColumn(ctx context.Context, arg DeleteColumnParams) error
 	DepartmentExists(ctx context.Context, id string) (bool, error)
 	ExtendSession(ctx context.Context, arg ExtendSessionParams) error
+	GetColumn(ctx context.Context, arg GetColumnParams) (PatientColumn, error)
+	GetComment(ctx context.Context, arg GetCommentParams) (Comment, error)
 	GetCredentials(ctx context.Context, staffID uuid.UUID) (Credential, error)
+	// Patients module: patients, the per-department patient columns, MRNs.
+	// Lists are paged or bounded by one department's size and backed by
+	// patients_department, the primary keys or the (home_peer_id, mrn) key.
+	GetDepartment(ctx context.Context, id string) (Department, error)
+	GetFile(ctx context.Context, id uuid.UUID) (File, error)
 	GetLiveInviteByCode(ctx context.Context, arg GetLiveInviteByCodeParams) (Invite, error)
+	GetLiveVersion(ctx context.Context, patientID uuid.UUID) (RecordVersion, error)
 	GetLoanForUpdate(ctx context.Context, id uuid.UUID) (Loan, error)
 	GetNodeSettings(ctx context.Context) (NodeSetting, error)
+	GetPatient(ctx context.Context, id uuid.UUID) (Patient, error)
+	GetPatientForUpdate(ctx context.Context, id uuid.UUID) (Patient, error)
 	GetPeer(ctx context.Context, id uuid.UUID) (Peer, error)
 	GetPreferences(ctx context.Context, staffID uuid.UUID) (Preference, error)
+	GetRecordVersion(ctx context.Context, arg GetRecordVersionParams) (RecordVersion, error)
 	GetResource(ctx context.Context, id uuid.UUID) (GetResourceRow, error)
 	GetRoleByName(ctx context.Context, name string) (Role, error)
+	GetSelfPeer(ctx context.Context) (Peer, error)
 	GetSessionByToken(ctx context.Context, tokenHash []byte) (Session, error)
+	GetShare(ctx context.Context, arg GetShareParams) (Share, error)
 	GetStaff(ctx context.Context, id uuid.UUID) (GetStaffRow, error)
 	GetStaffByEmail(ctx context.Context, email string) (GetStaffByEmailRow, error)
 	InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) error
+	InsertColumn(ctx context.Context, arg InsertColumnParams) error
+	InsertComment(ctx context.Context, arg InsertCommentParams) error
 	InsertDepartment(ctx context.Context, arg InsertDepartmentParams) error
+	InsertFile(ctx context.Context, arg InsertFileParams) error
 	InsertInvite(ctx context.Context, arg InsertInviteParams) error
 	InsertLoan(ctx context.Context, arg InsertLoanParams) error
+	InsertMedication(ctx context.Context, arg InsertMedicationParams) error
 	InsertNotification(ctx context.Context, arg InsertNotificationParams) error
 	InsertOutbox(ctx context.Context, arg InsertOutboxParams) error
+	InsertPatient(ctx context.Context, arg InsertPatientParams) error
 	InsertPeer(ctx context.Context, arg InsertPeerParams) error
+	InsertRecordEvent(ctx context.Context, arg InsertRecordEventParams) error
+	InsertRecordVersion(ctx context.Context, arg InsertRecordVersionParams) error
 	InsertResource(ctx context.Context, arg InsertResourceParams) error
 	InsertRole(ctx context.Context, arg InsertRoleParams) error
 	InsertSecondFactor(ctx context.Context, arg InsertSecondFactorParams) error
 	InsertSession(ctx context.Context, arg InsertSessionParams) error
+	InsertShare(ctx context.Context, arg InsertShareParams) error
 	InsertStaff(ctx context.Context, arg InsertStaffParams) error
+	InsertVital(ctx context.Context, arg InsertVitalParams) error
 	InviteCodeLive(ctx context.Context, arg InviteCodeLiveParams) (bool, error)
 	InviteEmailLive(ctx context.Context, arg InviteEmailLiveParams) (bool, error)
 	LastAuditHash(ctx context.Context) ([]byte, error)
+	ListActiveMedications(ctx context.Context, patientID uuid.UUID) ([]Medication, error)
 	ListActiveSessions(ctx context.Context, arg ListActiveSessionsParams) ([]Session, error)
+	ListActiveShares(ctx context.Context, arg ListActiveSharesParams) ([]Share, error)
+	ListAttendings(ctx context.Context, departmentID string) ([]ListAttendingsRow, error)
 	ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]AuditEvent, error)
+	ListColumns(ctx context.Context, departmentID string) ([]PatientColumn, error)
+	ListComments(ctx context.Context, patientID uuid.UUID) ([]Comment, error)
 	// Resources module: resources and loans.
 	ListDepartmentResources(ctx context.Context, departmentID string) ([]ListDepartmentResourcesRow, error)
 	// Identity module: departments, roles, staff, credentials, second factors,
 	// sessions, invites, preferences. Every list is bounded by the size of one
 	// hospital's staff (LIMIT 1000) and backed by a primary key or index.
 	ListDepartments(ctx context.Context) ([]Department, error)
+	ListFiles(ctx context.Context, patientID uuid.UUID) ([]File, error)
+	// The latest reading per label, in the order the labels were first recorded.
+	ListLatestVitals(ctx context.Context, patientID uuid.UUID) ([]Vital, error)
 	ListLiveInvites(ctx context.Context, now time.Time) ([]ListLiveInvitesRow, error)
 	// Notifications module and the live-update channel.
 	// A member's own notifications and the node-wide ones, newest first.
 	ListNotificationsFor(ctx context.Context, arg ListNotificationsForParams) ([]Notification, error)
+	// sort_key is chosen by the caller (name, mrn, dob, ward, status, attending, updated); ties go by id.
+	ListPatients(ctx context.Context, arg ListPatientsParams) ([]ListPatientsRow, error)
 	// Platform module: peers (hospitals), node settings, audit log.
 	ListPeers(ctx context.Context) ([]Peer, error)
+	ListRecordEvents(ctx context.Context, patientID uuid.UUID) ([]RecordEvent, error)
+	// Records module: versions, activity, comments, vitals, medications, files,
+	// shares, plus the notification and outbox rows their writes leave. Every list
+	// is per patient, bounded, and backed by a patient index or unique key.
+	ListRecordVersions(ctx context.Context, patientID uuid.UUID) ([]RecordVersion, error)
 	ListRoles(ctx context.Context) ([]Role, error)
 	ListSecondFactors(ctx context.Context, arg ListSecondFactorsParams) ([]SecondFactor, error)
 	ListStaff(ctx context.Context) ([]ListStaffRow, error)
+	ListWards(ctx context.Context, departmentID string) ([]string, error)
 	// Run on a dedicated connection; notifications then arrive on it.
 	ListenEvents(ctx context.Context) error
 	// Serialises audit writers: the chain has one head, so appends take turns.
 	LockAuditChain(ctx context.Context) error
+	// Serialises MRN allocation: two admissions never take the same number.
+	LockMRN(ctx context.Context) error
 	LockResource(ctx context.Context, id uuid.UUID) error
 	MarkInviteUsed(ctx context.Context, arg MarkInviteUsedParams) error
 	// Marks the given visible notifications read; no ids marks every visible one.
 	MarkNotificationsRead(ctx context.Context, arg MarkNotificationsReadParams) (int64, error)
 	MarkSessionSecondFactor(ctx context.Context, id uuid.UUID) error
+	NextColumnPosition(ctx context.Context, departmentID string) (int32, error)
+	NextMRNNumber(ctx context.Context, arg NextMRNNumberParams) (int32, error)
 	// Wakes every LISTEN saga_events connection when the caller's transaction commits.
 	PublishEvent(ctx context.Context, payload string) error
 	// This node's published capacity, derived from its shared resources.
@@ -82,14 +131,22 @@ type Querier interface {
 	RevokeAllSessions(ctx context.Context, arg RevokeAllSessionsParams) error
 	RevokeOtherSessions(ctx context.Context, arg RevokeOtherSessionsParams) error
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) (int64, error)
+	RevokeShare(ctx context.Context, arg RevokeShareParams) error
 	SelfPeerID(ctx context.Context) (uuid.UUID, error)
+	SetCommentResolved(ctx context.Context, arg SetCommentResolvedParams) error
+	SignRecordVersion(ctx context.Context, arg SignRecordVersionParams) error
 	StaffEmailTaken(ctx context.Context, arg StaffEmailTakenParams) (bool, error)
+	StopMedication(ctx context.Context, arg StopMedicationParams) error
+	TouchPatient(ctx context.Context, arg TouchPatientParams) error
 	TouchSecondFactor(ctx context.Context, arg TouchSecondFactorParams) error
 	TouchStaff(ctx context.Context, arg TouchStaffParams) error
 	TruncateIdentity(ctx context.Context) error
 	TruncateNotifications(ctx context.Context) error
+	TruncatePatients(ctx context.Context) error
 	TruncatePlatform(ctx context.Context) error
 	TruncateResources(ctx context.Context) error
+	UpdateColumn(ctx context.Context, arg UpdateColumnParams) error
+	UpdatePatient(ctx context.Context, arg UpdatePatientParams) (int64, error)
 	// Writes the mutable fields when the stored version is still @version.
 	UpdateResource(ctx context.Context, arg UpdateResourceParams) (int64, error)
 	UpdateStaffAssignment(ctx context.Context, arg UpdateStaffAssignmentParams) error

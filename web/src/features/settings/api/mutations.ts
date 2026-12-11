@@ -1,5 +1,5 @@
 // Invalidation map. Every write adds an audit row, so every mutation also refreshes settingsKeys.all
-// (node settings, staff, hospitals, sessions, audit).
+// (node settings, sessions, audit) and the shared staff and hospitals keys.
 // | mutation             | keys                                              |
 // | useUpdateSettings    | settingsKeys.all (hospitals read offlineMode)     |
 // | useUpdateMe          | settingsKeys.me (shared with the shell), all      |
@@ -19,7 +19,11 @@ const fail = (title: string) => (e: Error) => toast.error(title, { description: 
 
 function useRefresh() {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries({ queryKey: settingsKeys.all });
+  return () => {
+    qc.invalidateQueries({ queryKey: settingsKeys.all });
+    qc.invalidateQueries({ queryKey: settingsKeys.staff() });
+    qc.invalidateQueries({ queryKey: settingsKeys.hospitals() });
+  };
 }
 
 export function useUpdateSettings() {

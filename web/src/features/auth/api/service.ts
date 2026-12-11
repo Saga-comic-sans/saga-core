@@ -11,4 +11,9 @@ export const authService = {
   },
   join: async (body: JoinInput) => (await client.POST("/auth/join", { body })).data!,
   departments: async () => (await client.GET("/departments")).data!,
+  verifySecondFactor: async (code: string) => {
+    await client.POST("/auth/second-factor", { body: { code } });
+  },
+  /** Demo nodes only (SAGA_DEMO=1): the current code of the member's demo factor; 404 elsewhere. */
+  demoSecondFactorCode: async () => (await client.GET("/dev/second-factor")).data!,
 };

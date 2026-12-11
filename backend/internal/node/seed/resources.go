@@ -10,10 +10,10 @@ import (
 	"github.com/hikiuzrx/saga/internal/node/domain"
 )
 
-// resourceDepts and wards are DEPTS and WARD of web/src/mocks/seed/resources.ts.
+// resourceDepts and resourceWards are DEPTS and WARD of web/src/mocks/seed/resources.ts.
 var (
 	resourceDepts = []string{"cardiology", "emergency", "icu", "pediatrics", "maternity", "surgery", "oncology"}
-	wards         = map[string]string{
+	resourceWards = map[string]string{
 		"cardiology": "Cardio B", "emergency": "ER", "icu": "ICU", "pediatrics": "Peds A", "maternity": "Post-natal",
 		"surgery": "Surgery A", "oncology": "Onco ward",
 	}
@@ -35,7 +35,7 @@ func mockResources() []mockResource {
 	r := newRng(424242)
 	var out []mockResource
 	for _, d := range resourceDepts {
-		ward := wards[d]
+		ward := resourceWards[d]
 		beds := 12
 		switch d {
 		case "icu":
@@ -59,20 +59,20 @@ func mockResources() []mockResource {
 			var sub string
 			switch status {
 			case "in-use":
-				sub = fmt.Sprintf("Occupied since %d Dec", r.intn(1, 9))
+				sub = fmt.Sprintf("Occupied since %d Dec", r.int(1, 9))
 			case "reserved":
 				sub = "Reserved for an incoming transfer"
 			default:
-				h := r.intn(7, 9)
+				h := r.int(7, 9)
 				sub = fmt.Sprintf("Cleaned at 0%d:%s · ready", h, pick(r, []string{"10", "25", "40"}))
 			}
-			location := fmt.Sprintf("%s · floor %d", ward, r.intn(1, 3))
+			location := fmt.Sprintf("%s · floor %d", ward, r.int(1, 3))
 			shared := status == "available" && r.chance(0.5)
 			prefix := strings.ToUpper(firstWord.ReplaceAllString(ward, ""))
 			out = append(out, mockResource{
 				mockID: fmt.Sprintf("bed-%s-%d", d, i), code: "BED-" + prefix[:min(4, len(prefix))] + "-" + code,
 				name: "Bed " + code, sub: sub, typ: "bed", group: "Beds · " + ward, location: location, status: status,
-				dept: d, shared: shared, updatedMin: r.intn(2, 300),
+				dept: d, shared: shared, updatedMin: r.int(2, 300),
 			})
 		}
 		type equipment struct {
@@ -107,7 +107,7 @@ func mockResources() []mockResource {
 			out = append(out, mockResource{
 				mockID: fmt.Sprintf("eq-%s-%d", d, i), code: fmt.Sprintf("%s-%s-%02d", e.code, strings.ToUpper(ward[:2]), i+1),
 				name: e.name, sub: sub, typ: "equipment", group: "Equipment", location: fmt.Sprintf("%s · bay %d", ward, i+2),
-				status: e.status, dept: d, shared: e.shared, updatedMin: r.intn(5, 900),
+				status: e.status, dept: d, shared: e.shared, updatedMin: r.int(5, 900),
 			})
 		}
 		if d == "cardiology" || d == "emergency" || d == "icu" {
@@ -130,11 +130,11 @@ func mockResources() []mockResource {
 				case platelets:
 					sub = "Reserved for OR 3 at 14:00"
 				default:
-					sub = fmt.Sprintf("First expiry %d Dec", r.intn(14, 28))
+					sub = fmt.Sprintf("First expiry %d Dec", r.int(14, 28))
 				}
 				location := "Blood bank · agitator"
 				if !platelets {
-					location = fmt.Sprintf("Blood bank · fridge %d", r.intn(1, 2))
+					location = fmt.Sprintf("Blood bank · fridge %d", r.int(1, 2))
 				}
 				status := "available"
 				if low {
@@ -146,7 +146,7 @@ func mockResources() []mockResource {
 				out = append(out, mockResource{
 					mockID: fmt.Sprintf("bb-%s-%d", d, i), code: b.code + "-" + strings.ToUpper(d[:3]), name: b.name, sub: sub,
 					typ: "blood", group: "Blood bank", location: location, status: status, dept: d, quantity: &q, threshold: &t,
-					shared: !low && !platelets, updatedMin: r.intn(10, 120),
+					shared: !low && !platelets, updatedMin: r.int(10, 120),
 				})
 			}
 		}
@@ -170,7 +170,7 @@ func mockResources() []mockResource {
 			out = append(out, mockResource{
 				mockID: fmt.Sprintf("ph-%s-%d", d, i), code: fmt.Sprintf("PH-%s-%s", strings.ToUpper(p.name[:4]), strings.ToUpper(d[:2])),
 				name: p.name, sub: sub, typ: "pharmacy", group: "Pharmacy", location: fmt.Sprintf("Pharmacy · shelf %c", rune('A'+i)),
-				status: status, dept: d, quantity: &q, threshold: &t, updatedMin: r.intn(30, 2000),
+				status: status, dept: d, quantity: &q, threshold: &t, updatedMin: r.int(30, 2000),
 			})
 		}
 	}

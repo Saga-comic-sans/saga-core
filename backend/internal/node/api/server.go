@@ -10,7 +10,9 @@ import (
 	"github.com/hikiuzrx/saga/internal/node/api/gen"
 	identityapi "github.com/hikiuzrx/saga/internal/node/api/identity"
 	notificationsapi "github.com/hikiuzrx/saga/internal/node/api/notifications"
+	patientsapi "github.com/hikiuzrx/saga/internal/node/api/patients"
 	platformapi "github.com/hikiuzrx/saga/internal/node/api/platform"
+	recordsapi "github.com/hikiuzrx/saga/internal/node/api/records"
 	resourcesapi "github.com/hikiuzrx/saga/internal/node/api/resources"
 	"github.com/hikiuzrx/saga/internal/node/domain"
 )
@@ -28,6 +30,8 @@ type Server struct {
 	*resourcesapi.Resources
 	*notificationsapi.Notifications
 	*eventsapi.Events
+	*patientsapi.Patients
+	*recordsapi.Records
 	fallback
 }
 

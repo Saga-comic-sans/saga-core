@@ -17,6 +17,7 @@ type Node struct {
 	LogLevel    string
 	Demo        bool          // SAGA_DEMO=1: demo seeding, /dev/reset, invite codes in responses
 	SessionTTL  time.Duration // sliding session expiry
+	FilesDir    string        // where patient file attachments are stored (a volume per node)
 }
 
 // LoadNode reads Node config from the environment.
@@ -30,6 +31,7 @@ func LoadNode() (Node, error) {
 		LogLevel:    r.String("LOG_LEVEL", "info"),
 		Demo:        r.Bool("SAGA_DEMO", false),
 		SessionTTL:  r.Duration("SESSION_TTL", 12*time.Hour),
+		FilesDir:    r.String("FILES_DIR", "./.data/files"),
 	}
 	if err := r.Err(); err != nil {
 		return Node{}, fmt.Errorf("node config: %w", err)

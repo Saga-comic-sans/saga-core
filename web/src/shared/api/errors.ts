@@ -14,3 +14,6 @@ export class ApiError extends Error {
 
 export const isApiError = (e: unknown, status?: number): e is ApiError =>
   e instanceof ApiError && (status === undefined || e.status === status);
+
+/** The node wants the second factor before it opens patient data (403 `second_factor_required`). */
+export const isSecondFactorRequired = (e: unknown): e is ApiError => isApiError(e, 403) && e.code === "second_factor_required";

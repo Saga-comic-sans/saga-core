@@ -321,3 +321,44 @@ func TestScrypt(t *testing.T) {
 		t.Fatal("token hash is not sha256")
 	}
 }
+
+// factorRepo gives the admin one TOTP factor.
+type factorRepo struct {
+	*fakeRepo
+	staffID uuid.UUID
+	secret  []byte
+}
+
+func (r factorRepo) TOTPFactors(_ context.Context, _ domain.Tx, id uuid.UUID) ([]identity.SecondFactor, error) {
+	if id == r.staffID {
+		return []identity.SecondFactor{{ID: uuid.New(), Secret: r.secret}}, nil
+	}
+	return nil, nil
+}
+
+func TestDemoSecondFactorCode(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	repo := factorRepo{fakeRepo: f.repo, staffID: f.admin.ID, secret: []byte("saga-demo-totp-secret-2026")}
+	cases := []struct {
+		name string
+		demo bool
+		who  identity.Staff
+		want error
+	}{
+		{"demo node, factor", true, f.admin, nil},
+		{"demo node, no factor", true, f.nurse, domain.ErrNotFound},
+		{"not a demo node", false, f.admin, domain.ErrNotFound},
+	}
+	for _, c := range cases {
+		svc := identity.NewService(f.tx, repo, f.tx, f.clock, seqIDs{}, identity.Config{SessionTTL: time.Hour, Demo: c.demo})
+		code, err := svc.DemoSecondFactorCode(as(c.who))
+		if !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, err, c.want)
+			continue
+		}
+		if c.want == nil && !identity.CheckTOTP(repo.secret, code, f.clock.t) {
+			t.Errorf("%s: code %q does not pass the second factor", c.name, code)
+		}
+	}
+}

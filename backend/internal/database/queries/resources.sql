@@ -76,9 +76,5 @@ SELECT * FROM loans WHERE id = $1 FOR UPDATE;
 -- name: CloseLoan :exec
 UPDATE loans SET returned_at = $2 WHERE id = $1;
 
--- name: InsertOutbox :exec
-INSERT INTO outbox (event_id, aggregate, aggregate_id, version, hlc, type, schema_version, data, to_peer_ids, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
-
 -- name: TruncateResources :exec
 TRUNCATE loans, resources CASCADE;

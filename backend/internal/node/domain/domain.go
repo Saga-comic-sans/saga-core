@@ -21,6 +21,7 @@ var (
 	ErrUnauthenticated      = errors.New("unauthenticated")
 	ErrSecondFactorRequired = errors.New("second factor required")
 	ErrTooManyRequests      = errors.New("too many requests")
+	ErrNotAllowed           = errors.New("not allowed") // a well-formed request the rules refuse (400 invalid)
 )
 
 // ValidationError lists the invalid fields; errors.Is(err, ErrValidation) holds.

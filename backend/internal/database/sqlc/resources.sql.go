@@ -139,40 +139,6 @@ func (q *Queries) InsertLoan(ctx context.Context, arg InsertLoanParams) error {
 	return err
 }
 
-const insertOutbox = `-- name: InsertOutbox :exec
-INSERT INTO outbox (event_id, aggregate, aggregate_id, version, hlc, type, schema_version, data, to_peer_ids, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-`
-
-type InsertOutboxParams struct {
-	EventID       uuid.UUID
-	Aggregate     string
-	AggregateID   uuid.UUID
-	Version       int32
-	Hlc           int64
-	Type          string
-	SchemaVersion int32
-	Data          []byte
-	ToPeerIds     []uuid.UUID
-	CreatedAt     time.Time
-}
-
-func (q *Queries) InsertOutbox(ctx context.Context, arg InsertOutboxParams) error {
-	_, err := q.db.Exec(ctx, insertOutbox,
-		arg.EventID,
-		arg.Aggregate,
-		arg.AggregateID,
-		arg.Version,
-		arg.Hlc,
-		arg.Type,
-		arg.SchemaVersion,
-		arg.Data,
-		arg.ToPeerIds,
-		arg.CreatedAt,
-	)
-	return err
-}
-
 const insertResource = `-- name: InsertResource :exec
 INSERT INTO resources (id, home_peer_id, department_id, code, name, sub, type, "group", location, status, quantity,
                        threshold, shared, version, hlc, created_at, updated_at)

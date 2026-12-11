@@ -265,3 +265,24 @@ func required(values map[string]string) map[string]string {
 	}
 	return out
 }
+
+// DemoSecondFactorCode returns the current TOTP code of the signed-in member's
+// factor, a demo aid since demo accounts have no authenticator app. Outside a
+// demo node, or without a TOTP factor, it is ErrNotFound.
+func (s *Service) DemoSecondFactorCode(ctx context.Context) (string, error) {
+	a, err := domain.ActorFrom(ctx)
+	if err != nil {
+		return "", err
+	}
+	if !s.cfg.Demo {
+		return "", domain.ErrNotFound
+	}
+	factors, err := s.repo.TOTPFactors(ctx, nil, a.StaffID)
+	if err != nil {
+		return "", err
+	}
+	if len(factors) == 0 {
+		return "", domain.ErrNotFound
+	}
+	return TOTP(factors[0].Secret, s.clock.Now()), nil
+}

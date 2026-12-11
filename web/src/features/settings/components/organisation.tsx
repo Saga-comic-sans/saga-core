@@ -11,7 +11,7 @@ import { Dialog, Menu, MenuItem, MenuSeparator, Popover } from "@/components/ui/
 import { EmptyState, ErrorState, Meter, Skeleton, SkeletonLines } from "@/components/ui/feedback";
 import { Pagination } from "@/components/ui/pagination";
 import { ago } from "@/lib/format";
-import { downloadCsv } from "@/lib/csv";
+import { downloadCsv } from "@/shared/lib/download";
 import { useT } from "@/i18n";
 import { isApiError } from "@/shared/api/errors";
 import { useAuditPage, useAuditVerify, useDepartments, useHospitals, useMe, useRoleNames, useSessions, useSettings, useStaff } from "../api/queries";

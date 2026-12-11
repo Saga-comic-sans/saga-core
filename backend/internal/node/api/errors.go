@@ -32,6 +32,7 @@ var mapping = []struct {
 	{domain.ErrConflict, http.StatusConflict, "conflict", "This conflicts with the current state"},
 	{domain.ErrTooManyRequests, http.StatusTooManyRequests, "too_many_requests", "Too many attempts. Try again in 15 minutes"},
 	{errInvalid, http.StatusBadRequest, "invalid", "The request is malformed"},
+	{domain.ErrNotAllowed, http.StatusBadRequest, "invalid", "This is not allowed"},
 	{ErrNotImplemented, http.StatusNotImplemented, "not_implemented", "This is not built yet"},
 }
 

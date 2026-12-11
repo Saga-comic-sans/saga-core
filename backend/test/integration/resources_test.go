@@ -5,10 +5,7 @@ package integration
 
 import (
 	"bufio"
-	"bytes"
 	"context"
-	stdjson "encoding/json"
-	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -18,32 +15,6 @@ import (
 	"github.com/hikiuzrx/saga/internal/node/domain"
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
-
-// doIfMatch is do with an If-Match header.
-func (c *client) doIfMatch(method, path string, version int, body any) (int, map[string]any) {
-	c.t.Helper()
-	b, _ := stdjson.Marshal(body)
-	req, _ := http.NewRequest(method, c.e.srv.URL+api.BasePath+path, bytes.NewReader(b))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("If-Match", fmt.Sprint(version))
-	res, err := c.c.Do(req)
-	if err != nil {
-		c.t.Fatal(err)
-	}
-	defer res.Body.Close()
-	out := map[string]any{}
-	_ = stdjson.NewDecoder(res.Body).Decode(&out)
-	return res.StatusCode, out
-}
-
-func (e *env) count(t *testing.T, sql string, args ...any) int {
-	t.Helper()
-	var n int
-	if err := e.pool.QueryRow(context.Background(), sql, args...).Scan(&n); err != nil {
-		t.Fatalf("%s: %v", sql, err)
-	}
-	return n
-}
 
 func (e *env) text(t *testing.T, sql string, args ...any) string {
 	t.Helper()

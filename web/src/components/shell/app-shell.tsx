@@ -4,15 +4,16 @@ import { NavRail } from "./nav-rail";
 import { CommandPalette } from "./command-palette";
 import { ShortcutsDialog, useShortcutsKey } from "./shortcuts";
 import { notificationsKeys } from "@/features/notifications";
+import { patientsKeys } from "@/features/patients";
 import { resourcesKeys } from "@/features/resources";
 import { useServerEvents, type ServerEventKeys } from "@/shared/lib/use-server-events";
 import { keys } from "@/hooks/queries";
 
-// What each live event refreshes. Patients and requests keep their legacy keys until their features move.
+// What each live event refreshes. Requests keep their legacy key until workflows move.
 const LIVE_KEYS: ServerEventKeys = {
   notification: [notificationsKeys.all],
   resource: [resourcesKeys.all],
-  patient: [["patients"], ["patient"]],
+  patient: [patientsKeys.all, patientsKeys.records],
   request: [keys.requests],
 };
 

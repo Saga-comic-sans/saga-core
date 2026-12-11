@@ -29,11 +29,14 @@ import (
 	eventsapi "github.com/hikiuzrx/saga/internal/node/api/events"
 	identityapi "github.com/hikiuzrx/saga/internal/node/api/identity"
 	notificationsapi "github.com/hikiuzrx/saga/internal/node/api/notifications"
+	patientsapi "github.com/hikiuzrx/saga/internal/node/api/patients"
 	platformapi "github.com/hikiuzrx/saga/internal/node/api/platform"
+	recordsapi "github.com/hikiuzrx/saga/internal/node/api/records"
 	resourcesapi "github.com/hikiuzrx/saga/internal/node/api/resources"
 	"github.com/hikiuzrx/saga/internal/node/domain"
 	"github.com/hikiuzrx/saga/internal/node/domain/identity"
 	"github.com/hikiuzrx/saga/internal/node/domain/notifications"
+	"github.com/hikiuzrx/saga/internal/node/domain/patients"
 	"github.com/hikiuzrx/saga/internal/node/domain/platform"
 	"github.com/hikiuzrx/saga/internal/node/domain/resources"
 	"github.com/hikiuzrx/saga/internal/node/seed"
@@ -86,9 +89,12 @@ func setup(t *testing.T) *env {
 	resSvc := resources.NewService(resources.Deps{
 		Tx: db, Repo: db, Audit: db, Outbox: db, Publish: db, Notifier: notifySvc, Clock: clock, IDs: ids.UUIDv7{},
 	})
+	patSvc := patients.NewService(db, db, db, clock, ids.UUIDv7{}, store.Files{Dir: t.TempDir(), IDs: ids.UUIDv7{}}, notifySvc)
 	server := &api.Server{
 		Identity:      identityapi.New(idSvc, clock),
 		Platform:      platformapi.New(platSvc, clock, func(ctx context.Context) error { return pool.Ping(ctx) }),
+		Patients:      patientsapi.New(patSvc),
+		Records:       recordsapi.New(patSvc),
 		Resources:     resourcesapi.New(resSvc),
 		Notifications: notificationsapi.New(notifySvc),
 		Events:        eventsapi.New(listener, time.Second),
@@ -266,8 +272,20 @@ func TestIdentity(t *testing.T) {
 	})
 
 	t.Run("second factor", func(t *testing.T) {
+		e.seed()
 		c := e.signedIn(t, admin)
-		st, b := c.do("POST", "/auth/second-factor", map[string]string{"code": "123456"})
+		st, b := c.do("GET", "/dev/second-factor", nil)
+		want(t, st, b, 200, "")
+		code := b["code"].(string)
+		st, b = c.do("POST", "/auth/second-factor", map[string]string{"code": code})
+		want(t, st, b, 204, "")
+		n := e.signedIn(t, nurse)
+		if _, err := e.pool.Exec(context.Background(), "DELETE FROM second_factors WHERE staff_id = $1", e.staffID(t, nurse)); err != nil {
+			t.Fatal(err)
+		}
+		st, b = n.do("GET", "/dev/second-factor", nil)
+		want(t, st, b, 404, "not_found")
+		st, b = n.do("POST", "/auth/second-factor", map[string]string{"code": "123456"})
 		want(t, st, b, 403, "forbidden") // no TOTP enrolled
 		st, b = c.do("POST", "/auth/second-factor", map[string]string{"code": "12"})
 		want(t, st, b, 422, "validation")
