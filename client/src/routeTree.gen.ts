@@ -14,6 +14,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as JoinRouteImport } from './routes/join'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppAnalyticsRouteImport } from './routes/_app/analytics'
+import { Route as AppAssistantRouteImport } from './routes/_app/assistant'
 import { Route as AppNetworkRouteImport } from './routes/_app/network'
 import { Route as AppResourcesRouteImport } from './routes/_app/resources'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
@@ -44,6 +45,11 @@ const LoginRoute = LoginRouteImport.update({
 const AppAnalyticsRoute = AppAnalyticsRouteImport.update({
   id: '/analytics',
   path: '/analytics',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAssistantRoute = AppAssistantRouteImport.update({
+  id: '/assistant',
+  path: '/assistant',
   getParentRoute: () => AppRoute,
 } as any)
 const AppNetworkRoute = AppNetworkRouteImport.update({
@@ -87,6 +93,7 @@ export interface FileRoutesByFullPath {
   '/join': typeof JoinRoute
   '/login': typeof LoginRoute
   '/analytics': typeof AppAnalyticsRoute
+  '/assistant': typeof AppAssistantRoute
   '/network': typeof AppNetworkRoute
   '/resources': typeof AppResourcesRoute
   '/settings': typeof AppSettingsRoute
@@ -100,6 +107,7 @@ export interface FileRoutesByTo {
   '/join': typeof JoinRoute
   '/login': typeof LoginRoute
   '/analytics': typeof AppAnalyticsRoute
+  '/assistant': typeof AppAssistantRoute
   '/network': typeof AppNetworkRoute
   '/resources': typeof AppResourcesRoute
   '/settings': typeof AppSettingsRoute
@@ -115,6 +123,7 @@ export interface FileRoutesById {
   '/join': typeof JoinRoute
   '/login': typeof LoginRoute
   '/_app/analytics': typeof AppAnalyticsRoute
+  '/_app/assistant': typeof AppAssistantRoute
   '/_app/network': typeof AppNetworkRoute
   '/_app/resources': typeof AppResourcesRoute
   '/_app/settings': typeof AppSettingsRoute
@@ -130,6 +139,7 @@ export interface FileRouteTypes {
     | '/join'
     | '/login'
     | '/analytics'
+    | '/assistant'
     | '/network'
     | '/resources'
     | '/settings'
@@ -143,6 +153,7 @@ export interface FileRouteTypes {
     | '/join'
     | '/login'
     | '/analytics'
+    | '/assistant'
     | '/network'
     | '/resources'
     | '/settings'
@@ -157,6 +168,7 @@ export interface FileRouteTypes {
     | '/join'
     | '/login'
     | '/_app/analytics'
+    | '/_app/assistant'
     | '/_app/network'
     | '/_app/resources'
     | '/_app/settings'
@@ -208,6 +220,13 @@ declare module '@tanstack/react-router' {
       path: '/analytics'
       fullPath: '/analytics'
       preLoaderRoute: typeof AppAnalyticsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/assistant': {
+      id: '/_app/assistant'
+      path: '/assistant'
+      fullPath: '/assistant'
+      preLoaderRoute: typeof AppAssistantRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/network': {
@@ -264,6 +283,7 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppAnalyticsRoute: typeof AppAnalyticsRoute
+  AppAssistantRoute: typeof AppAssistantRoute
   AppNetworkRoute: typeof AppNetworkRoute
   AppResourcesRoute: typeof AppResourcesRoute
   AppSettingsRoute: typeof AppSettingsRoute
@@ -275,6 +295,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppAnalyticsRoute: AppAnalyticsRoute,
+  AppAssistantRoute: AppAssistantRoute,
   AppNetworkRoute: AppNetworkRoute,
   AppResourcesRoute: AppResourcesRoute,
   AppSettingsRoute: AppSettingsRoute,

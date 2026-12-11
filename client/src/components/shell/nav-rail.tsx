@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Button as AriaButton } from "react-aria-components";
 import {
   ChartLineUpIcon,
+  ChatCircleDotsIcon,
   FirstAidKitIcon,
   FlowArrowIcon,
   GearIcon,
@@ -22,12 +23,13 @@ import { useMe, useRequests } from "@/hooks/queries";
 import { useTheme } from "@/stores/ui";
 import { cx } from "@/lib/cx";
 
-const NAV: { to: "/patients" | "/resources" | "/analytics" | "/network" | "/workflows"; label: string; icon: Icon; key: string }[] = [
+const NAV: { to: "/patients" | "/resources" | "/analytics" | "/network" | "/workflows" | "/assistant"; label: string; icon: Icon; key: string }[] = [
   { to: "/patients", label: "Patients", icon: UsersIcon, key: "P" },
   { to: "/resources", label: "Resources", icon: FirstAidKitIcon, key: "R" },
   { to: "/analytics", label: "Analytics", icon: ChartLineUpIcon, key: "A" },
   { to: "/network", label: "Network", icon: MapTrifoldIcon, key: "N" },
   { to: "/workflows", label: "Workflows", icon: FlowArrowIcon, key: "W" },
+  { to: "/assistant", label: "Assistant", icon: ChatCircleDotsIcon, key: "I" },
 ];
 
 const item =

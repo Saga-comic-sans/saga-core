@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { NavRail } from "./nav-rail";
 import { CommandPalette } from "./command-palette";
 
-const GO: Record<string, string> = { p: "/patients", r: "/resources", a: "/analytics", n: "/network", w: "/workflows", s: "/settings" };
+const GO: Record<string, string> = { p: "/patients", r: "/resources", a: "/analytics", n: "/network", w: "/workflows", i: "/assistant", s: "/settings" };
 
 /** "G then P" style shortcuts, ignored while typing. */
 function useGoShortcuts() {

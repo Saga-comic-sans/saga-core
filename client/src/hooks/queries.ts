@@ -34,7 +34,7 @@ const fail = (title: string) => (e: unknown) => toast.error(title, { description
 
 /* ----- Patients ----- */
 export const usePatients = (q: patients.PatientQuery) => useQuery({ queryKey: keys.patients(q), queryFn: () => patients.listPatients(q), placeholderData: keepPreviousData });
-export const usePatient = (id: string) => useQuery({ queryKey: keys.patient(id), queryFn: () => patients.getPatient(id) });
+export const usePatient = (id: string) => useQuery({ queryKey: keys.patient(id), queryFn: () => patients.getPatient(id), enabled: !!id });
 export const useColumns = (dept: DepartmentId) => useQuery({ queryKey: keys.columns(dept), queryFn: () => patients.getColumns(dept) });
 
 export function useUpdatePatient() {
