@@ -85,6 +85,7 @@ type Querier interface {
 	InsertNotification(ctx context.Context, arg InsertNotificationParams) error
 	InsertOutbox(ctx context.Context, arg InsertOutboxParams) error
 	InsertOutboxEvent(ctx context.Context, arg InsertOutboxEventParams) error
+	InsertOwnershipTransfer(ctx context.Context, arg InsertOwnershipTransferParams) (int64, error)
 	InsertPatient(ctx context.Context, arg InsertPatientParams) error
 	InsertRecordEvent(ctx context.Context, arg InsertRecordEventParams) error
 	InsertRecordVersion(ctx context.Context, arg InsertRecordVersionParams) error
@@ -146,14 +147,19 @@ type Querier interface {
 	MarkMissingPeersRemoved(ctx context.Context, arg MarkMissingPeersRemovedParams) error
 	MarkNotificationsRead(ctx context.Context, arg MarkNotificationsReadParams) (int64, error)
 	MarkOutboxPublished(ctx context.Context, arg MarkOutboxPublishedParams) error
+	MarkPeerRemoved(ctx context.Context, arg MarkPeerRemovedParams) (int64, error)
 	MarkSessionSecondFactor(ctx context.Context, id uuid.UUID) error
 	MaxHLC(ctx context.Context) (int64, error)
+	MoveOrigin(ctx context.Context, arg MoveOriginParams) (int32, error)
 	NextColumnPosition(ctx context.Context, departmentID string) (int32, error)
 	NextMRNNumber(ctx context.Context, prefix string) (int32, error)
 	OutboxStats(ctx context.Context, now time.Time) (OutboxStatsRow, error)
+	OwnershipTransferApplied(ctx context.Context, pdIndex int64) (bool, error)
+	PeerIDByNode(ctx context.Context, nodeID string) (PeerIDByNodeRow, error)
 	PublishEvent(ctx context.Context, payload string) error
 	// A dismissed alert silences its syndrome for a while, so the next scan does not reopen it.
 	RecentlyDismissed(ctx context.Context, arg RecentlyDismissedParams) (bool, error)
+	ReconcilePeer(ctx context.Context, arg ReconcilePeerParams) (int64, error)
 	RecountSelfCapacity(ctx context.Context, updatedAt time.Time) error
 	RemoveStaff(ctx context.Context, arg RemoveStaffParams) error
 	RenameAssistantThread(ctx context.Context, arg RenameAssistantThreadParams) (int64, error)

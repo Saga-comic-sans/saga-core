@@ -28,6 +28,7 @@ import (
 	resourcesapi "github.com/hikiuzrx/saga/internal/node/api/resources"
 	searchapi "github.com/hikiuzrx/saga/internal/node/api/search"
 	surveillanceapi "github.com/hikiuzrx/saga/internal/node/api/surveillance"
+	"github.com/hikiuzrx/saga/internal/node/cluster"
 	"github.com/hikiuzrx/saga/internal/node/domain"
 	"github.com/hikiuzrx/saga/internal/node/domain/analytics"
 	"github.com/hikiuzrx/saga/internal/node/domain/assistant"
@@ -45,6 +46,7 @@ import (
 	"github.com/hikiuzrx/saga/internal/platform/config"
 	"github.com/hikiuzrx/saga/internal/platform/ids"
 	"github.com/hikiuzrx/saga/internal/platform/log"
+	"github.com/hikiuzrx/saga/internal/platform/mtls"
 	"github.com/hikiuzrx/saga/pkg/json"
 )
 
@@ -72,7 +74,7 @@ func main() {
 	defer pool.Close()
 
 	db := store.New(pool, ids.UUIDv7{})
-	if err := syncPeers(ctx, logger, db, cfg); err != nil {
+	if err := retry(ctx, logger, "peers", func() error { return initPeers(ctx, db, cfg) }); err != nil {
 		logger.Error("peers", "err", err)
 		os.Exit(1)
 	}
@@ -86,8 +88,15 @@ func main() {
 		return
 	}
 
+	kick := make(chan struct{}, 1)
+	watcher := newWatcher(cfg, logger, kick)
+	if err := watcher.LoadCache(); err != nil {
+		logger.Warn("cluster cache unreadable, waiting for pd", "err", err)
+	}
+	revocation := mtls.WithRevocation(watcher)
+
 	tlsFiles := natsio.TLSFiles{Cert: cfg.TLSCertFile, Key: cfg.TLSKeyFile, Root: cfg.TLSRootFile}
-	nc, err := natsio.Connect(cfg.NATSURL, tlsFiles, "saga-"+cfg.NodeID, logger)
+	nc, err := natsio.Connect(cfg.NATSURL, tlsFiles, "saga-"+cfg.NodeID, logger, revocation)
 	if err != nil {
 		logger.Error("nats connect", "err", err)
 		os.Exit(1)
@@ -98,12 +107,8 @@ func main() {
 		logger.Error("jetstream", "err", err)
 		os.Exit(1)
 	}
-	peerIDs := make([]string, len(cfg.Peers))
-	for i, p := range cfg.Peers {
-		peerIDs[i] = p.NodeID
-	}
 	var background sync.WaitGroup
-	background.Go(func() { natsio.SetupUntilDone(ctx, js, cfg.NodeID, peerIDs, logger) })
+	background.Go(func() { natsio.SetupUntilDone(ctx, js, cfg.NodeID, nil, logger) })
 
 	clock := domain.SystemClock{}
 	hlcClock, err := outbox.SeedClock(ctx, pool, time.Now)
@@ -120,15 +125,24 @@ func main() {
 		}
 	})
 	handlers := natsio.Handlers{outbox.TypePing: natsio.PingHandler(logger)}
-	consumers := make([]*natsio.PeerConsumer, len(cfg.Peers))
-	for i, p := range cfg.Peers {
-		consumers[i] = natsio.NewPeerConsumer(natsio.ConsumerConfig{
-			Self: cfg.NodeID, Peer: p.NodeID, URL: p.NATSURL, TLS: tlsFiles, DB: pool, Clock: hlcClock,
-			Handlers: handlers, DeadLetters: natsio.PgDeadLetters{DB: pool}, Logger: logger,
-		})
-		c := consumers[i]
-		background.Go(func() { c.Run(ctx) })
+	links := natsio.NewLinks(ctx, natsio.ConsumerConfig{
+		Self: cfg.NodeID, TLS: tlsFiles, DB: pool, Clock: hlcClock, Handlers: handlers,
+		DeadLetters: natsio.PgDeadLetters{DB: pool}, Logger: logger, Revocation: watcher,
+	})
+	rcfg := cluster.ReconcilerConfig{
+		Self: cfg.NodeID, Consumers: natsio.JSConsumers{JS: js, Self: cfg.NodeID}, Links: links, Logger: logger,
 	}
+	if !cfg.StaticPeers {
+		rcfg.Peers = db
+	}
+	if cfg.NATSUsers != "" {
+		rcfg.Users = natsio.UsersFile{Path: cfg.NATSUsers, Self: cfg.NodeID}
+	}
+	reconciler := cluster.NewReconciler(rcfg)
+	if !cfg.StaticPeers {
+		background.Go(func() { watcher.Run(ctx) })
+	}
+	background.Go(func() { reconciler.Run(ctx, watcher, kick, cfg.Reconcile) })
 	health := func(ctx context.Context) error {
 		if err := pool.Ping(ctx); err != nil {
 			return err
@@ -189,7 +203,7 @@ func main() {
 			outboxStatus = st
 		}
 
-		natsStatus := natsio.ReadStatus(hctx, nc, js, cfg.NodeID, consumers)
+		natsStatus := natsio.ReadStatus(hctx, nc, js, cfg.NodeID, links.Consumers())
 
 		code, status := http.StatusOK, "ok"
 		if dbStatus != "ok" || !natsStatus.OK() {
@@ -201,10 +215,12 @@ func main() {
 			"db":      dbStatus,
 			"nats":    natsStatus,
 			"outbox":  outboxStatus,
+			"cluster": watcher.State(),
 		})
 	})
 
 	serve(ctx, logger, cfg.HTTPAddr, mux)
+	background.Go(links.Wait)
 	waitFor(&background, 20*time.Second, logger)
 }
 
@@ -218,14 +234,41 @@ func waitFor(wg *sync.WaitGroup, limit time.Duration, logger *slog.Logger) {
 	}
 }
 
-func syncPeers(ctx context.Context, logger *slog.Logger, db *store.Store, cfg config.Node) error {
+func initPeers(ctx context.Context, db *store.Store, cfg config.Node) error {
+	if cfg.StaticPeers {
+		return db.SyncPeers(ctx, cfg.NodeID, cfg.Peers, time.Now())
+	}
+	return db.EnsureSelfPeer(ctx, cfg.NodeID, time.Now())
+}
+
+func newWatcher(cfg config.Node, logger *slog.Logger, kick chan struct{}) *cluster.Watcher {
+	if cfg.StaticPeers {
+		s := cluster.Snapshot{Revoked: map[string]string{}}
+		for _, p := range cfg.Peers {
+			s.Members = append(s.Members, cluster.Member{NodeID: p.NodeID, GRPCAddr: p.GRPCAddr, NATSURL: p.NATSURL, Status: cluster.StatusApproved})
+		}
+		logger.Warn("PEERS_STATIC=true: membership from PEERS, not PD (dev and tests only)", "peers", len(cfg.Peers))
+		return cluster.NewStatic(s)
+	}
+	return cluster.NewWatcher(cluster.WatcherConfig{
+		Self: cfg.NodeID, PDAddr: cfg.PDAddr, CachePath: cfg.ClusterCache, Logger: logger,
+		TLS: cluster.TLSFiles{Cert: cfg.TLSCertFile, Key: cfg.TLSKeyFile, Root: cfg.TLSRootFile},
+		OnChange: func(cluster.Snapshot) {
+			select {
+			case kick <- struct{}{}:
+			default:
+			}
+		},
+	})
+}
+
+func retry(ctx context.Context, logger *slog.Logger, what string, fn func() error) error {
 	var err error
 	for attempt := 1; attempt <= 30; attempt++ {
-		if err = db.SyncPeers(ctx, cfg.NodeID, cfg.Peers, time.Now()); err == nil {
-			logger.Info("peers synced", "peers", len(cfg.Peers))
+		if err = fn(); err == nil {
 			return nil
 		}
-		logger.Warn("peers sync failed, retrying", "attempt", attempt, "err", err)
+		logger.Warn(what+" failed, retrying", "attempt", attempt, "err", err)
 		select {
 		case <-ctx.Done():
 			return ctx.Err()

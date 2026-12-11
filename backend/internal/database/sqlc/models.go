@@ -186,6 +186,14 @@ type Outbox struct {
 	PublishedAt   pgtype.Timestamptz
 }
 
+type OwnershipTransfer struct {
+	PdIndex   int64
+	FromNode  string
+	ToNode    string
+	RowsMoved int32
+	AppliedAt time.Time
+}
+
 type Patient struct {
 	ID             uuid.UUID
 	Mrn            string

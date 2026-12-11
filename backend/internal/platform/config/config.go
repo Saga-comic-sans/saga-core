@@ -18,6 +18,11 @@ var nodeIDPattern = regexp.MustCompile(`^node-[a-z0-9]+$`)
 type Node struct {
 	NodeID       string
 	Peers        []Peer
+	StaticPeers  bool
+	PDAddr       string
+	ClusterCache string
+	NATSUsers    string
+	Reconcile    time.Duration
 	DatabaseURL  string
 	NATSURL      string
 	TLSCertFile  string
@@ -66,6 +71,11 @@ func LoadNode() (Node, error) {
 		GridModel:            r.String("GRID_MODEL", "Qwen/Qwen3.8-27B"),
 		AssistantTimeout:     r.Duration("ASSISTANT_TIMEOUT", 90*time.Second),
 	}
+	c.StaticPeers = r.Bool("PEERS_STATIC", false)
+	c.PDAddr = r.String("PD_ADDR", "")
+	c.ClusterCache = r.String("CLUSTER_CACHE", "/var/lib/saga/cluster/members.json")
+	c.NATSUsers = r.String("NATS_USERS_FILE", "")
+	c.Reconcile = r.Duration("RECONCILE_INTERVAL", 15*time.Second)
 	peers := r.String("PEERS", "")
 	if err := r.Err(); err != nil {
 		return Node{}, fmt.Errorf("node config: %w", err)
@@ -73,9 +83,24 @@ func LoadNode() (Node, error) {
 	if !nodeIDPattern.MatchString(c.NodeID) {
 		return Node{}, fmt.Errorf("node config: NODE_ID %q does not match %s", c.NodeID, nodeIDPattern)
 	}
-	var err error
-	if c.Peers, err = ParsePeers(peers, c.NodeID); err != nil {
-		return Node{}, fmt.Errorf("node config: PEERS: %w", err)
+	if peers != "" && !c.StaticPeers {
+		return Node{}, errors.New("node config: PEERS is dev and test only and needs PEERS_STATIC=true; membership comes from PD")
+	}
+	if c.StaticPeers {
+		var err error
+		if c.Peers, err = ParsePeers(peers, c.NodeID); err != nil {
+			return Node{}, fmt.Errorf("node config: PEERS: %w", err)
+		}
+		return c, nil
+	}
+	if c.PDAddr == "" {
+		c.PDAddr = "pd." + c.NodeID + ".saga:7000"
+	}
+	if err := checkHostPort(c.PDAddr); err != nil {
+		return Node{}, fmt.Errorf("node config: PD_ADDR: %w", err)
+	}
+	if c.Reconcile <= 0 {
+		return Node{}, errors.New("node config: RECONCILE_INTERVAL must be positive")
 	}
 	return c, nil
 }

@@ -4,10 +4,133 @@ package pd.v1;
 
 service PDService {
   rpc Ping(PingRequest) returns (PingResponse);
+  rpc SetConfig(SetConfigRequest) returns (SetConfigResponse);
+  rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
+  rpc Status(StatusRequest) returns (StatusResponse);
+  rpc Members(MembersRequest) returns (MembersResponse);
+  rpc Join(JoinRequest) returns (JoinResponse);
+  rpc UpdateProfile(UpdateProfileRequest) returns (UpdateProfileResponse);
+  rpc Watch(WatchRequest) returns (stream WatchResponse);
 }
 
 message PingRequest {}
 
 message PingResponse {
   string pd_id = 1;
+}
+
+enum Consistency {
+  CONSISTENCY_UNSPECIFIED = 0;
+  CONSISTENCY_LINEARIZABLE = 1;
+  CONSISTENCY_LOCAL = 2;
+}
+
+message SetConfigRequest {
+  string key = 1;
+  string value = 2;
+}
+
+message SetConfigResponse {
+  uint64 index = 1;
+}
+
+message GetConfigRequest {
+  string key = 1;
+  Consistency consistency = 2;
+}
+
+message GetConfigResponse {
+  string value = 1;
+  bool found = 2;
+  uint64 applied_index = 3;
+}
+
+message StatusRequest {}
+
+message StatusResponse {
+  uint64 raft_id = 1;
+  string node_id = 2;
+  string role = 3;
+  uint64 leader = 4;
+  uint64 term = 5;
+  uint64 commit_index = 6;
+  uint64 applied_index = 7;
+  uint64 snapshot_index = 8;
+  map<string, bool> peers_reachable = 9;
+}
+
+message MembersRequest {
+  Consistency consistency = 1;
+}
+
+message Profile {
+  string name = 1;
+  string city = 2;
+  double lat = 3;
+  double lng = 4;
+}
+
+message Member {
+  uint64 raft_id = 1;
+  string node_id = 2;
+  string addr = 3;
+  string grpc_addr = 4;
+  string nats_url = 5;
+  string backup_addr = 6;
+  Profile profile = 7;
+  string status = 8;
+  bool voter = 9;
+  string ca_fingerprint = 10;
+  int64 lease_expires_unix_ms = 11;
+  bool down = 12;
+}
+
+message JoinRequest {
+  string node_id = 1;
+  string pd_addr = 2;
+  string grpc_addr = 3;
+  string nats_url = 4;
+  string backup_addr = 5;
+  Profile profile = 6;
+  repeated bytes forwarded_chain = 7;
+}
+
+message JoinResponse {
+  repeated Member members = 1;
+  uint64 applied_index = 2;
+}
+
+message UpdateProfileRequest {
+  string node_id = 1;
+  Profile profile = 2;
+}
+
+message UpdateProfileResponse {
+  uint64 index = 1;
+}
+
+message MembersResponse {
+  repeated Member members = 1;
+  uint64 applied_index = 2;
+}
+
+message WatchRequest {}
+
+message Revocation {
+  string ca_fingerprint = 1;
+  string node_id = 2;
+}
+
+message Transfer {
+  string from = 1;
+  string to = 2;
+  uint64 index = 3;
+}
+
+message WatchResponse {
+  repeated Member members = 1;
+  repeated Revocation revoked = 2;
+  repeated Transfer transfers = 3;
+  uint64 applied_index = 4;
+  bool has_leader = 5;
 }

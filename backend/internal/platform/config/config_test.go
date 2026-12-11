@@ -64,18 +64,23 @@ func TestParsePeers(t *testing.T) {
 func TestLoadNode(t *testing.T) {
 	base := map[string]string{"DATABASE_URL": "postgres://x", "NATS_URL": "nats://x:4222", "TLS_CERT_FILE": "c", "TLS_KEY_FILE": "k", "TLS_ROOT_FILE": "r"}
 	tests := []struct {
-		name    string
-		env     map[string]string
-		wantErr string
+		name      string
+		env       map[string]string
+		wantErr   string
+		wantPD    string
+		wantPeers int
 	}{
-		{name: "valid", env: map[string]string{"NODE_ID": "node-a", "PEERS": "node-b=grpc.node-b.saga:9090|nats://nats.node-b.saga:4222"}},
+		{name: "from pd", env: map[string]string{"NODE_ID": "node-a"}, wantPD: "pd.node-a.saga:7000"},
+		{name: "static peers", env: map[string]string{"NODE_ID": "node-a", "PEERS_STATIC": "true", "PEERS": "node-b=grpc.node-b.saga:9090|nats://nats.node-b.saga:4222"}, wantPeers: 1},
+		{name: "PEERS without the flag", env: map[string]string{"NODE_ID": "node-a", "PEERS": "node-b=grpc.node-b.saga:9090|nats://nats.node-b.saga:4222"}, wantErr: "PEERS_STATIC"},
+		{name: "bad PD_ADDR", env: map[string]string{"NODE_ID": "node-a", "PD_ADDR": "pd"}, wantErr: "PD_ADDR"},
 		{name: "missing NODE_ID", env: map[string]string{}, wantErr: "NODE_ID"},
 		{name: "bad NODE_ID", env: map[string]string{"NODE_ID": "hospital_a"}, wantErr: "NODE_ID"},
-		{name: "bad PEERS", env: map[string]string{"NODE_ID": "node-a", "PEERS": "node-a=x:1|nats://x:1"}, wantErr: "PEERS"},
+		{name: "bad PEERS", env: map[string]string{"NODE_ID": "node-a", "PEERS_STATIC": "true", "PEERS": "node-a=x:1|nats://x:1"}, wantErr: "PEERS"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			for _, k := range []string{"NODE_ID", "PEERS", "DATABASE_URL", "NATS_URL", "TLS_CERT_FILE", "TLS_KEY_FILE", "TLS_ROOT_FILE"} {
+			for _, k := range []string{"NODE_ID", "PEERS", "PEERS_STATIC", "PD_ADDR", "DATABASE_URL", "NATS_URL", "TLS_CERT_FILE", "TLS_KEY_FILE", "TLS_ROOT_FILE"} {
 				t.Setenv(k, "")
 			}
 			for k, v := range base {
@@ -94,8 +99,38 @@ func TestLoadNode(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if c.NodeID != "node-a" || len(c.Peers) != 1 || c.Peers[0].NodeID != "node-b" {
+			if c.NodeID != "node-a" || len(c.Peers) != tt.wantPeers || c.PDAddr != tt.wantPD {
 				t.Fatalf("got %+v", c)
+			}
+		})
+	}
+}
+
+func TestParseSeeds(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, in, wantErr string
+		want              []Seed
+	}{
+		{name: "empty", in: ""},
+		{name: "dns names", in: "pd.node-a.saga:7000, pd.node-b.saga:7000", want: []Seed{{"node-a", "pd.node-a.saga:7000"}, {"node-b", "pd.node-b.saga:7000"}}},
+		{name: "node=addr", in: "node-c=10.0.0.3:7000", want: []Seed{{"node-c", "10.0.0.3:7000"}}},
+		{name: "bare ip", in: "10.0.0.3:7000", wantErr: "pd.<node>.saga"},
+		{name: "bad node", in: "Node=10.0.0.3:7000", wantErr: "does not match"},
+		{name: "no port", in: "pd.node-a.saga", wantErr: "missing port"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := ParseSeeds(tt.in)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("got %v, %v; want %v", got, err, tt.want)
 			}
 		})
 	}

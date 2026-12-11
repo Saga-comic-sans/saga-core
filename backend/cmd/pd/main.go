@@ -2,82 +2,43 @@ package main
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 	"time"
 
+	"github.com/hikiuzrx/saga/internal/pd/server"
+	"github.com/hikiuzrx/saga/internal/platform/config"
 	"github.com/hikiuzrx/saga/internal/platform/log"
-	"github.com/hikiuzrx/saga/pkg/env"
-	"github.com/hikiuzrx/saga/pkg/json"
 )
 
 func main() {
-
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		os.Exit(probe("http://127.0.0.1" + addrPort(os.Getenv("HTTP_ADDR"), ":7080") + "/healthz"))
 	}
 
-	var r env.Reader
-	cfg := struct{ ID, DataDir, HTTPAddr, LogLevel string }{
-		ID:       r.Required("PD_ID"),
-		DataDir:  r.Required("PD_DATA_DIR"),
-		HTTPAddr: r.String("HTTP_ADDR", ":7080"),
-		LogLevel: r.String("LOG_LEVEL", "info"),
-	}
-	if err := r.Err(); err != nil {
+	cfg, err := config.LoadPD()
+	if err != nil {
 		log.New("pd", "info").Error("config", "err", err)
 		os.Exit(1)
 	}
-	logger := log.New("pd", cfg.LogLevel).With("pd_id", cfg.ID)
-
-	if err := os.MkdirAll(cfg.DataDir, 0o750); err != nil {
-		logger.Error("data dir", "dir", cfg.DataDir, "err", err)
-		os.Exit(1)
-	}
+	logger := log.New("pd", cfg.LogLevel).With("node_id", cfg.NodeID)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		dataStatus := "ok"
-		if err := checkWritable(cfg.DataDir); err != nil {
-			dataStatus = err.Error()
-		}
-		code := http.StatusOK
-		if dataStatus != "ok" {
-			code = http.StatusServiceUnavailable
-		}
-		json.Write(w, code, map[string]string{
-			"pd_id":    cfg.ID,
-			"data_dir": dataStatus,
-		})
-	})
-
-	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
-	go func() {
-		<-ctx.Done()
-		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_ = srv.Shutdown(sctx)
-	}()
-	logger.Info("http listening", "addr", cfg.HTTPAddr, "data_dir", cfg.DataDir)
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		logger.Error("http server", "err", err)
+	srv, err := server.New(server.FromConfig(cfg, logger))
+	if err != nil {
+		logger.Error("pd", "err", err)
 		os.Exit(1)
 	}
-}
-
-func checkWritable(dir string) error {
-	p := filepath.Join(dir, ".healthz")
-	if err := os.WriteFile(p, []byte("ok"), 0o600); err != nil {
-		return err
+	if err := srv.Start(ctx); err != nil {
+		logger.Error("pd start", "err", err)
+		os.Exit(1)
 	}
-	return os.Remove(p)
+	<-srv.Done()
+	logger.Info("pd stopped")
 }
 
 func probe(url string) int {

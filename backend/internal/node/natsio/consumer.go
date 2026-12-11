@@ -16,6 +16,7 @@ import (
 	"github.com/hikiuzrx/saga/internal/node/inbox"
 	"github.com/hikiuzrx/saga/internal/node/outbox"
 	"github.com/hikiuzrx/saga/internal/platform/hlc"
+	"github.com/hikiuzrx/saga/internal/platform/mtls"
 	"github.com/hikiuzrx/saga/pkg/json"
 )
 
@@ -53,6 +54,7 @@ type ConsumerConfig struct {
 	Handlers    Handlers
 	DeadLetters DeadLetters
 	Logger      *slog.Logger
+	Revocation  mtls.RevocationChecker
 
 	Batch          int
 	FetchWait      time.Duration
@@ -90,7 +92,11 @@ func (c *PeerConsumer) Connected() bool {
 }
 
 func (c *PeerConsumer) Run(ctx context.Context) {
-	nc, err := Connect(c.cfg.URL, c.cfg.TLS, "saga-"+c.cfg.Self+"-from-"+c.cfg.Peer, c.log)
+	var opts []mtls.Option
+	if c.cfg.Revocation != nil {
+		opts = append(opts, mtls.WithRevocation(c.cfg.Revocation))
+	}
+	nc, err := Connect(c.cfg.URL, c.cfg.TLS, "saga-"+c.cfg.Self+"-from-"+c.cfg.Peer, c.log, opts...)
 	if err != nil {
 		c.log.Error("peer consumer not started", "err", err)
 		return

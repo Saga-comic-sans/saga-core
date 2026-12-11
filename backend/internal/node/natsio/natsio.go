@@ -2,6 +2,7 @@ package natsio
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -28,13 +29,13 @@ func ConsumerName(target string) string { return "to-" + target }
 
 type TLSFiles struct{ Cert, Key, Root string }
 
-func Connect(rawURL string, files TLSFiles, name string, logger *slog.Logger) (*nats.Conn, error) {
+func Connect(rawURL string, files TLSFiles, name string, logger *slog.Logger, opts ...mtls.Option) (*nats.Conn, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return nil, fmt.Errorf("nats url %q: %w", rawURL, err)
 	}
 	tlsCfg, err := mtls.ClientConfig(files.Cert, files.Key, files.Root, u.Hostname(),
-		mtls.WithPeerCheck(mtls.RequireService("nats")))
+		append([]mtls.Option{mtls.WithPeerCheck(mtls.RequireService("nats"))}, opts...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -43,6 +44,7 @@ func Connect(rawURL string, files TLSFiles, name string, logger *slog.Logger) (*
 		nats.Name(name),
 		nats.Secure(tlsCfg),
 		nats.RetryOnFailedConnect(true),
+		nats.IgnoreAuthErrorAbort(),
 		nats.MaxReconnects(-1),
 		nats.ReconnectWait(time.Second),
 		nats.ReconnectJitter(500*time.Millisecond, 2*time.Second),
@@ -77,6 +79,39 @@ func DurableConfig(self, peer string) jetstream.ConsumerConfig {
 		MaxDeliver:     -1,
 		AckWait:        AckWait,
 	}
+}
+
+type JSConsumers struct {
+	JS   jetstream.JetStream
+	Self string
+}
+
+func (c JSConsumers) List(ctx context.Context) ([]string, error) {
+	st, err := c.JS.Stream(ctx, StreamName(c.Self))
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	names := st.ConsumerNames(ctx)
+	for n := range names.Name() {
+		if peer, ok := strings.CutPrefix(n, "to-"); ok {
+			out = append(out, peer)
+		}
+	}
+	return out, names.Err()
+}
+
+func (c JSConsumers) Ensure(ctx context.Context, peer string) error {
+	_, err := c.JS.CreateOrUpdateConsumer(ctx, StreamName(c.Self), DurableConfig(c.Self, peer))
+	return err
+}
+
+func (c JSConsumers) Delete(ctx context.Context, peer string) error {
+	err := c.JS.DeleteConsumer(ctx, StreamName(c.Self), ConsumerName(peer))
+	if errors.Is(err, jetstream.ErrConsumerNotFound) {
+		return nil
+	}
+	return err
 }
 
 func Setup(ctx context.Context, js jetstream.JetStream, self string, peers []string) error {

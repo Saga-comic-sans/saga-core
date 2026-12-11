@@ -16,7 +16,7 @@ this section wins.
 | `origin_peer_id` on business tables | **Done** | `patients`, `record_versions`, `resources`, `workflows`: nullable FK to `peers` (NULL = created here); `staff.home_peer_id` renamed `origin_peer_id`. `mrn`/`code` unique among local rows and per sender. |
 | Local `version` (optimistic locking) | **Done** | `bigint` on the four tables; `workflows.version` renamed `published_version`. `UpdatePatient` and `SignRecordVersion` use `WHERE id = $1 AND version = $2` and return a conflict on 0 rows. |
 | `NODE_ID` (`node-a`, `node-b`, `node-c`) | **Done** | `internal/platform/config`, compose, `.env.example`, seeder, `peers.node_id`, `node_settings.node_id`. |
-| Static `PEERS` | **Done** | Parsed and validated in `config.ParsePeers` (unit-tested); `store.SyncPeers` upserts at startup and marks missing peers removed; set per node in compose. The seeder no longer creates peers. |
+| Static `PEERS` | **Replaced** (#30) | Dev and tests only now (`PEERS_STATIC=true`); membership comes from PD. Before #30: Parsed and validated in `config.ParsePeers` (unit-tested); `store.SyncPeers` upserts at startup and marks missing peers removed; set per node in compose. The seeder no longer creates peers. |
 | Peer display profiles | **Demo data** | Each node seeds its own profile as its own data; other nodes' profiles are flagged `profile_is_demo`, to be replaced by PD and gRPC. |
 | Integration test database | **Done** | `saga_test` on hospital a's Postgres, dropped, recreated and migrated per run (`backend/test/integration/testdb_test.go`); the dev database `saga` is refused. |
 | Still open | | JetStream domains `hospital_<h>` in the dev NATS configs; `inbox.origin_peer` keeps its name; `workflow_runs` references a workflow that only exists on the defining node. |
@@ -105,15 +105,19 @@ this section wins.
 
 | Item | Status | Evidence |
 |---|---|---|
-| Raft Ready loop, WAL + snapshots, FSM | **Missing** | `internal/pd/{raftnode,fsm,transport,api}/doc.go` only; `go.etcd.io/raft/v3` is not in `go.mod`. `cmd/pd/main.go` serves `/healthz` (data-dir writable check). A `pd-<h>` volume exists. |
-| Bootstrap, join as learner, auto-approval, promotion | **Missing** | Not found. |
-| Leases, revocation list, admin API | **Missing** | Not found. |
+| Raft Ready loop, WAL + snapshots, FSM | **Done** (#33) | `internal/pd/raftnode` (Ready loop, etcd WAL and snapshots, ReadIndex, compaction), `internal/pd/fsm` (versioned commands, members, config), `internal/pd/transport` (mTLS gRPC stream), `internal/pd/api`; static 3 voters. In-process tests (`raftnode/cluster_test.go`) and `backend/test/chaos/pd_test.go`. |
+| Bootstrap, join as learner, auto-approval, promotion | **Done** (#29) | `internal/pd/server` (startup decision, join through seeds with forwarding and chain re-verification, admin promote/demote with the 3-or-5 voter rule); `pki.sh sign-node --seeds/--seeds-from`, `node-install` installs `seeds.json`. In-process tests `internal/pd/server/server_test.go` with a Go test PKI. |
+| Leases, revocation list, admin API | **Done** (#29) | `renew_lease`, `revoke`, `decommission`, `update_profile` commands in `internal/pd/fsm`; revocation checked in every PD handshake; HTTPS admin endpoints behind `pki.sh new-admin` certificates. Compose: pd-a bootstraps, pd-b/pd-c join; the chaos suite promotes them through the admin endpoint. |
 
 ### Phase 4: discovery
 
 | Item | Status | Evidence |
 |---|---|---|
-| Watcher, member cache, reconciler, revocation in mTLS | **Missing** | Not found. Peers are rows in the Postgres `peers` table (`00001_platform.sql`), filled by the demo seeder (`internal/node/seed/platform.go`). |
+| PD `Watch` API | **Done** (#30) | `PDService.Watch` in `internal/pd/server/watch.go`: snapshots on change, own backend only, `has_leader`. |
+| Watcher, member cache | **Done** (#30) | `internal/node/cluster`: on-disk cache, `cluster.source`/`age_seconds` in `/healthz`, cache kept when PD is down or without quorum. |
+| `peers` from PD, reconciler | **Done** (#30) | `cluster.Reconciler`: `peers` rows, `to-<peer>` consumers, peer connections, NATS users; idempotent (unit tests). Static `PEERS` only behind `PEERS_STATIC=true`. |
+| NATS permissions follow membership | **Done** (#30) | Users file + reload ([ADR-006](adr/006-nats-permissions-follow-pd.md)). |
+| Revocation in node mTLS, ownership transfers | **Done** (#30) | `mtls.WithRevocation` backed by the snapshot; `ownership_transfers` (migration 00017), applied once and audited. Chaos tests `backend/test/chaos/membership_test.go`. |
 
 ### Phase 5+: ownership, operations, recovery
 
