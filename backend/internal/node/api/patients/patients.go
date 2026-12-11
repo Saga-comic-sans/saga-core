@@ -94,7 +94,7 @@ func (h *Patients) ExportPatients(ctx context.Context, req gen.ExportPatientsReq
 			head = append(head, c.Label)
 		}
 	}
-	_ = w.Write(head)
+	_ = w.Write(safeCells(head))
 	for _, r := range ex.Rows {
 		att := ""
 		if r.AttendingID != nil {
@@ -110,7 +110,7 @@ func (h *Patients) ExportPatients(ctx context.Context, req gen.ExportPatientsReq
 				row = append(row, fmt.Sprint(v))
 			}
 		}
-		_ = w.Write(row)
+		_ = w.Write(safeCells(row))
 	}
 	w.Flush()
 	if err := w.Error(); err != nil {
@@ -432,4 +432,15 @@ func nonNil(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// safeCells defuses spreadsheet formulas: a cell starting with =, +, -, @, tab
+// or carriage return gets a leading quote so a spreadsheet shows it as text.
+func safeCells(row []string) []string {
+	for i, c := range row {
+		if c != "" && strings.ContainsRune("=+-@\t\r", rune(c[0])) {
+			row[i] = "'" + c
+		}
+	}
+	return row
 }

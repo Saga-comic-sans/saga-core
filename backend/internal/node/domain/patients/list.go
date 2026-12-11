@@ -133,7 +133,17 @@ func (s *Service) Export(ctx context.Context, f Filter) (Export, error) {
 	if out.Staff, err = s.repo.StaffDirectory(ctx, nil); err != nil {
 		return Export{}, err
 	}
-	out.Rows, err = s.repo.ListPatients(ctx, nil, f, "name", true, 10_000, 0)
+	if out.Rows, err = s.repo.ListPatients(ctx, nil, f, "name", true, 10_000, 0); err != nil {
+		return Export{}, err
+	}
+	a, err := domain.ActorFrom(ctx)
+	if err != nil {
+		return Export{}, err
+	}
+	// A bulk read of patient data is audited like a record read.
+	err = s.txr.InTx(ctx, func(ctx context.Context, tx domain.Tx) error {
+		return s.audit.Record(ctx, tx, a.Entry(s.clock.Now(), "exported", fmt.Sprintf("%d patients of %s", len(out.Rows), f.DepartmentID)))
+	})
 	return out, err
 }
 

@@ -205,7 +205,11 @@ func TestPatients(t *testing.T) {
 		st, b = e.client(t).do("GET", "/departments/cardiology/patients", nil)
 		want(t, st, b, 401, "unauthenticated")
 
-		st, csv := c.raw("GET", "/departments/cardiology/patients.csv?tab=critical&q=0042", "", nil)
+		var csv []byte
+		e.write(t, 0, func() { st, csv = c.raw("GET", "/departments/cardiology/patients.csv?tab=critical&q=0042", "", nil) })
+		if a := e.str(t, "SELECT action FROM audit_events ORDER BY id DESC LIMIT 1"); a != "exported" {
+			t.Fatalf("export audit action %q", a)
+		}
 		lines := strings.Split(strings.TrimSpace(string(csv)), "\n")
 		if st != 200 || len(lines) != crit+1 || !strings.Contains(lines[0], "CNAS no.") {
 			t.Fatalf("csv %d: %d lines, header %q", st, len(lines), lines[0])
