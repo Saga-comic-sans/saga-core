@@ -11,6 +11,7 @@ import { Tooltip } from "@/components/ui/overlays";
 import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/feedback";
 import { PatientsTable } from "@/components/patients/patients-table";
+import { ColumnsMenu } from "@/components/patients/columns-menu";
 import { useColumns, usePatients, useStaff } from "@/hooks/queries";
 import { useDepartment } from "@/stores/ui";
 import { deptName } from "@/lib/departments";
@@ -105,6 +106,7 @@ function PatientsPage() {
               Clear filters
             </Button>
           )}
+          <ColumnsMenu />
         </div>
 
         <Card className="overflow-hidden">
