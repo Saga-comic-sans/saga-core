@@ -3,7 +3,7 @@
 ## Design principle
 
 **saga has no central node.** No node, central server or shared service sits on
-the data path between two other nodes. There is no hub, no leaf node and no
+the data path between two other nodes. There is no central server, no leaf node and no
 NATS cluster. Every node is independent, and pairs of nodes talk directly. PD
 exists only for discovery (which nodes exist and where to reach them); it never
 carries data.
@@ -18,10 +18,13 @@ failures, trade-offs and alternatives. For the overall system, see
 [architecture.md](architecture.md).
 
 > **Status.** Implemented: the event envelope, the outbox write helper, the
-> relay core (publishing through an interface), the inbox helper and static
-> `PEERS` ([events.md](events.md)). **Planned:** the NATS publisher, streams,
-> peer consumers and PD. See [Open questions](#open-questions) for the parts of
-> the repo that do not match this design yet.
+> relay, the inbox helper and static `PEERS` ([events.md](events.md)), and the
+> direct mesh: one standalone NATS server per node with mTLS and
+> `verify_and_map` permissions, the `OUT_<NODE>` stream and `to-<peer>`
+> consumers, the NATS publisher and the peer consumers
+> (`backend/internal/node/natsio`, `deploy/nats/entrypoint.sh`). **Planned:**
+> PD, dynamic membership and business event handlers. See
+> [Open questions](#open-questions).
 
 ## 1. Requests vs sends
 
@@ -148,19 +151,46 @@ sequenceDiagram
 
 ## 6. Security and network
 
-- **mTLS on every link.** A peer's client certificate is mapped to a NATS user
-  with `verify_and_map`. That user may only:
-  - use its own `to-<peer>` consumer, with its own filter
-    (`saga.<self>.to.<peer>.>`, `saga.<self>.to.all.>`);
-  - receive that consumer's deliveries.
+- **mTLS on every link.** Each NATS server requires TLS 1.3 and a client
+  certificate chaining to the root (`verify_and_map: true`). The client's DNS
+  SAN is its NATS user:
+  - `grpc.<self>.saga`, the node's own backend: full permissions on its own
+    server;
+  - `grpc.<peer>.saga`, each peer's backend (generated from `PEERS` by
+    `deploy/nats/entrypoint.sh`): only
 
-  Peers can never publish to `saga.>` on another node's server, so no node can
-  inject messages into another's stream. Peers cannot read messages addressed
-  to other nodes.
+    | Direction | Subject |
+    |---|---|
+    | publish | `$JS.API.CONSUMER.INFO.OUT_<SELF>.to-<peer>` |
+    | publish | `$JS.API.CONSUMER.MSG.NEXT.OUT_<SELF>.to-<peer>` |
+    | publish | `$JS.ACK.OUT_<SELF>.to-<peer>.>` |
+    | subscribe | `_INBOX.>` |
+
+    Everything else is denied: a peer cannot publish to `saga.>`, read another
+    peer's consumer or create consumers. A connection without a client
+    certificate is refused.
+- **The sender creates the consumers.** At startup each node creates its own
+  stream and one durable consumer `to-<peer>` per peer on it
+  (`natsio.Setup`, idempotent), so peers never need create permissions.
 - **Network.** By default nodes connect directly with firewall allowlists on
   the NATS, gRPC and PD ports. **WireGuard is optional**, for nodes behind NAT
   or that must not expose ports. See [networking.md](networking.md).
 - **Backups** (WAL) go node to node over gRPC streams, not over NATS.
+
+### Streams, consumers and poison messages
+
+| Item | Setting |
+|---|---|
+| Stream `OUT_<NODE>` | subjects `saga.<node>.>`, file storage, limits retention, MaxAge 30 days, duplicate window 2 minutes |
+| Consumer `to-<peer>` | durable pull; filters `saga.<self>.to.<peer>.>` and `saga.<self>.to.all.>`; explicit ack; unlimited deliveries; ack wait 30 s |
+| Publisher | `natsio.Publisher`: `jetstream.Publish` with `Nats-Msg-Id` = the outbox message id |
+| Peer consumer | `natsio.PeerConsumer` per peer: fetches batches from `to-<self>` on the peer's server, decodes the envelope, checks origin = peer and target = self or `all`, runs `inbox.Process` with the handler registered for the type, and acks (double ack) only after it returns without error |
+
+A transient error (database, network) is retried with a short `Nak` delay and
+no limit. A message that cannot succeed (invalid envelope, wrong origin or
+target, unknown type, unknown origin, clock drift) is retried 5 times; on the
+5th delivery it is recorded in `dead_letters` and terminated, so it never
+blocks the consumer. Later messages keep flowing meanwhile.
 
 ## 7. Failure scenarios
 
@@ -240,30 +270,17 @@ minority and unable to write, which violates the offline requirement.
 Mismatches between this design and the repo (see also
 [ADR-005](adr/005-no-replicas-targeted-sends.md)):
 
-1. **Dev stack runs the hub alternative.**
-   - `deploy/nats/hub.conf` and `leaf.conf` exist.
-   - Compose runs `nats-hub` on a shared `saga-wan` network.
-   - The Makefile has `hub-stop`/`hub-start`, and the dev PKI issues a
-     `nats-hub` cert.
-   - There are no per-pair networks and no NATS links between nodes.
-2. **JetStream domains.** Config, compose, `peers` and certificates use
-   `node-a`, but the dev NATS leaves still run in domains `hospital_a`, etc.
-   They change with the topology.
-3. **`PEERS` addresses are not dialled yet.** `PEERS` fills `peers` at
-   startup (`store.SyncPeers`); nothing connects to `grpc_addr` or `nats_url`
-   until the NATS publisher, peer consumers and gRPC services exist.
-4. **Streams, consumers, `verify_and_map`.** None exist in configs or Go code.
-   Subjects are built (`outbox.Subjects`) but not published: the relay is not
-   started by `cmd/node` until the NATS publisher exists.
-5. **`inbox.origin_peer`.** The business tables now use `origin_peer_id`; the
+1. **`inbox.origin_peer`.** The business tables use `origin_peer_id`; the
    inbox column keeps its name `origin_peer` (the inbox was left unchanged).
-6. **`peers` display and sync columns.** `status`, `latency_ms`,
+2. **`peers` display and sync columns.** `status`, `latency_ms`,
    `sync_progress`, `last_sync_at` and the capacity columns are demo data
    (`profile_is_demo` for other nodes), to be replaced by PD leases, consumer
    lag and gRPC requests.
-7. **`workflow_runs` across nodes.** A run received from another node
+3. **`workflow_runs` across nodes.** A run received from another node
    references `workflows(id)`, a row that only exists on the defining node.
    Decide how received runs refer to their workflow before runs are sent.
-8. **Permission updates on membership change.** Users defined in the NATS
-   config file change only on a config reload. The choice is between config
-   reload and auth callout, and it is not decided.
+4. **Permission updates on membership change.** The NATS users are generated
+   from `PEERS` when the NATS container starts; a membership change needs a
+   restart. Config reload or auth callout is not decided (PD issue).
+5. **Business handlers.** Only `ping` has a handler; product events are
+   terminated as unknown types until their handlers exist.

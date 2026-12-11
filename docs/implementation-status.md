@@ -55,16 +55,16 @@ this section wins.
   - `outbox`, `inbox`, `grpc`, `workflow`, all `pd/*`, `platform/mtls` and
     `platform/hlc` contain only `doc.go`;
   - the protos define only `Ping`.
-- The dev stack runs 3 hospitals (postgres, NATS leaf, migrate, node, pd, web
-  each) plus a **shared NATS hub**. That is the old hub-and-leaf topology, not
-  the direct mesh.
+- The dev stack ran 3 hospitals (postgres, NATS leaf, migrate, node, pd, web
+  each) plus a shared central NATS server, not the direct mesh. *(Replaced by
+  the direct mesh in issue #28.)*
 - `web/` is a Vite + React app, not Next.js:
   - auth and settings call the node API (`/api/v1`);
   - patients, records, resources, analytics, network, workflows and assistant
     still run on the in-memory mock (`web/src/api`, `web/src/mocks`).
 - The belief "only a single node's backend and frontend exist" is **mostly
-  correct**. Three single-node stacks run side by side and share a NATS hub, but
-  no data flows between them.
+  correct**. Three single-node stacks ran side by side, linked through a
+  central NATS server, but no data flowed between them.
 
 ## 2. Checklist
 
@@ -93,13 +93,13 @@ this section wins.
 
 | Item | Status | Evidence |
 |---|---|---|
-| Compose with ≥2 nodes, per-node NATS, pair networks, cert aliases | **Partial** | `deploy/compose/docker-compose.yml`: 3 hospitals, each with its own NATS, and the `saga-wan` and `saga-hospital-<h>` networks. Missing: pair networks; nodes connect through `nats-hub`, not to each other. Aliases match cert names (`node-a`, `nats-a`, …). |
-| NATS configs: JetStream, mTLS, `verify_and_map` | **Partial** | `deploy/nats/leaf.conf`, `hub.conf`: JetStream per domain, mTLS `verify: true` on leafnode and client links. No `verify_and_map`, no per-peer users or permissions. |
-| `OUT_<NODE>` stream creation | **Missing** | Not found. |
-| Relay | **Missing** | `backend/internal/node/outbox/doc.go` only. |
-| Peer consumers | **Missing** | `backend/internal/node/inbox/doc.go` only. |
-| gRPC `GetPatient` + fallback | **Missing** | `backend/proto/node/v1/health.proto` has `Ping` only; `internal/node/grpc/doc.go` only; no gRPC server started in `cmd/node/main.go`. |
-| Partition/heal and restart tests | **Partial** | Manual Makefile targets `partition`/`heal`/`hub-stop`/`hub-start`; `backend/test/chaos/` is empty. |
+| Compose with ≥2 nodes, per-node NATS, pair networks, cert aliases | **Done** (#28) | `deploy/compose/docker-compose.yml`: 3 nodes, standalone NATS each, `saga-wan-ab/ac/bc`, aliases `nats.<node>.saga`, `grpc.<node>.saga`, `pd.<node>.saga`. |
+| NATS configs: JetStream, mTLS, `verify_and_map` | **Done** (#28) | `deploy/nats/entrypoint.sh` generates the config from `NODE_ID` and `PEERS`: TLS 1.3, `verify_and_map`, the local backend with full permissions, each peer limited to its own consumer. |
+| `OUT_<NODE>` stream creation | **Done** (#28) | `natsio.Setup` at startup: stream and `to-<peer>` consumers, idempotent. |
+| Relay | **Done** (#24, #28) | `outbox.Relay` started by `cmd/node` with `natsio.Publisher`. |
+| Peer consumers | **Done** (#28) | `natsio.PeerConsumer`: `inbox.Process`, ack after commit, poison messages to `dead_letters` after 5 deliveries. Only `ping` has a handler. |
+| gRPC `GetPatient` + fallback | **Missing** | `backend/proto/node/v1/health.proto` has `Ping` only. |
+| Partition/heal and restart tests | **Done** (#28) | `backend/test/chaos` (tests 1–11 of #28), Makefile `partition`, `heal`, `cut`, `link`. |
 
 ### Phase 3: PD
 
@@ -166,17 +166,16 @@ this section wins.
    `number`. A consumer's version check needs one rule.
 8. **Integration tests target the dev stack database.** They default to the
    dev stack's own database and reseed it.
-9. **The hub is baked into the stack:** the `nats-hub` service, the
-   `hub-stop`/`hub-start` targets, `leaf.conf` and the `nats-hub` cert. Phase 2
-   replaces all of these.
+9. **A central NATS server was baked into the stack** (service, Makefile
+   targets, leaf config and certificate). Removed in issue #28.
 10. **Web still mostly mocked.** 7 of 9 app screens use `web/src/api` mocks.
     The backend endpoints they need are among the 51 unimplemented ones.
 
 ## 5. Conflicts with the design
 
 1. **Frontend is Vite + React** (`web/package.json`), not Next.js.
-2. **Compose uses a central NATS hub** (`nats-hub`, leaf nodes), not direct
-   node-to-node sync.
+2. **Compose used a central NATS server with leaf nodes**, not direct
+   node-to-node sync (resolved in issue #28).
 3. **`home_peer_id`** is used instead of `home_hospital_id`.
 4. **Replicas live in the owner tables**, not in `*_replicas` tables.
 5. **`outbox.to_peer_ids`** allows per-peer targeting. The design publishes
