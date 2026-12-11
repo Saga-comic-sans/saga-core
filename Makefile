@@ -1,6 +1,9 @@
 # saga developer workflow. Run `make help` for targets.
 
 COMPOSE     := docker compose -f deploy/compose/docker-compose.yml
+# Pinned codegen tools (run without installing them): see guides/contracts.md
+OAPI_CODEGEN := github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0
+OPENAPI_TS   := openapi-typescript@7.13.0
 SQLC_IMAGE  := sqlc/sqlc:1.31.1
 BUF_IMAGE   := bufbuild/buf:1.76.0
 GOOSE       := github.com/pressly/goose/v3/cmd/goose@v3.30.2
@@ -9,8 +12,9 @@ DOCKER_USER := $(shell id -u):$(shell id -g)
 BACKEND     := backend
 
 .DEFAULT_GOAL := help
-.PHONY: help gen gen-sqlc gen-buf certs build up down clean logs status test \
-        partition heal hub-stop hub-start migrate-new check-h
+.PHONY: help gen gen-sqlc gen-buf gen-openapi gen-openapi-ts gen-check certs build up down clean logs status test \
+        partition heal hub-stop hub-start migrate-new check-h \
+        check check-ai check-arch fmt-check web-check hooks new-feature
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -28,6 +32,44 @@ gen-sqlc:
 gen-buf:
 	docker run --rm -u $(DOCKER_USER) -e HOME=/tmp -v "$(CURDIR)/$(BACKEND)":/workspace -w /workspace $(BUF_IMAGE) generate
 	@echo "buf: ok"
+
+gen-openapi: ## Generate Go models from backend/api/openapi.yaml (oapi-codegen, pinned)
+	cd $(BACKEND) && go run $(OAPI_CODEGEN) -config api/oapi-codegen.yaml api/openapi.yaml
+	@echo "oapi-codegen: ok"
+
+gen-openapi-ts: ## Generate web/src/shared/api/schema.gen.ts from the spec (openapi-typescript, pinned)
+	mkdir -p web/src/shared/api
+	cd web && pnpm dlx $(OPENAPI_TS) ../$(BACKEND)/api/openapi.yaml -o src/shared/api/schema.gen.ts
+	@echo "openapi-typescript: ok"
+
+## ---------------------------------------------------------------- quality gate
+GENERATED_PATHS := $(BACKEND)/gen $(BACKEND)/internal/database/sqlc $(BACKEND)/internal/node/api/gen web/src/shared/api/schema.gen.ts
+
+gen-check: gen gen-openapi gen-openapi-ts ## Regenerate everything and fail if the committed generated code is stale
+	@git diff --quiet -- $(GENERATED_PATHS) && test -z "$$(git ls-files --others --exclude-standard -- $(GENERATED_PATHS))" \
+		|| { git status --short -- $(GENERATED_PATHS); echo "generated code is stale: run make gen gen-openapi gen-openapi-ts and commit the result"; exit 1; }
+
+check: check-ai check-arch fmt-check test web-check ## The one gate: AI environment, architecture, gofmt, Go tests, web typecheck + build
+
+check-ai: ## Check guides, skills, agents, hooks and AGENTS.md agree
+	node scripts/check-ai-environment.mjs
+
+check-arch: ## Architecture checkers for web and backend
+	node web/scripts/check-architecture.mjs
+	node backend/scripts/check-architecture.mjs
+
+fmt-check: ## Fail when gofmt would change a Go file
+	@out=$$(gofmt -l $(BACKEND)); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
+
+web-check: ## Typecheck and build the web app
+	cd web && pnpm build
+
+hooks: ## Enable the git hooks (pre-commit, commit-msg) for this clone
+	git config core.hooksPath .githooks
+
+new-feature: ## Create a web feature, e.g. NAME=patients
+	@test -n "$(NAME)" || (echo "usage: make new-feature NAME=<kebab-name>"; exit 1)
+	node web/scripts/new-feature.mjs $(NAME)
 
 ## ---------------------------------------------------------------- build/run
 certs: ## Generate DEV-ONLY mTLS certs into deploy/pki/out (idempotent)

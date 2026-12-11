@@ -1,0 +1,28 @@
+name: backend
+
+on:
+  pull_request:
+    paths: ["backend/**", "Makefile", ".github/workflows/backend.yml"]
+  push:
+    branches: [master]
+    paths: ["backend/**", "Makefile", ".github/workflows/backend.yml"]
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: go vet, gofmt and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - run: make fmt-check
+      - run: make test
