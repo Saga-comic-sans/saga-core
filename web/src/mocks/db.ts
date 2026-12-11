@@ -40,7 +40,7 @@ export interface Db {
 }
 
 const KEY = "saga.node-03.db";
-const VERSION = 3;
+const VERSION = 4;
 
 function seed(): Db {
   const cols = Object.fromEntries(departments.map((d) => [d.id, structuredClone(defaultColumns)])) as Record<DepartmentId, Column[]>;
