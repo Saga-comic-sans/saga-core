@@ -1,5 +1,5 @@
-// Command node is a hospital's backend. For now it only connects to its
-// Postgres and local NATS leaf and reports their health.
+// Command node is a hospital's backend: the HTTP API on /api/v1 and /healthz.
+// `node seed` fills the database with the demo data (SAGA_DEMO=1 only).
 package main
 
 import (
@@ -15,7 +15,16 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
 
+	"github.com/hikiuzrx/saga/internal/node/api"
+	identityapi "github.com/hikiuzrx/saga/internal/node/api/identity"
+	platformapi "github.com/hikiuzrx/saga/internal/node/api/platform"
+	"github.com/hikiuzrx/saga/internal/node/domain"
+	"github.com/hikiuzrx/saga/internal/node/domain/identity"
+	"github.com/hikiuzrx/saga/internal/node/domain/platform"
+	"github.com/hikiuzrx/saga/internal/node/seed"
+	"github.com/hikiuzrx/saga/internal/node/store"
 	"github.com/hikiuzrx/saga/internal/platform/config"
+	"github.com/hikiuzrx/saga/internal/platform/ids"
 	"github.com/hikiuzrx/saga/internal/platform/log"
 	"github.com/hikiuzrx/saga/pkg/json"
 )
@@ -44,6 +53,17 @@ func main() {
 	}
 	defer pool.Close()
 
+	db := store.New(pool, ids.UUIDv7{})
+	seedEnv := seed.Env{Demo: cfg.Demo, Clock: domain.SystemClock{}, IDs: ids.UUIDv7{}, Hospital: cfg.HospitalID}
+	if len(os.Args) > 1 && os.Args[1] == "seed" {
+		if err := seed.Run(ctx, db, seedEnv); err != nil {
+			logger.Error("seed", "err", err)
+			os.Exit(1)
+		}
+		logger.Info("seeded demo data")
+		return
+	}
+
 	// Keep retrying forever: the local leaf may start after us.
 	nc, err := nats.Connect(cfg.NATSURL,
 		nats.Name("saga-node-"+cfg.HospitalID),
@@ -60,7 +80,25 @@ func main() {
 	}
 	defer nc.Close()
 
+	clock := domain.SystemClock{}
+	health := func(ctx context.Context) error {
+		if err := pool.Ping(ctx); err != nil {
+			return err
+		}
+		if !nc.IsConnected() {
+			return errors.New("nats: " + nc.Status().String())
+		}
+		return nil
+	}
+	idSvc := identity.NewService(db, db, db, clock, ids.UUIDv7{}, identity.Config{SessionTTL: cfg.SessionTTL, Demo: cfg.Demo})
+	platSvc := platform.NewService(db, db, db, clock, platform.Config{
+		Demo:   cfg.Demo,
+		Reseed: func(ctx context.Context) error { return seed.Run(ctx, db, seedEnv) },
+	})
+	server := &api.Server{Identity: identityapi.New(idSvc, clock), Platform: platformapi.New(platSvc, clock, health)}
+
 	mux := http.NewServeMux()
+	mux.Handle(api.BasePath+"/", api.Handler(server, idSvc, logger))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		hctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
@@ -74,11 +112,12 @@ func main() {
 			natsStatus = nc.Status().String()
 		}
 
-		code := http.StatusOK
+		code, status := http.StatusOK, "ok"
 		if dbStatus != "ok" || natsStatus != "ok" {
-			code = http.StatusServiceUnavailable
+			code, status = http.StatusServiceUnavailable, "degraded"
 		}
 		json.Write(w, code, map[string]string{
+			"status":      status,
 			"hospital_id": cfg.HospitalID,
 			"db":          dbStatus,
 			"nats":        natsStatus,

@@ -3,6 +3,7 @@ package config
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/hikiuzrx/saga/pkg/env"
 )
@@ -14,6 +15,8 @@ type Node struct {
 	NATSURL     string // local NATS leaf
 	HTTPAddr    string
 	LogLevel    string
+	Demo        bool          // SAGA_DEMO=1: demo seeding, /dev/reset, invite codes in responses
+	SessionTTL  time.Duration // sliding session expiry
 }
 
 // LoadNode reads Node config from the environment.
@@ -25,6 +28,8 @@ func LoadNode() (Node, error) {
 		NATSURL:     r.Required("NATS_URL"),
 		HTTPAddr:    r.String("HTTP_ADDR", ":8080"),
 		LogLevel:    r.String("LOG_LEVEL", "info"),
+		Demo:        r.Bool("SAGA_DEMO", false),
+		SessionTTL:  r.Duration("SESSION_TTL", 12*time.Hour),
 	}
 	if err := r.Err(); err != nil {
 		return Node{}, fmt.Errorf("node config: %w", err)
