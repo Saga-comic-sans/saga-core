@@ -16,6 +16,7 @@ const (
 	TypeRevoke        = "revoke"
 	TypeDecommission  = "decommission"
 	TypeBackupReport  = "backup_report"
+	TypeUpdateAddrs   = "update_addresses"
 )
 
 const (
@@ -25,7 +26,7 @@ const (
 )
 
 var Versions = map[string]int{
-	TypeSetConfig: 1, TypeRenewLease: 1, TypeUpdateProfile: 1, TypeRevoke: 1, TypeDecommission: 1, TypeBackupReport: 1,
+	TypeSetConfig: 1, TypeRenewLease: 1, TypeUpdateProfile: 1, TypeRevoke: 1, TypeDecommission: 1, TypeBackupReport: 1, TypeUpdateAddrs: 1,
 }
 
 var (
@@ -64,6 +65,14 @@ type Revoke struct {
 type Decommission struct {
 	NodeID   string `json:"node_id"`
 	NewOwner string `json:"new_owner"`
+}
+
+type UpdateAddresses struct {
+	NodeID     string `json:"node_id"`
+	Addr       string `json:"addr"`
+	GRPCAddr   string `json:"grpc_addr"`
+	NATSURL    string `json:"nats_url"`
+	BackupAddr string `json:"backup_addr"`
 }
 
 type BackupReport struct {
@@ -144,6 +153,11 @@ func Validate(c Command) error {
 		var p BackupReport
 		if json.Unmarshal(c.Payload, &p) != nil || p.Owner == "" {
 			return bad("backup_report needs an owner")
+		}
+	case TypeUpdateAddrs:
+		var p UpdateAddresses
+		if json.Unmarshal(c.Payload, &p) != nil || p.NodeID == "" || p.Addr == "" {
+			return bad("update_addresses needs a node and its pd address")
 		}
 	}
 	return nil
@@ -256,6 +270,15 @@ func (f *FSM) Apply(index uint64, data []byte) (Result, error) {
 		}
 		p.ReportedIndex = index
 		f.s.Backups[p.Owner] = p
+	case TypeUpdateAddrs:
+		var p UpdateAddresses
+		_ = json.Unmarshal(c.Payload, &p)
+		m, ok := f.s.Members[p.NodeID]
+		if !ok || m.Status != StatusApproved {
+			return res, fmt.Errorf("%w %q", ErrUnknownMember, p.NodeID)
+		}
+		m.Addr, m.GRPCAddr, m.NATSURL, m.BackupAddr = p.Addr, p.GRPCAddr, p.NATSURL, p.BackupAddr
+		f.s.Members[p.NodeID] = m
 	}
 	return res, nil
 }

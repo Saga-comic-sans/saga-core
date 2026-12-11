@@ -30,15 +30,16 @@ import (
 )
 
 type pd struct {
-	t       *testing.T
-	id      string
-	addr    string
-	dataDir string
-	tls     transport.TLSFiles
-	seeds   []config.Seed
-	boot    bool
-	srv     *server.Server
-	cancel  context.CancelFunc
+	t          *testing.T
+	id         string
+	addr       string
+	dataDir    string
+	tls        transport.TLSFiles
+	seeds      []config.Seed
+	boot       bool
+	backupAddr string
+	srv        *server.Server
+	cancel     context.CancelFunc
 }
 
 type cluster struct {
@@ -75,7 +76,7 @@ func (p *pd) config() server.Config {
 	return server.Config{
 		NodeID: p.id, DataDir: p.dataDir, Addr: p.addr, AdvertiseAddr: p.addr, Bootstrap: p.boot, Seeds: p.seeds,
 		JoinTimeout: 3 * time.Second, Tick: 10 * time.Millisecond, HeartbeatTick: 1, ElectionTick: 10, SnapshotCount: 50,
-		LeaseInterval: 100 * time.Millisecond, LeaseTTL: 400 * time.Millisecond, TLS: p.tls,
+		LeaseInterval: 100 * time.Millisecond, LeaseTTL: 400 * time.Millisecond, TLS: p.tls, BackupAddr: p.backupAddr,
 		Profile: fsm.Profile{Name: "Hospital " + p.id, City: "Algiers", Lat: 36.75, Lng: 3.06},
 		Logger:  testLogger(p.id),
 	}
@@ -570,4 +571,19 @@ func TestBackupIdentityAndSettings(t *testing.T) {
 			t.Fatalf("%s %s: %d, want 400", key, body, code)
 		}
 	}
+}
+
+func TestRestartUpdatesOwnAddresses(t *testing.T) {
+	c := newCluster(t)
+	a := c.add("node-a", true).mustStart()
+	c.waitLeader()
+	b := c.add("node-b", false, "node-a").mustStart()
+	eventually(t, "node-b member", func() bool { _, ok := a.member("node-b"); return ok })
+	b.stop()
+	b.backupAddr = "backup.node-b.saga:9443"
+	b.mustStart()
+	eventually(t, "node-b backup address recorded", func() bool {
+		m, _ := a.member("node-b")
+		return m.BackupAddr == "backup.node-b.saga:9443"
+	})
 }

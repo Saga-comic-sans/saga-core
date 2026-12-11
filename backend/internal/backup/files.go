@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"filippo.io/age"
@@ -80,18 +79,19 @@ type Protector struct {
 }
 
 func ParseRecipientFile(path string) (age.Recipient, error) {
-	b, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
-	for _, line := range strings.Split(string(b), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		return age.ParseX25519Recipient(line)
+	defer f.Close()
+	rs, err := age.ParseRecipients(f)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	return nil, fmt.Errorf("%s: no age recipient", path)
+	if len(rs) != 1 {
+		return nil, fmt.Errorf("%s: want exactly one age recipient, found %d", path, len(rs))
+	}
+	return rs[0], nil
 }
 
 func (p Protector) Protect(src, dstDir, name string) (sigs.Sidecar, error) {
