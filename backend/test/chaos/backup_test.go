@@ -248,3 +248,31 @@ func TestDecommissionDrill(t *testing.T) {
 	eventually(t, 120*time.Second, id+" holds "+owner+"'s backups", func() bool { return heldCount(t, id, owner) > 0 })
 	runScript(t, "drill-decommission.sh", id, "node-a")
 }
+
+// R10. PD quorum loss: two voters lost for good, recover from the third; nodes keep messaging from the cache.
+func TestPDQuorumLossDrill(t *testing.T) {
+	ensurePDVoters(t)
+	waitHealthy(t)
+	done := make(chan struct{})
+	var pingErr error
+	go func() {
+		defer close(done)
+		b := db(t, "node-b")
+		for i := 0; i < 3; i++ {
+			id := ping(t, adminClient(t, "node-a"), "node-b")
+			deadline := time.Now().Add(30 * time.Second)
+			for inboxCount(t, b, id) != 1 {
+				if time.Now().After(deadline) {
+					pingErr = fmt.Errorf("ping %s not delivered during the PD outage", id)
+					return
+				}
+				time.Sleep(250 * time.Millisecond)
+			}
+			time.Sleep(5 * time.Second)
+		}
+	}()
+	runScript(t, "drill-pd-quorum.sh", "node-a")
+	<-done
+	mustf(t, pingErr == nil, "%v", pingErr)
+	pdLeader(t, 60*time.Second)
+}
