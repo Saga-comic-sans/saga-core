@@ -52,32 +52,6 @@
   pointer-events: none;
   color: var(--faint-foreground);
 }
-/* Remote collaborator (presence plugin) */
-.remote-selection { background: var(--subtle); border-radius: 2px; box-shadow: 0 0 0 1px var(--input); }
-.remote-caret {
-  position: relative;
-  display: inline-block;
-  width: 0;
-  height: 1.15em;
-  margin: 0 -1px;
-  border-left: 2px solid var(--foreground);
-  vertical-align: text-bottom;
-}
-.remote-caret::after {
-  content: attr(data-name);
-  position: absolute;
-  left: -2px;
-  bottom: 100%;
-  margin-bottom: 2px;
-  padding: 1px 6px;
-  border-radius: 4px 4px 4px 0;
-  background: var(--foreground);
-  color: var(--background);
-  font-size: 10px;
-  line-height: 14px;
-  font-weight: 500;
-  white-space: nowrap;
-}
 @media print {
   nav, header, .no-print { display: none !important; }
   main { padding: 0 !important; }
