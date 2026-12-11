@@ -19,7 +19,7 @@ import { LogoMark } from "@/components/brand/logo";
 import { Avatar } from "@/components/ui/avatar";
 import { Tooltip } from "@/components/ui/overlays";
 import { Kbd } from "@/components/ui/badges";
-import { useRequests } from "@/hooks/queries";
+import { usePendingIncoming } from "@/features/workflows";
 import { useMe, useSignOut } from "@/features/auth";
 import { useLiveAlertCount } from "@/features/surveillance";
 import { useTheme } from "@/stores/ui";
@@ -73,8 +73,7 @@ export function NavRail() {
   const { theme, setTheme } = useTheme();
   const { data: me } = useMe();
   const signOut = useSignOut();
-  const { data: requests } = useRequests();
-  const pending = requests?.filter((r) => r.direction === "incoming" && r.status === "pending").length ?? 0;
+  const { data: pending = 0 } = usePendingIncoming();
   const { data: liveAlerts = 0 } = useLiveAlertCount();
   const dark = theme === "dark" || (theme === "system" && typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches);
 

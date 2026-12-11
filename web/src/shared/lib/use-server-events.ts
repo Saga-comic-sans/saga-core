@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useLiveStatus } from "@/shared/stores/live-store";
 
-export const SERVER_EVENTS = ["notification", "patient", "resource", "request", "sync"] as const;
+export const SERVER_EVENTS = ["notification", "patient", "resource", "request", "workflow", "sync"] as const;
 export type ServerEvent = (typeof SERVER_EVENTS)[number];
 
 export type ServerEventKeys = Partial<Record<Exclude<ServerEvent, "sync">, readonly QueryKey[]>>;
