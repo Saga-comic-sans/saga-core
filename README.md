@@ -22,7 +22,7 @@ migrate image: nothing else to install.
 ## Quickstart
 
 ```sh
-make certs   # DEV-ONLY CA + mTLS certs into deploy/pki/out/
+make certs   # DEV-ONLY per-node PKI (root, node-a/b/c intermediates, service certs) into deploy/pki/out/
 make gen     # sqlc + buf code generation
 make up      # build and start hub + hospitals a, b, c; waits until healthy
 make status  # each node's /healthz
@@ -37,7 +37,10 @@ Hub leaf connections: `curl -s localhost:8222/leafz`.
 | Target | Description |
 |--------|-------------|
 | `make gen` | Generate sqlc (`backend/internal/database/sqlc`) and protobuf/gRPC (`backend/gen/`) code |
-| `make certs` | Generate dev-only CA and certs (idempotent; `deploy/pki/gen-dev-certs.sh --force` to regenerate) |
+| `make certs` | Dev-only per-node PKI: root, an intermediate for each node in `NODES` (default `node-a node-b node-c`), service certs |
+| `make certs-node NODE=node-d` | Admit one more node and issue its certs |
+| `make certs-renew` / `make certs-list` / `make certs-clean` | Reissue service certs / show expiries / delete `deploy/pki/out` |
+| `make certs-legacy` | Old flat dev CA for the current hub-and-leaf NATS stack (run by `make up`) |
 | `make build` | `go build ./...` in `backend/` and build all Docker images |
 | `make up` / `make down` | Start (and wait for healthy) / stop the stack, keeping volumes |
 | `make clean` | Stop and **delete all volumes** |

@@ -5,10 +5,10 @@ on every connection. Discovery is in [service-discovery.md](service-discovery.md
 joining and removal in [node-lifecycle.md](node-lifecycle.md), and the network
 layers in [networking.md](networking.md).
 
-> **Status: Planned.** The hierarchy below (offline root, one intermediate per
-> node, short-lived service certificates, revocation through PD) is not built.
-> Today `deploy/pki/gen-dev-certs.sh` creates a single flat dev CA; see
-> [Development](#development) and [Open questions](#open-questions).
+> **Status.** The dev hierarchy (offline root, one intermediate per node,
+> 30-day service certificates) and the `mtls` package exist; see
+> [Development](#development). No service uses them yet, and revocation
+> through PD and automatic renewal are **Planned**.
 
 ## Definitions
 
@@ -167,25 +167,41 @@ certificate needs to be reissued. Node removal is described in
 
 ## Development
 
-`deploy/pki/gen-dev-certs.sh` is meant to perform the whole hierarchy locally,
-with the dev root key kept as a plain file in `deploy/pki/out/` (gitignored).
-Dev keys must never be used outside local development.
+`deploy/pki/pki.sh` builds the hierarchy locally, one node at a time, in
+`deploy/pki/out/` (gitignored). Dev keys must never be used outside local
+development.
+
+| Command | Make target | Does |
+|---|---|---|
+| `pki.sh init-root` | `make certs` (when missing) | Root key in `out/offline/root.key`, `out/root.crt` (10 years, `pathlen:1`) |
+| `pki.sh new-node <node>` | `make certs`, `make certs-node NODE=<node>` | Intermediate for `<node>` (5 years, `pathlen:0`, permitted `DNS:<node>.saga`), and the age backup key pair when `age` is installed |
+| `pki.sh issue <node>` | `make certs`, `make certs-node` | `grpc`, `nats`, `pd`, `backup` certs (30 days) with `DNS:<svc>.<node>.saga` and `URI:spiffe://saga/<node>/<svc>`, chain files, `openssl verify` of each |
+| `pki.sh renew <node>` | `make certs-renew` | New service certs, same intermediate |
+| `pki.sh list` | `make certs-list` | Expiry of the root, each intermediate and each service cert |
+
+`out/offline/` stands in for the offline machine and is never mounted into a
+container. Admitting a node signs only that node's intermediate; existing
+nodes are untouched.
+
+`backend/internal/platform/mtls` builds the TLS 1.3 server and client configs
+from a chain file, a key file and the root file. It enforces a verified peer
+chain on both sides, runs a revocation hook and peer checks
+(`RequireService`) on every handshake, and reloads renewed key pairs without a
+restart. `PeerNodeID` reads `<node>/<service>` from the SPIFFE URI and requires
+the matching DNS SAN, because name constraints cover DNS names only.
+
+The running compose stack still uses the old flat dev CA
+(`deploy/pki/gen-dev-certs.sh`, `make certs-legacy`, run by `make up`) for its
+hub-and-leaf NATS links until the services are wired to the new certificates.
 
 ## Open questions
 
-1. **Dev script hierarchy.** The script today creates one flat dev CA
-   (`ca.pem`, `ca-key.pem`) that signs every service certificate directly.
-   There is no per-node intermediate and no name constraint.
-2. **Certificate lifetime.** Dev certificates are valid for 825 days and are
-   not renewed. The design uses short-lived service certificates (e.g. 30 days)
-   renewed automatically.
-3. **Names.** Dev certificate names use letter suffixes (`node-a`, `pd-a`,
-   `nats-a`) with SANs `<name>`, `saga-<name>`, `localhost` and `127.0.0.1`.
-   They are not under a per-node domain such as `node-1.saga`, so a name
-   constraint could not be applied to them as they are.
-4. **Extra certificate.** The script also issues a certificate for `nats-hub`,
-   which belongs to the hub-and-leaf dev topology, not to the direct mesh in
-   [nats-architecture.md](nats-architecture.md).
-5. **Where the revocation check runs.** Standard TLS libraries check CRLs or
+1. **Legacy certificates still in use.** The compose stack mounts the flat
+   dev CA's `nats-hub` and `nats-<h>` certificates (825 days, SANs
+   `<name>`, `saga-<name>`, `localhost`, `127.0.0.1`). They go away when NATS,
+   gRPC, PD and the backup agent are wired to `pki.sh` certificates.
+2. **Automatic renewal.** `pki.sh renew` reissues service certificates on
+   demand; nothing renews them before the 30 days run out yet.
+3. **Where the revocation check runs.** Standard TLS libraries check CRLs or
    OCSP, not a list stored in PD. Each service (gRPC, NATS, PD) needs a way to
    apply PD's list during the handshake; for NATS this is not solved yet.
