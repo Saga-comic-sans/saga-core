@@ -3,10 +3,10 @@ import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ChatCircleDotsIcon, CheckIcon, DownloadSimpleIcon, ShareNetworkIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { Avatar, AvatarStack } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { Button, IconButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/badges";
-import { Dialog } from "@/components/ui/overlays";
+import { Dialog, Tooltip } from "@/components/ui/overlays";
 import { useHospitals, useShareRecord } from "@/hooks/queries";
 import { deptName } from "@/lib/departments";
 import { ageOf, fullName } from "@/api/patients";
@@ -27,21 +27,23 @@ export function Identity({ patient }: { patient: Patient }) {
             {patient.sex} · {ageOf(patient.dob)} years · {deptName(patient.departmentId)}{patient.bed ? ` · Bed ${patient.bed}` : ""}
           </span>
         </div>
-        <div className="ml-4 hidden items-center gap-2 xl:flex">
+        <div className="ms-4 hidden min-w-0 items-center gap-2 overflow-hidden xl:flex [&>*]:shrink-0">
           <Chip tone="outline" className="font-mono">MRN {patient.mrn}</Chip>
           {patient.allergies.map((a) => (
             <Chip key={a} tone="alert" icon={<WarningCircleIcon size={13} weight="bold" />}>{a} allergy</Chip>
           ))}
-          <Chip tone="outline" icon={<span className="size-2 rounded-[2px] bg-primary" />} className="font-mono">node-03 · local</Chip>
+          <Chip tone="outline" icon={<span className="size-2 rounded-[2px] bg-primary" />} className="hidden font-mono 2xl:inline-flex">node-03 · local</Chip>
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-3">
         <span className="flex items-center gap-2">
           <AvatarStack names={["Dr. Nadir Saidi", "Dr. Yacine Haddad"]} size="sm" />
-          <span className="text-meta text-muted-foreground">2 editing now</span>
+          <span className="hidden text-meta text-muted-foreground 2xl:inline">2 editing now</span>
         </span>
         <span className="h-6 w-px bg-border" aria-hidden />
-        <Button variant="ghost" icon={ChatCircleDotsIcon} onPress={() => navigate({ to: "/assistant", search: { patient: patient.id } })}>Ask assistant</Button>
+        <Tooltip content="Ask the assistant about this patient">
+          <IconButton variant="outline" icon={ChatCircleDotsIcon} aria-label="Ask the assistant" onPress={() => navigate({ to: "/assistant", search: { patient: patient.id } })} />
+        </Tooltip>
         <Button icon={DownloadSimpleIcon} onPress={() => window.print()}>Export PDF</Button>
         <Button icon={ShareNetworkIcon} onPress={() => setSharing(true)}>Share with hospital</Button>
         <Button variant="primary" icon={CheckIcon} onPress={() => toast.success("Entry signed", { description: `Signed by Dr. Yacine Haddad · ${patient.versions[0]?.label.replace(" · live", "")} is now locked` })}>
