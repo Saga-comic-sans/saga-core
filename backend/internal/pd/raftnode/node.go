@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -237,9 +238,12 @@ func (n *Node) ProposeConfChange(ctx context.Context, changes []*raftpb.ConfChan
 	cc := &raftpb.ConfChangeV2{Changes: changes, Context: cctx}
 	retry := time.NewTicker(confRetry)
 	defer retry.Stop()
+	propose := true
 	for {
-		if err := n.node.ProposeConfChange(ctx, cc); err != nil && !errors.Is(err, raft.ErrProposalDropped) {
-			return err
+		if propose {
+			if err := n.node.ProposeConfChange(ctx, cc); err != nil && !errors.Is(err, raft.ErrProposalDropped) {
+				return err
+			}
 		}
 		select {
 		case r := <-ch:
@@ -250,7 +254,37 @@ func (n *Node) ProposeConfChange(ctx context.Context, changes []*raftpb.ConfChan
 			return ErrStopped
 		case <-retry.C:
 		}
+		if n.confReached(changes) {
+			return nil
+		}
+		st := n.node.Status()
+		propose = st.Lead == n.id && len(n.cs.Load().GetVotersOutgoing()) == 0 && n.appliedIndex.Load() >= st.GetCommit()
 	}
+}
+
+func (n *Node) confReached(changes []*raftpb.ConfChangeSingle) bool {
+	cs := n.cs.Load()
+	if cs == nil || len(cs.GetVotersOutgoing()) > 0 {
+		return false
+	}
+	for _, c := range changes {
+		id := c.GetNodeId()
+		switch c.GetType() {
+		case raftpb.ConfChangeType_ConfChangeAddNode:
+			if !slices.Contains(cs.GetVoters(), id) {
+				return false
+			}
+		case raftpb.ConfChangeType_ConfChangeAddLearnerNode:
+			if !slices.Contains(cs.GetLearners(), id) {
+				return false
+			}
+		case raftpb.ConfChangeType_ConfChangeRemoveNode:
+			if slices.Contains(cs.GetVoters(), id) || slices.Contains(cs.GetLearners(), id) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 const confRetry = 500 * time.Millisecond
