@@ -1088,6 +1088,12 @@ type CustomValue = any
 // Danger defines model for Danger.
 type Danger string
 
+// DemoSecondFactorCode defines model for DemoSecondFactorCode.
+type DemoSecondFactorCode struct {
+	// Code Example: 492039
+	Code string `json:"code"`
+}
+
 // Department defines model for Department.
 type Department struct {
 	Beds  int    `json:"beds"`
@@ -1350,12 +1356,24 @@ type Patient struct {
 	Phone       string        `json:"phone"`
 	Reason      string        `json:"reason"`
 	RecordHtml  string        `json:"recordHtml"`
-	Sex         PatientSex    `json:"sex"`
+
+	// RecordSavedAt When the live record version was saved on this node.
+	RecordSavedAt time.Time `json:"recordSavedAt"`
+
+	// RecordSigned The live version is signed and locked.
+	RecordSigned bool `json:"recordSigned"`
+
+	// RecordVersion Number of the live record version (send it as baseVersion when saving).
+	RecordVersion int        `json:"recordVersion"`
+	Sex           PatientSex `json:"sex"`
 
 	// SharedWith Hospital ids with an active share.
-	SharedWith []string      `json:"sharedWith"`
-	Status     PatientStatus `json:"status"`
-	UpdatedAt  time.Time     `json:"updatedAt"`
+	SharedWith []string `json:"sharedWith"`
+
+	// Shares Active shares (not revoked, not expired).
+	Shares    []RecordShare `json:"shares"`
+	Status    PatientStatus `json:"status"`
+	UpdatedAt time.Time     `json:"updatedAt"`
 
 	// Version Row version for optimistic concurrency; send it as If-Match on PATCH and PUT.
 	Version  Version         `json:"version"`
@@ -1474,6 +1492,15 @@ type RecordEvent struct {
 // RecordEventKind defines model for RecordEvent.Kind.
 type RecordEventKind string
 
+// RecordShare defines model for RecordShare.
+type RecordShare struct {
+	ExpiresAt  time.Time `json:"expiresAt"`
+	GrantedAt  time.Time `json:"grantedAt"`
+	HospitalId string    `json:"hospitalId"`
+	Id         string    `json:"id"`
+	Purpose    string    `json:"purpose"`
+}
+
 // RecordVersion defines model for RecordVersion.
 type RecordVersion struct {
 	At      time.Time `json:"at"`
@@ -1570,6 +1597,10 @@ type RunRequest struct {
 
 // SaveRecordRequest defines model for SaveRecordRequest.
 type SaveRecordRequest struct {
+	// BaseVersion Number of the live version the edit started from; 409 when it is no longer live or the live version is signed.
+	BaseVersion int `json:"baseVersion"`
+
+	// Html Sanitised by the node to h3, p, strong, em, ul, ol, li, br and a[href].
 	Html string `json:"html"`
 }
 
@@ -2088,6 +2119,9 @@ type ServerInterface interface {
 	// ResetDemoData Truncate and reseed (only when SAGA_DEMO=1)
 	// (POST /dev/reset)
 	ResetDemoData(w http.ResponseWriter, r *http.Request)
+	// GetDemoSecondFactorCode Current TOTP code of the signed-in member's demo factor (only when SAGA_DEMO=1)
+	// (GET /dev/second-factor)
+	GetDemoSecondFactorCode(w http.ResponseWriter, r *http.Request)
 	// StreamEvents Server-sent events: notification, request, patient, resource, sync
 	// (GET /events)
 	StreamEvents(w http.ResponseWriter, r *http.Request)
@@ -2990,6 +3024,20 @@ func (siw *ServerInterfaceWrapper) ResetDemoData(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ResetDemoData(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDemoSecondFactorCode operation middleware
+func (siw *ServerInterfaceWrapper) GetDemoSecondFactorCode(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDemoSecondFactorCode(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4409,6 +4457,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/audit/verify", wrapper.VerifyAudit)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/events", wrapper.StreamEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/dev/reset", wrapper.ResetDemoData)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/dev/second-factor", wrapper.GetDemoSecondFactorCode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/sign-in", wrapper.SignIn)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/sign-out", wrapper.SignOut)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/second-factor", wrapper.VerifySecondFactor)
@@ -6015,6 +6064,55 @@ func (response ResetDemoData403JSONResponse) VisitResetDemoDataResponse(w http.R
 type ResetDemoData404JSONResponse struct{ NotFoundJSONResponse }
 
 func (response ResetDemoData404JSONResponse) VisitResetDemoDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDemoSecondFactorCodeRequestObject struct {
+}
+
+type GetDemoSecondFactorCodeResponseObject interface {
+	VisitGetDemoSecondFactorCodeResponse(w http.ResponseWriter) error
+}
+
+type GetDemoSecondFactorCode200JSONResponse DemoSecondFactorCode
+
+func (response GetDemoSecondFactorCode200JSONResponse) VisitGetDemoSecondFactorCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDemoSecondFactorCode401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetDemoSecondFactorCode401JSONResponse) VisitGetDemoSecondFactorCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDemoSecondFactorCode404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetDemoSecondFactorCode404JSONResponse) VisitGetDemoSecondFactorCodeResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
@@ -9627,6 +9725,9 @@ type StrictServerInterface interface {
 	// ResetDemoData Truncate and reseed (only when SAGA_DEMO=1)
 	// (POST /dev/reset)
 	ResetDemoData(ctx context.Context, request ResetDemoDataRequestObject) (ResetDemoDataResponseObject, error)
+	// GetDemoSecondFactorCode Current TOTP code of the signed-in member's demo factor (only when SAGA_DEMO=1)
+	// (GET /dev/second-factor)
+	GetDemoSecondFactorCode(ctx context.Context, request GetDemoSecondFactorCodeRequestObject) (GetDemoSecondFactorCodeResponseObject, error)
 	// StreamEvents Server-sent events: notification, request, patient, resource, sync
 	// (GET /events)
 	StreamEvents(ctx context.Context, request StreamEventsRequestObject) (StreamEventsResponseObject, error)
@@ -10485,6 +10586,30 @@ func (sh *strictHandler) ResetDemoData(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ResetDemoDataResponseObject); ok {
 		if err := validResponse.VisitResetDemoDataResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDemoSecondFactorCode operation middleware
+func (sh *strictHandler) GetDemoSecondFactorCode(w http.ResponseWriter, r *http.Request) {
+	var request GetDemoSecondFactorCodeRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDemoSecondFactorCode(ctx, request.(GetDemoSecondFactorCodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDemoSecondFactorCode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDemoSecondFactorCodeResponseObject); ok {
+		if err := validResponse.VisitGetDemoSecondFactorCodeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

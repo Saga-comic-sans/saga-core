@@ -198,6 +198,25 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /dev/second-factor:
+    get:
+      operationId: getDemoSecondFactorCode
+      summary: Current TOTP code of the signed-in member's demo factor (only when SAGA_DEMO=1)
+      tags:
+      - identity
+      description: Demo aid, since demo accounts have no authenticator app. 404 when the node does not run with SAGA_DEMO=1 or the member
+        has no TOTP factor.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemoSecondFactorCode'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /auth/sign-in:
     post:
       operationId: signIn
@@ -2884,6 +2903,21 @@ components:
             type: array
             items:
               $ref: '#/components/schemas/RecordVersion'
+          recordVersion:
+            type: integer
+            description: Number of the live record version (send it as baseVersion when saving).
+          recordSavedAt:
+            type: string
+            format: date-time
+            description: When the live record version was saved on this node.
+          recordSigned:
+            type: boolean
+            description: The live version is signed and locked.
+          shares:
+            type: array
+            items:
+              $ref: '#/components/schemas/RecordShare'
+            description: Active shares (not revoked, not expired).
         required:
         - vitals
         - medications
@@ -2891,6 +2925,41 @@ components:
         - events
         - comments
         - versions
+        - recordVersion
+        - recordSavedAt
+        - recordSigned
+        - shares
+    RecordShare:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        hospitalId:
+          type: string
+          format: uuid
+        purpose:
+          type: string
+        grantedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - hospitalId
+      - purpose
+      - grantedAt
+      - expiresAt
+    DemoSecondFactorCode:
+      type: object
+      properties:
+        code:
+          type: string
+          example: '492039'
+      required:
+      - code
     PatientPage:
       type: object
       properties:
@@ -3087,8 +3156,14 @@ components:
       properties:
         html:
           type: string
+          description: Sanitised by the node to h3, p, strong, em, ul, ol, li, br and a[href].
+        baseVersion:
+          type: integer
+          minimum: 1
+          description: Number of the live version the edit started from; 409 when it is no longer live or the live version is signed.
       required:
       - html
+      - baseVersion
     SavedRecord:
       type: object
       properties:

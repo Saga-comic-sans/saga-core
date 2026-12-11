@@ -141,6 +141,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dev/second-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current TOTP code of the signed-in member's demo factor (only when SAGA_DEMO=1)
+         * @description Demo aid, since demo accounts have no authenticator app. 404 when the node does not run with SAGA_DEMO=1 or the member has no TOTP factor.
+         */
+        get: operations["getDemoSecondFactorCode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/sign-in": {
         parameters: {
             query?: never;
@@ -1447,6 +1467,32 @@ export interface components {
             events: components["schemas"]["RecordEvent"][];
             comments: components["schemas"]["RecordComment"][];
             versions: components["schemas"]["RecordVersion"][];
+            /** @description Number of the live record version (send it as baseVersion when saving). */
+            recordVersion: number;
+            /**
+             * Format: date-time
+             * @description When the live record version was saved on this node.
+             */
+            recordSavedAt: string;
+            /** @description The live version is signed and locked. */
+            recordSigned: boolean;
+            /** @description Active shares (not revoked, not expired). */
+            shares: components["schemas"]["RecordShare"][];
+        };
+        RecordShare: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            hospitalId: string;
+            purpose: string;
+            /** Format: date-time */
+            grantedAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        DemoSecondFactorCode: {
+            /** @example 492039 */
+            code: string;
         };
         PatientPage: {
             rows: components["schemas"]["PatientSummary"][];
@@ -1528,7 +1574,10 @@ export interface components {
             position?: number;
         };
         SaveRecordRequest: {
+            /** @description Sanitised by the node to h3, p, strong, em, ul, ol, li, br and a[href]. */
             html: string;
+            /** @description Number of the live version the edit started from; 409 when it is no longer live or the live version is signed. */
+            baseVersion: number;
         };
         SavedRecord: {
             /** Format: date-time */
@@ -2165,6 +2214,28 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getDemoSecondFactorCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoSecondFactorCode"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
         };
     };
