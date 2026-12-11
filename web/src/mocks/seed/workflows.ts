@@ -84,10 +84,17 @@ export const workflows: Workflow[] = [
     ],
   }),
   W({
-    id: "wf-016", code: "WF-016", title: "Organ donor coordination", danger: "critical", resource: "Records", resourceType: "records", targets: ["oran", "constantine", "tizi", "setif"],
-    description: "Coordinate a potential organ donation across the transplant centres.",
-    roles: ["Transplant coordinator", "Attending physician"], responseMinutes: 30, escalate: true, status: "draft", definedBy: "Dr. Sofiane Rahmani", updatedAt: daysAgo(1), runs: 0,
-    fields: [{ id: "mrn", label: "Donor MRN", type: "text", required: true }],
+    id: "wf-016", code: "WF-016", title: "Maternal or newborn transfer", danger: "critical", resource: "Records", resourceType: "records", targets: ["oran", "constantine", "tizi", "setif"],
+    description: "Send a pregnant woman (in utero transfer) or a newborn to a higher-level maternity or neonatal unit, with the shared transfer file.",
+    roles: ["Midwife", "Attending physician"], responseMinutes: 10, escalate: true, status: "draft", definedBy: "Dr. Sofiane Rahmani", updatedAt: daysAgo(1), runs: 0,
+    fields: [
+      { id: "mrn", label: "Patient MRN", type: "text", required: true },
+      { id: "who", label: "Transfer of", type: "select", required: true, options: ["Mother (in utero)", "Newborn"] },
+      { id: "weeks", label: "Gestational age (weeks)", type: "number", required: true },
+      { id: "reason", label: "Reason", type: "select", required: true, options: ["Pre-eclampsia", "Preterm labour", "Haemorrhage", "Neonatal distress", "Other"] },
+      { id: "level", label: "Level of care needed", type: "select", required: true, options: ["Level 2", "Level 3"] },
+      { id: "note", label: "Handover summary", type: "text", required: false },
+    ],
   }),
   W({
     id: "wf-002", code: "WF-002", title: "Dialysis slot request", danger: "medium", resource: "Equipment", resourceType: "equipment", targets: ["tizi", "oran"],
