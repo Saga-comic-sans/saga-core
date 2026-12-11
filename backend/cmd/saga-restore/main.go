@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -61,7 +62,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	members, source, err := loadMembers(*pd, *membersFile)
+	members, source, err := loadMembers(*node, *pd, *membersFile)
 	if err != nil {
 		return err
 	}
@@ -103,6 +104,9 @@ func run() error {
 	if err := backup.Materialize(ctx, plan, clients, roots, identity, *work); err != nil {
 		return err
 	}
+	if err := os.Chmod(*pgdata, 0o700); err != nil {
+		return err
+	}
 	if err := untar(filepath.Join(*work, "base.tar"), *pgdata); err != nil {
 		return err
 	}
@@ -116,21 +120,25 @@ func run() error {
 	return err
 }
 
-func loadMembers(pdURL, file string) ([]member, string, error) {
+func loadMembers(node, pdURL, file string) ([]member, string, error) {
+	var lastErr error
 	if pdURL != "" {
 		c := http.Client{Timeout: 5 * time.Second}
-		if res, err := c.Get(strings.TrimSuffix(pdURL, "/") + "/members"); err == nil {
-			defer res.Body.Close()
-			var body struct {
-				Members []member `json:"members"`
+		deadline := time.Now().Add(90 * time.Second)
+		for time.Now().Before(deadline) {
+			ms, err := fetchMembers(&c, strings.TrimSuffix(pdURL, "/")+"/members")
+			if err == nil && slices.ContainsFunc(ms, func(m member) bool { return m.NodeID == node }) {
+				return ms, "pd", nil
 			}
-			if b, err := io.ReadAll(res.Body); err == nil && json.Unmarshal(b, &body) == nil && len(body.Members) > 0 {
-				return body.Members, "pd", nil
+			if err == nil {
+				err = fmt.Errorf("%s does not list %s yet", pdURL, node)
 			}
+			lastErr = err
+			time.Sleep(2 * time.Second)
 		}
 	}
 	if file == "" {
-		return nil, "", errors.New("pd unreachable and no --members file")
+		return nil, "", fmt.Errorf("pd unreachable (%v) and no --members file", lastErr)
 	}
 	b, err := os.ReadFile(file)
 	if err != nil {
@@ -143,6 +151,25 @@ func loadMembers(pdURL, file string) ([]member, string, error) {
 		return nil, "", fmt.Errorf("%s: %w", file, err)
 	}
 	return body.Members, "file", nil
+}
+
+func fetchMembers(c *http.Client, url string) ([]member, error) {
+	res, err := c.Get(url)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		return nil, err
+	}
+	var body struct {
+		Members []member `json:"members"`
+	}
+	if err := json.Unmarshal(b, &body); err != nil {
+		return nil, err
+	}
+	return body.Members, nil
 }
 
 func readIdentity(path string) (age.Identity, error) {
@@ -237,8 +264,7 @@ func recoverPostgres(pgdata string) (string, error) {
 	}
 	deadline := time.Now().Add(30 * time.Minute)
 	for time.Now().Before(deadline) {
-		out, err := exec.Command("psql", "-h", "/var/run/postgresql", "-d", "postgres", "-tAc", "SELECT pg_is_in_recovery()").Output()
-		if err == nil && strings.TrimSpace(string(out)) == "f" {
+		if _, err := os.Stat(filepath.Join(pgdata, "recovery.signal")); errors.Is(err, os.ErrNotExist) {
 			break
 		}
 		time.Sleep(time.Second)
