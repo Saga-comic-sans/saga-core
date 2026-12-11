@@ -14,14 +14,17 @@ import (
 type Querier interface {
 	// Walks the chain in append order (UUIDv7 ids are time-ordered), one page at a time.
 	AuditChainPage(ctx context.Context, arg AuditChainPageParams) ([]AuditEvent, error)
+	CloseLoan(ctx context.Context, arg CloseLoanParams) error
 	CountAuditEvents(ctx context.Context) (int64, error)
 	DepartmentExists(ctx context.Context, id string) (bool, error)
 	ExtendSession(ctx context.Context, arg ExtendSessionParams) error
 	GetCredentials(ctx context.Context, staffID uuid.UUID) (Credential, error)
 	GetLiveInviteByCode(ctx context.Context, arg GetLiveInviteByCodeParams) (Invite, error)
+	GetLoanForUpdate(ctx context.Context, id uuid.UUID) (Loan, error)
 	GetNodeSettings(ctx context.Context) (NodeSetting, error)
 	GetPeer(ctx context.Context, id uuid.UUID) (Peer, error)
 	GetPreferences(ctx context.Context, staffID uuid.UUID) (Preference, error)
+	GetResource(ctx context.Context, id uuid.UUID) (GetResourceRow, error)
 	GetRoleByName(ctx context.Context, name string) (Role, error)
 	GetSessionByToken(ctx context.Context, tokenHash []byte) (Session, error)
 	GetStaff(ctx context.Context, id uuid.UUID) (GetStaffRow, error)
@@ -29,7 +32,11 @@ type Querier interface {
 	InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) error
 	InsertDepartment(ctx context.Context, arg InsertDepartmentParams) error
 	InsertInvite(ctx context.Context, arg InsertInviteParams) error
+	InsertLoan(ctx context.Context, arg InsertLoanParams) error
+	InsertNotification(ctx context.Context, arg InsertNotificationParams) error
+	InsertOutbox(ctx context.Context, arg InsertOutboxParams) error
 	InsertPeer(ctx context.Context, arg InsertPeerParams) error
+	InsertResource(ctx context.Context, arg InsertResourceParams) error
 	InsertRole(ctx context.Context, arg InsertRoleParams) error
 	InsertSecondFactor(ctx context.Context, arg InsertSecondFactorParams) error
 	InsertSession(ctx context.Context, arg InsertSessionParams) error
@@ -39,29 +46,52 @@ type Querier interface {
 	LastAuditHash(ctx context.Context) ([]byte, error)
 	ListActiveSessions(ctx context.Context, arg ListActiveSessionsParams) ([]Session, error)
 	ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]AuditEvent, error)
+	// Resources module: resources and loans.
+	ListDepartmentResources(ctx context.Context, departmentID string) ([]ListDepartmentResourcesRow, error)
 	// Identity module: departments, roles, staff, credentials, second factors,
 	// sessions, invites, preferences. Every list is bounded by the size of one
 	// hospital's staff (LIMIT 1000) and backed by a primary key or index.
 	ListDepartments(ctx context.Context) ([]Department, error)
 	ListLiveInvites(ctx context.Context, now time.Time) ([]ListLiveInvitesRow, error)
+	// Notifications module and the live-update channel.
+	// A member's own notifications and the node-wide ones, newest first.
+	ListNotificationsFor(ctx context.Context, arg ListNotificationsForParams) ([]Notification, error)
 	// Platform module: peers (hospitals), node settings, audit log.
 	ListPeers(ctx context.Context) ([]Peer, error)
 	ListRoles(ctx context.Context) ([]Role, error)
 	ListSecondFactors(ctx context.Context, arg ListSecondFactorsParams) ([]SecondFactor, error)
 	ListStaff(ctx context.Context) ([]ListStaffRow, error)
+	// Run on a dedicated connection; notifications then arrive on it.
+	ListenEvents(ctx context.Context) error
 	// Serialises audit writers: the chain has one head, so appends take turns.
 	LockAuditChain(ctx context.Context) error
+	LockResource(ctx context.Context, id uuid.UUID) error
 	MarkInviteUsed(ctx context.Context, arg MarkInviteUsedParams) error
+	// Marks the given visible notifications read; no ids marks every visible one.
+	MarkNotificationsRead(ctx context.Context, arg MarkNotificationsReadParams) (int64, error)
 	MarkSessionSecondFactor(ctx context.Context, id uuid.UUID) error
+	// Wakes every LISTEN saga_events connection when the caller's transaction commits.
+	PublishEvent(ctx context.Context, payload string) error
+	// This node's published capacity, derived from its shared resources.
+	RecountSelfCapacity(ctx context.Context, updatedAt time.Time) error
 	RemoveStaff(ctx context.Context, arg RemoveStaffParams) error
+	ResourceCodeTaken(ctx context.Context, arg ResourceCodeTakenParams) (bool, error)
+	// Beds, shared and on-loan of one department; ventilators of the node; O− of
+	// the department, else the first O− of the node.
+	ResourceKPIs(ctx context.Context, dept string) (ResourceKPIsRow, error)
 	RevokeAllSessions(ctx context.Context, arg RevokeAllSessionsParams) error
 	RevokeOtherSessions(ctx context.Context, arg RevokeOtherSessionsParams) error
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) (int64, error)
+	SelfPeerID(ctx context.Context) (uuid.UUID, error)
 	StaffEmailTaken(ctx context.Context, arg StaffEmailTakenParams) (bool, error)
 	TouchSecondFactor(ctx context.Context, arg TouchSecondFactorParams) error
 	TouchStaff(ctx context.Context, arg TouchStaffParams) error
 	TruncateIdentity(ctx context.Context) error
+	TruncateNotifications(ctx context.Context) error
 	TruncatePlatform(ctx context.Context) error
+	TruncateResources(ctx context.Context) error
+	// Writes the mutable fields when the stored version is still @version.
+	UpdateResource(ctx context.Context, arg UpdateResourceParams) (int64, error)
 	UpdateStaffAssignment(ctx context.Context, arg UpdateStaffAssignmentParams) error
 	UpdateStaffProfile(ctx context.Context, arg UpdateStaffProfileParams) error
 	UpsertCredentials(ctx context.Context, arg UpsertCredentialsParams) error
