@@ -505,3 +505,69 @@ func TestWatchOwnBackendOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestBackupIdentityAndSettings(t *testing.T) {
+	c := newCluster(t)
+	a := c.add("node-a", true).mustStart()
+	c.waitLeader()
+	client := func(node, svc string) pdv1.PDServiceClient {
+		inter := c.root.intermediate(t, node)
+		crt, key := inter.leaf(t, "spiffe://saga/"+node+"/"+svc, []string{svc + "." + node + ".saga"}, inter.cert)
+		cfg, err := mtls.ClientConfig(crt, key, c.root.rootFile(), transport.ServerName("node-a"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn, err := grpc.NewClient(a.addr, grpc.WithTransportCredentials(credentials.NewTLS(cfg)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.Close() })
+		return pdv1.NewPDServiceClient(conn)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	stream, err := client("node-a", "backup").Watch(ctx, &pdv1.WatchRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stream.Recv(); err != nil {
+		t.Fatalf("backup identity of node-a watching its pd: %v", err)
+	}
+	report := &pdv1.ReportBackupRequest{Owner: "node-a", Replicas: []string{"node-b"}, LatestBase: "base-x", SafeWal: map[string]string{"node-b": "000000010000000000000003"}}
+	if _, err := client("node-a", "grpc").ReportBackup(ctx, report); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("report from a grpc identity: %v", err)
+	}
+	if _, err := client("node-b", "backup").ReportBackup(ctx, report); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("report for node-a from node-b: %v", err)
+	}
+	if _, err := client("node-a", "backup").ReportBackup(ctx, report); err != nil {
+		t.Fatalf("report: %v", err)
+	}
+	if got := a.srv.FSM().Backups()["node-a"]; got.LatestBase != "base-x" || got.SafeWAL["node-b"] != "000000010000000000000003" {
+		t.Fatalf("recorded %+v", got)
+	}
+
+	put := func(key, body string) int {
+		cfg := c.root.adminTLS(t, "alice", "node-a")
+		hc := &http.Client{Transport: &http.Transport{TLSClientConfig: cfg}, Timeout: 10 * time.Second}
+		req, _ := http.NewRequest(http.MethodPut, "https://"+a.srv.AdminAddr()+"/config/"+key, strings.NewReader(body))
+		resp, err := hc.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := put("backup.default_rf", `{"value":"3"}`); code != http.StatusOK {
+		t.Fatalf("set backup.default_rf: %d", code)
+	}
+	if v, ok, _ := a.srv.FSM().Config("backup.default_rf"); !ok || v != "3" {
+		t.Fatalf("backup.default_rf = %q", v)
+	}
+	for key, body := range map[string]string{"backup.default_rf": `{"value":"0"}`, "raft.tick": `{"value":"1"}`, "backup.down_grace": `{"value":"soon"}`} {
+		if code := put(key, body); code != http.StatusBadRequest {
+			t.Fatalf("%s %s: %d, want 400", key, body, code)
+		}
+	}
+}

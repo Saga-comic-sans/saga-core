@@ -378,6 +378,9 @@ func (s *Server) statusMux() *http.ServeMux {
 			"peers_reachable": s.tr.Reachable(), "peers": s.tr.Stats(),
 		})
 	})
+	mux.HandleFunc("GET /backups", func(w http.ResponseWriter, _ *http.Request) {
+		json.Write(w, http.StatusOK, map[string]any{"backups": s.fsm.Backups()})
+	})
 	mux.HandleFunc("GET /members", func(w http.ResponseWriter, _ *http.Request) {
 		ms, idx := s.fsm.Members()
 		now := s.cfg.Now()
