@@ -10,6 +10,7 @@ import {
   FirstAidKitIcon,
   FlowArrowIcon,
   GearIcon,
+  KeyboardIcon,
   HospitalIcon,
   MagnifyingGlassIcon,
   MapTrifoldIcon,
@@ -26,6 +27,7 @@ import { useHospitals, useSearch } from "@/hooks/queries";
 import { DEPT_ICON, departments } from "@/lib/departments";
 import { useDepartment, usePalette, useTheme } from "@/stores/ui";
 import { cx } from "@/lib/cx";
+import { useShortcuts } from "./shortcuts";
 import type { SearchHit } from "@/api/search";
 
 interface Item {
@@ -97,6 +99,7 @@ export function CommandPalette() {
       { id: "new-patient", group: "Actions", title: "New patient", icon: PlusIcon, shortcut: "N", run: () => { setOpen(false); navigate({ to: "/patients", search: { new: 1 } }); } },
       { id: "switch", group: "Actions", title: "Switch department…", icon: ArrowsLeftRightIcon, shortcut: "D", run: () => { setMode("departments"); setQ(""); setActive(0); } },
       { id: "launch", group: "Actions", title: "Launch workflow…", icon: FlowArrowIcon, shortcut: "W", run: go("/workflows") },
+      { id: "keys", group: "Actions", title: "Keyboard shortcuts", icon: KeyboardIcon, shortcut: "?", run: () => { setOpen(false); useShortcuts.getState().setOpen(true); } },
       { id: "theme", group: "Actions", title: theme === "dark" ? "Switch to light mode" : "Switch to dark mode", icon: MoonIcon, run: () => { setTheme(theme === "dark" ? "light" : "dark"); setOpen(false); } },
     ];
     const pages: Item[] = [

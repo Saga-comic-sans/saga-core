@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { NavRail } from "./nav-rail";
 import { CommandPalette } from "./command-palette";
+import { ShortcutsDialog, useShortcutsKey } from "./shortcuts";
 
 const GO: Record<string, string> = { p: "/patients", r: "/resources", a: "/analytics", n: "/network", w: "/workflows", i: "/assistant", s: "/settings" };
 
@@ -31,11 +32,13 @@ function useGoShortcuts() {
 /** Floating glass nav rail on the left, page on the right (Figma: SAGA / App shell). */
 export function AppShell({ children }: { children: ReactNode }) {
   useGoShortcuts();
+  useShortcutsKey();
   return (
     <div className="min-h-dvh bg-background">
       <NavRail />
       <main className="pb-10 ps-[106px] pe-9 pt-6">{children}</main>
       <CommandPalette />
+      <ShortcutsDialog />
     </div>
   );
 }
