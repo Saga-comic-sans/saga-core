@@ -1,0 +1,211 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { Dialog, Modal, ModalOverlay } from "react-aria-components";
+import {
+  ArrowsLeftRightIcon,
+  ChartLineUpIcon,
+  CloudCheckIcon,
+  FileTextIcon,
+  FirstAidKitIcon,
+  FlowArrowIcon,
+  GearIcon,
+  HospitalIcon,
+  MagnifyingGlassIcon,
+  MapTrifoldIcon,
+  MoonIcon,
+  PlusIcon,
+  ShareNetworkIcon,
+  UsersIcon,
+  type Icon,
+} from "@phosphor-icons/react";
+import { Avatar } from "@/components/ui/avatar";
+import { Kbd } from "@/components/ui/badges";
+import { Spinner } from "@/components/ui/feedback";
+import { useHospitals, useSearch } from "@/hooks/queries";
+import { DEPT_ICON, departments } from "@/lib/departments";
+import { useDepartment, usePalette, useTheme } from "@/stores/ui";
+import { cx } from "@/lib/cx";
+import type { SearchHit } from "@/api/search";
+
+interface Item {
+  id: string;
+  group: string;
+  title: string;
+  detail?: string;
+  icon?: Icon;
+  avatar?: string;
+  shortcut?: string;
+  run: () => void;
+}
+
+const KIND_ICON: Record<SearchHit["kind"], Icon> = { patient: UsersIcon, record: FileTextIcon, hospital: HospitalIcon, remote: HospitalIcon, resource: FirstAidKitIcon, workflow: FlowArrowIcon };
+
+/** ⌘K palette (Figma: Command palette): one search across this node and the network. */
+export function CommandPalette() {
+  const { open, setOpen } = usePalette();
+  const [q, setQ] = useState("");
+  const [active, setActive] = useState(0);
+  const [mode, setMode] = useState<"root" | "departments">("root");
+  const { dept, setDept } = useDepartment();
+  const { theme, setTheme } = useTheme();
+  const navigate = useNavigate();
+  const { data: hits, isFetching } = useSearch(q, dept);
+  const { data: hospitals } = useHospitals();
+  const listRef = useRef<HTMLDivElement>(null);
+  const reachable = hospitals ? hospitals.filter((h) => h.status !== "offline").length : 7;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setOpen(!usePalette.getState().open);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [setOpen]);
+
+  useEffect(() => {
+    if (!open) {
+      setQ("");
+      setMode("root");
+    }
+  }, [open]);
+
+  const go = (to: string) => () => {
+    setOpen(false);
+    navigate({ to });
+  };
+
+  const items: Item[] = useMemo(() => {
+    if (mode === "departments") {
+      return departments.map((d) => ({
+        id: d.id,
+        group: "Switch department",
+        title: d.name,
+        detail: `${d.beds} beds · ${d.head}`,
+        icon: DEPT_ICON[d.id],
+        shortcut: d.id === dept ? "current" : undefined,
+        run: () => {
+          setDept(d.id);
+          setOpen(false);
+        },
+      }));
+    }
+    const actions: Item[] = [
+      { id: "new-patient", group: "Actions", title: "New patient", icon: PlusIcon, shortcut: "N", run: () => { setOpen(false); navigate({ to: "/patients", search: { new: 1 } }); } },
+      { id: "switch", group: "Actions", title: "Switch department…", icon: ArrowsLeftRightIcon, shortcut: "D", run: () => { setMode("departments"); setQ(""); setActive(0); } },
+      { id: "launch", group: "Actions", title: "Launch workflow…", icon: FlowArrowIcon, shortcut: "W", run: go("/workflows") },
+      { id: "theme", group: "Actions", title: theme === "dark" ? "Switch to light mode" : "Switch to dark mode", icon: MoonIcon, run: () => { setTheme(theme === "dark" ? "light" : "dark"); setOpen(false); } },
+    ];
+    const pages: Item[] = [
+      { id: "p-patients", group: "Go to", title: "Patients", icon: UsersIcon, run: go("/patients") },
+      { id: "p-resources", group: "Go to", title: "Resources", icon: FirstAidKitIcon, run: go("/resources") },
+      { id: "p-analytics", group: "Go to", title: "Analytics", icon: ChartLineUpIcon, run: go("/analytics") },
+      { id: "p-network", group: "Go to", title: "Network map", icon: MapTrifoldIcon, run: go("/network") },
+      { id: "p-workflows", group: "Go to", title: "Workflows", icon: ShareNetworkIcon, run: go("/workflows") },
+      { id: "p-settings", group: "Go to", title: "Settings", icon: GearIcon, run: go("/settings") },
+    ];
+    const s = q.toLowerCase().trim();
+    const fromSearch: Item[] = (hits ?? []).map((h) => ({
+      id: h.id,
+      group: h.group,
+      title: h.title,
+      detail: h.detail,
+      icon: h.kind === "patient" ? undefined : KIND_ICON[h.kind],
+      avatar: h.kind === "patient" ? h.title : undefined,
+      run: go(h.href),
+    }));
+    const filter = (xs: Item[]) => (s ? xs.filter((x) => x.title.toLowerCase().includes(s)) : xs);
+    return [...(s ? fromSearch : []), ...filter(actions), ...filter(pages)];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hits, q, mode, dept, theme]);
+
+  useEffect(() => setActive(0), [q, mode, hits]);
+  useEffect(() => {
+    listRef.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActive((a) => Math.min(items.length - 1, a + 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((a) => Math.max(0, a - 1));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      items[active]?.run();
+    } else if (e.key === "Backspace" && !q && mode !== "root") {
+      setMode("root");
+    }
+  };
+
+  let lastGroup = "";
+  return (
+    <ModalOverlay isOpen={open} onOpenChange={setOpen} isDismissable className="fixed inset-0 z-50 flex items-start justify-center bg-foreground/25 px-4 pt-[12vh] data-[entering]:animate-fade-in">
+      <Modal className="w-full max-w-[620px] outline-none data-[entering]:animate-fade-up">
+        <Dialog aria-label="Command palette" className="glass-strong glass-specular flex max-h-[min(600px,76vh)] flex-col overflow-hidden rounded-[22px] outline-none">
+          <div className="flex h-[54px] shrink-0 items-center gap-2.5 border-b border-separator pl-4 pr-3">
+            {isFetching ? <Spinner size={18} /> : <MagnifyingGlassIcon size={18} className="text-muted-foreground" />}
+            <input
+              autoFocus
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={onKeyDown}
+              placeholder={mode === "departments" ? "Find a department…" : "Search patients, records, hospitals, actions…"}
+              aria-label="Search"
+              className="h-full min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-faint-foreground"
+            />
+            <span className="flex h-6 items-center gap-1.5 rounded-control bg-subtle px-2 text-chip text-muted-foreground">
+              <ShareNetworkIcon size={12} /> All hospitals
+            </span>
+            <Kbd>esc</Kbd>
+          </div>
+          <div ref={listRef} role="listbox" aria-label="Results" className="flex-1 overflow-y-auto p-1.5">
+            {items.length === 0 && (
+              <div className="flex min-h-28 flex-col items-center justify-center gap-1 text-center">
+                <span className="text-body-strong">No results for “{q}”</span>
+                <span className="text-meta text-faint-foreground">Try an MRN, a CNAS number or a hospital name.</span>
+              </div>
+            )}
+            {items.map((it, i) => {
+              const header = it.group !== lastGroup;
+              lastGroup = it.group;
+              const I = it.icon;
+              return (
+                <div key={`${it.group}-${it.id}`}>
+                  {header && <div className="px-2.5 pb-1 pt-2.5 text-chip text-faint-foreground">{it.group}</div>}
+                  <div
+                    role="option"
+                    aria-selected={i === active}
+                    data-index={i}
+                    onMouseMove={() => setActive(i)}
+                    onClick={it.run}
+                    className={cx("flex h-10 cursor-default items-center gap-3 rounded-[10px] px-2.5", i === active && "bg-foreground/[0.06]")}
+                  >
+                    {it.avatar ? <Avatar name={it.avatar} size="xs" /> : I ? <I size={18} className="text-muted-foreground" /> : null}
+                    <span className="truncate text-body">{it.title}</span>
+                    {it.detail && <span className="ml-auto truncate pl-4 text-meta text-faint-foreground">{it.detail}</span>}
+                    {it.shortcut && <Kbd className={cx(!it.detail && "ml-auto")}>{it.shortcut}</Kbd>}
+                    {i === active && !it.shortcut && <Kbd className={cx(!it.detail && "ml-auto")}>↵</Kbd>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="flex h-10 shrink-0 items-center justify-between border-t border-separator px-3.5 text-meta text-faint-foreground">
+            <span className="flex items-center gap-3">
+              <span className="flex items-center gap-1.5"><Kbd>↑↓</Kbd> Navigate</span>
+              <span className="flex items-center gap-1.5"><Kbd>↵</Kbd> Open</span>
+              {mode !== "root" && <span className="flex items-center gap-1.5"><Kbd>⌫</Kbd> Back</span>}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <CloudCheckIcon size={14} className="text-primary" /> {reachable - 1} of {(hospitals?.length ?? 8) - 1} hospitals reachable
+            </span>
+          </div>
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  );
+}
