@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Outlet, createRootRouteWithContext, Link, type ErrorComponentProps } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
-import { CompassIcon, WarningOctagonIcon } from "@phosphor-icons/react";
+import { WarningOctagonIcon } from "@phosphor-icons/react";
+import { LogoMark } from "@/components/brand/logo";
 import { SplashScreen } from "@/components/brand/loader";
 import { Toaster } from "@/components/ui/feedback";
 import { Button } from "@/components/ui/button";
@@ -39,12 +40,18 @@ function Root() {
 
 function NotFound() {
   return (
-    <main className="grid min-h-dvh place-items-center px-6">
-      <div className="flex max-w-sm flex-col items-center gap-4 text-center">
-        <span className="flex size-12 items-center justify-center rounded-full bg-subtle"><CompassIcon size={22} /></span>
-        <h1 className="text-page-title">This page is not on node-03</h1>
-        <p className="text-body text-muted-foreground">The link may be old, or the page lives on another hospital's node.</p>
-        <Link to="/patients"><Button variant="primary">Back to patients</Button></Link>
+    <main className="grid min-h-dvh place-items-center bg-background px-6">
+      <div className="flex max-w-sm flex-col items-center gap-5 text-center animate-fade-up">
+        <LogoMark size={40} className="text-foreground" />
+        <div className="flex flex-col gap-2">
+          <span className="text-label text-faint-foreground">404 · not found</span>
+          <h1 className="text-page-title">This page is not on node-03</h1>
+          <p className="text-body text-muted-foreground">The link may be old, or the page lives on another hospital's node.</p>
+        </div>
+        <div className="flex gap-2">
+          <Button onPress={() => history.back()}>Go back</Button>
+          <Link to="/patients" className="flex h-9 items-center rounded-control bg-primary px-3.5 text-body-strong text-primary-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Open patients</Link>
+        </div>
       </div>
     </main>
   );
@@ -52,7 +59,7 @@ function NotFound() {
 
 function RootError({ error, reset }: ErrorComponentProps) {
   return (
-    <main className="grid min-h-dvh place-items-center px-6">
+    <main className="grid min-h-dvh place-items-center bg-background px-6">
       <div className="flex max-w-md flex-col items-center gap-4 text-center">
         <span className="flex size-12 items-center justify-center rounded-full bg-alert-soft text-alert"><WarningOctagonIcon size={22} /></span>
         <h1 className="text-page-title">Something went wrong</h1>
