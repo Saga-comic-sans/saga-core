@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"sync"
 	"testing"
 	"time"
@@ -447,6 +448,10 @@ func TestUnknownCommandRejected(t *testing.T) {
 	t.Parallel()
 	c := newCluster(t, 10000)
 	l := c.leader(3 * time.Second)
+	eventually(t, 3*time.Second, "leader applied its own first entry", func() bool {
+		st := l.node.Status()
+		return st.Commit > 0 && l.node.Applied() == st.Commit
+	})
 	applied := l.node.Applied()
 	for _, cmd := range []fsm.Command{
 		{Type: fsm.TypeSetConfig, Version: 99, Payload: []byte(`{"key":"x","value":"y"}`)},
@@ -461,8 +466,23 @@ func TestUnknownCommandRejected(t *testing.T) {
 		}
 	}
 	time.Sleep(100 * time.Millisecond)
-	if l.node.Applied() != applied || value(l, "x") != "" {
-		t.Fatal("a rejected command reached the log")
+	if value(l, "x") != "" {
+		t.Fatal("a rejected command was applied")
+	}
+	last, err := l.node.storage.LastIndex()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last > applied {
+		ents, err := l.node.storage.Entries(applied+1, last+1, math.MaxUint64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range ents {
+			if e.GetType() == raftpb.EntryType_EntryNormal && len(e.GetData()) > 0 {
+				t.Fatalf("a rejected command reached the log at index %d", e.GetIndex())
+			}
+		}
 	}
 }
 
