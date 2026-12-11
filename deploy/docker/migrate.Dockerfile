@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Build context: repo root. Runs `goose up` against the hospital's Postgres, then exits.
+# Build context: backend/. Runs `goose up` against the hospital's Postgres, then exits.
 FROM golang:1.27-alpine AS build
 ARG GOOSE_VERSION=v3.30.2
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \

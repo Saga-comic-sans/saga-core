@@ -1,5 +1,5 @@
 # Go
-/bin/
+/backend/bin/
 *.test
 *.out
 coverage.*

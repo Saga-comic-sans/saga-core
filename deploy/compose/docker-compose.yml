@@ -34,15 +34,15 @@ x-nats-leaf: &nats-leaf
 
 x-migrate: &migrate
   build:
-    context: ../..
-    dockerfile: deploy/docker/migrate.Dockerfile
+    context: ../../backend
+    dockerfile: ../deploy/docker/migrate.Dockerfile
   image: saga/migrate:dev
   restart: "no"
 
 x-node: &node
   build:
-    context: ../..
-    dockerfile: deploy/docker/node.Dockerfile
+    context: ../../backend
+    dockerfile: ../deploy/docker/node.Dockerfile
   image: saga/node:dev
   healthcheck:
     test: ["CMD", "/node", "healthcheck"]
@@ -53,8 +53,8 @@ x-node: &node
 
 x-pd: &pd
   build:
-    context: ../..
-    dockerfile: deploy/docker/pd.Dockerfile
+    context: ../../backend
+    dockerfile: ../deploy/docker/pd.Dockerfile
   image: saga/pd:dev
   healthcheck:
     test: ["CMD", "/pd", "healthcheck"]

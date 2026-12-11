@@ -1,5 +1,0 @@
-.git
-web
-deploy/pki/out
-bin
-**/*.test

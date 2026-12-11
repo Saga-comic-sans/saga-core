@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Build context: repo root.
+# Build context: backend/.
 FROM golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./

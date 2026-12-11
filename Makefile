@@ -6,6 +6,7 @@ BUF_IMAGE   := bufbuild/buf:1.76.0
 GOOSE       := github.com/pressly/goose/v3/cmd/goose@v3.30.2
 HOSPITALS   := a b c
 DOCKER_USER := $(shell id -u):$(shell id -g)
+BACKEND     := backend
 
 .DEFAULT_GOAL := help
 .PHONY: help gen gen-sqlc gen-buf certs build up down clean logs status test \
@@ -15,17 +16,17 @@ help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 ## ---------------------------------------------------------------- codegen
-gen: gen-sqlc gen-buf ## Generate sqlc + protobuf code (via Docker, nothing to install)
+gen: gen-sqlc gen-buf ## Generate sqlc + protobuf code in backend/ (via Docker, nothing to install)
 
 gen-sqlc:
-	@if ls internal/database/queries/*.sql >/dev/null 2>&1; then \
-		docker run --rm -u $(DOCKER_USER) -v "$(CURDIR)":/src -w /src $(SQLC_IMAGE) generate && echo "sqlc: ok"; \
+	@if ls $(BACKEND)/internal/database/queries/*.sql >/dev/null 2>&1; then \
+		docker run --rm -u $(DOCKER_USER) -v "$(CURDIR)/$(BACKEND)":/src -w /src $(SQLC_IMAGE) generate && echo "sqlc: ok"; \
 	else \
-		echo "sqlc: no queries in internal/database/queries yet, skipping"; \
+		echo "sqlc: no queries in $(BACKEND)/internal/database/queries yet, skipping"; \
 	fi
 
 gen-buf:
-	docker run --rm -u $(DOCKER_USER) -e HOME=/tmp -v "$(CURDIR)":/workspace -w /workspace $(BUF_IMAGE) generate
+	docker run --rm -u $(DOCKER_USER) -e HOME=/tmp -v "$(CURDIR)/$(BACKEND)":/workspace -w /workspace $(BUF_IMAGE) generate
 	@echo "buf: ok"
 
 ## ---------------------------------------------------------------- build/run
@@ -33,7 +34,7 @@ certs: ## Generate DEV-ONLY mTLS certs into deploy/pki/out (idempotent)
 	deploy/pki/gen-dev-certs.sh
 
 build: ## Compile Go and build all Docker images
-	go build ./...
+	cd $(BACKEND) && go build ./...
 	$(COMPOSE) build
 
 up: certs ## Start the full stack (hub + hospitals a, b, c) and wait until healthy
@@ -56,8 +57,7 @@ status: ## Show each hospital node's /healthz
 	done
 
 test: ## go vet + unit tests
-	go vet ./...
-	go test ./...
+	cd $(BACKEND) && go vet ./... && go test ./...
 
 ## ---------------------------------------------------------------- chaos
 check-h:
@@ -82,4 +82,4 @@ hub-start: ## Start the shared NATS hub
 ## ---------------------------------------------------------------- db
 migrate-new: ## Create a goose SQL migration, e.g. NAME=create_patients
 	@test -n "$(NAME)" || (echo "usage: make migrate-new NAME=<name>"; exit 1)
-	go run $(GOOSE) -dir db/migrations -s create $(NAME) sql
+	go run $(GOOSE) -dir $(BACKEND)/db/migrations -s create $(NAME) sql
