@@ -1,7 +1,6 @@
 version: "2"
 sql:
   - engine: postgresql
-    # goose migrations are the schema source (sqlc ignores "+goose Down").
     schema: db/migrations
     queries: "internal/database/queries"
     gen:

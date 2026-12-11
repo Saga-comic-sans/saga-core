@@ -5,10 +5,10 @@ on every connection. Discovery is in [service-discovery.md](service-discovery.md
 joining and removal in [node-lifecycle.md](node-lifecycle.md), and the network
 layers in [networking.md](networking.md).
 
-> **Status: Planned.** The hierarchy below (offline root, one intermediate per
-> node, short-lived service certificates, revocation through PD) is not built.
-> Today `deploy/pki/gen-dev-certs.sh` creates a single flat dev CA; see
-> [Development](#development) and [Open questions](#open-questions).
+> **Status.** The dev hierarchy (offline root, one intermediate per node,
+> 30-day service certificates) and the `mtls` package exist; see
+> [Development](#development). No service uses them yet, and revocation
+> through PD and automatic renewal are **Planned**.
 
 ## Definitions
 
@@ -167,25 +167,159 @@ certificate needs to be reissued. Node removal is described in
 
 ## Development
 
-`deploy/pki/gen-dev-certs.sh` is meant to perform the whole hierarchy locally,
-with the dev root key kept as a plain file in `deploy/pki/out/` (gitignored).
-Dev keys must never be used outside local development.
+`deploy/pki/pki.sh` builds the hierarchy locally, one node at a time, in
+`deploy/pki/out/` (gitignored). Dev keys must never be used outside local
+development.
+
+| Command | Make target | Does |
+|---|---|---|
+| `pki.sh init-root` | `make certs` (when missing) | Root key in `out/offline/root.key`, `out/root.crt` (10 years, `pathlen:1`) |
+| `pki.sh new-node <node>` | `make certs`, `make certs-node NODE=<node>` | Intermediate for `<node>` (5 years, `pathlen:0`, permitted `DNS:<node>.saga`), and the age backup key pair when `age` is installed |
+| `pki.sh issue <node>` | `make certs`, `make certs-node` | `grpc`, `nats`, `pd`, `backup` certs (30 days) with `DNS:<svc>.<node>.saga` and `URI:spiffe://saga/<node>/<svc>`, chain files, `openssl verify` of each |
+| `pki.sh renew <node>` | `make certs-renew` | New service certs, same intermediate |
+| `pki.sh list` | `make certs-list` | Expiry of the root, each intermediate and each service cert |
+
+`out/offline/` stands in for the offline machine and is never mounted into a
+container. Admitting a node signs only that node's intermediate; existing
+nodes are untouched.
+
+### Identities per node
+
+| Service | DNS SAN | SPIFFE ID | Used for |
+|---|---|---|---|
+| `grpc` | `grpc.<node>.saga` | `spiffe://saga/<node>/grpc` | Requests between node backends |
+| `nats` | `nats.<node>.saga` | `spiffe://saga/<node>/nats` | The node's NATS server |
+| `pd` | `pd.<node>.saga` | `spiffe://saga/<node>/pd` | PD (Raft metadata) |
+| `backup` | `backup.<node>.saga` | `spiffe://saga/<node>/backup` | WAL/backup agent (gRPC streams) |
+
+Each service presents `<svc>.chain.crt` (its certificate followed by the
+node's intermediate), because peers hold only `root.crt`.
+
+Backups use three separate keys (Planned, only the keys exist):
+
+- **In transit:** mTLS between `backup` agents, with the `backup` service key.
+- **Secrecy at rest:** segments encrypted with the node's age public key
+  (`out/<node>/backup.pub`); only the offline age key
+  (`out/offline/backup-<node>.key`) decrypts them.
+- **Origin and integrity at rest:** the agent signs each segment's SHA-256
+  with its `backup` service key; the signature and chain are stored with the
+  segment and verified on restore.
+
+### The mtls package
+
+`backend/internal/platform/mtls` turns those files into TLS configs. No service
+uses it yet.
+
+| Function | Does |
+|---|---|
+| `ServerConfig(chain, key, root, opts...)` | TLS 1.3 server; requires a client certificate that chains to the root |
+| `ClientConfig(chain, key, root, serverName, opts...)` | TLS 1.3 client; trusts only the root; the server must present `serverName` |
+| `WithRevocation(checker)` | Revocation check on every handshake (default `AllowAll` until PD's list exists) |
+| `WithPeerCheck(RequireService("grpc"))` | Accept only peers of the listed services |
+| `PeerNodeID(cert)` | Returns `<node>, <service>` from the SPIFFE ID |
+
+On every connection, both sides run these checks in order. Any failure closes
+the connection.
+
+1. The chain is valid: service cert → node intermediate → root, none expired.
+2. The intermediate stayed within its name constraint (`*.<node>.saga`).
+3. The server's certificate carries the name the client dialled.
+4. The peer proves it holds the private key (TLS handshake signature).
+5. The revocation check passes. It runs in `VerifyConnection`, so resumed
+   sessions are checked too.
+6. The peer checks pass, e.g. `RequireService`.
+
+`PeerNodeID` also requires the DNS SAN `<svc>.<node>.saga` to match the
+SPIFFE ID. Name constraints cover DNS names only, so without this check node-a's
+intermediate could issue a SPIFFE ID claiming node-b.
+
+Renewed key pairs are picked up without a restart: the files' modification
+times are checked on each handshake. A broken or half-written file keeps the
+last good pair in use.
+
+### Testing locally
+
+```sh
+make certs                                    # root + node-a, node-b, node-c
+make certs-list                               # expiries
+cd backend && go test -race ./internal/platform/mtls/
+```
+
+The Go tests build their own throwaway PKI. They cover:
+
+- a valid handshake;
+- a certificate from another root, and a client trusting another root;
+- a missing intermediate and a wrong server name;
+- name-constraint violations on the server and the client side;
+- a revoked peer, and a service that is allowed or not allowed;
+- TLS 1.2 refused;
+- hot reload;
+- `PeerNodeID` parsing.
+
+Chain checks with OpenSSL, from the repository root:
+
+```sh
+P=deploy/pki/out
+openssl verify -CAfile $P/root.crt -untrusted $P/node-a/ca.crt $P/node-a/grpc.crt   # OK
+openssl verify -CAfile $P/root.crt $P/node-a/grpc.crt                               # fails: no intermediate
+openssl verify -CAfile $P/root.crt -untrusted $P/node-a/ca.crt $P/node-b/grpc.crt   # fails: wrong node
+```
+
+A real mTLS handshake between node-a (server) and node-b (client), in two
+terminals:
+
+```sh
+openssl s_server -accept 9443 -tls1_3 -Verify 2 -verify_return_error \
+  -cert $P/node-a/grpc.crt -key $P/node-a/grpc.key -cert_chain $P/node-a/grpc.chain.crt \
+  -CAfile $P/root.crt
+
+openssl s_client -connect 127.0.0.1:9443 -tls1_3 -verify_return_error \
+  -servername grpc.node-a.saga -verify_hostname grpc.node-a.saga \
+  -cert $P/node-b/grpc.crt -key $P/node-b/grpc.key -cert_chain $P/node-b/grpc.chain.crt \
+  -CAfile $P/root.crt </dev/null
+```
+
+Expect `Verify return code: 0 (ok)`. It fails with `-verify_hostname
+grpc.node-c.saga` (wrong name) or without the client's `-cert_chain` (missing
+intermediate).
+
+A simulation of several nodes calling each other with the `mtls` package
+(dev only), run from `backend/` after `make certs`:
+
+```sh
+go run ./cmd/mtlssim                       # node-a, node-b, node-c
+go run ./cmd/mtlssim node-a node-b node-c node-d
+```
+
+It runs four steps:
+
+1. Every node calls every other node and must succeed. Each server reports the
+   caller's identity, which it read from the caller's certificate.
+2. A `backup` identity calls a gRPC server and is rejected:
+   `peer service not allowed`.
+3. A client expects the wrong server name and rejects the server:
+   `certificate is valid for grpc.node-b.saga, not grpc.node-c.saga`.
+4. The simulator waits while you run `make certs-renew` in another terminal,
+   then calls again. The running server presents its renewed certificate (a
+   new serial) without a restart.
+
+Adding a node changes nothing for the others: `make certs-node NODE=node-d`
+leaves the fingerprint of `out/node-a/ca.crt` unchanged, and node-d is trusted
+by every node through the root alone.
+
+### Certificates in the dev stack
+
+Each NATS container mounts only its own `nats.chain.crt`, `nats.key` and
+`root.crt`, read-only. The node backend runs as a non-root user, so a one-shot
+`certs-<h>` container copies its `grpc.chain.crt`, `grpc.key` (mode 600) and
+`root.crt` into a volume owned by that user, which the backend mounts
+read-only. The backend presents its `grpc` identity to its own NATS server and
+to its peers' servers (`TLS_CERT_FILE`, `TLS_KEY_FILE`, `TLS_ROOT_FILE`).
 
 ## Open questions
 
-1. **Dev script hierarchy.** The script today creates one flat dev CA
-   (`ca.pem`, `ca-key.pem`) that signs every service certificate directly.
-   There is no per-node intermediate and no name constraint.
-2. **Certificate lifetime.** Dev certificates are valid for 825 days and are
-   not renewed. The design uses short-lived service certificates (e.g. 30 days)
-   renewed automatically.
-3. **Names.** Dev certificate names use letter suffixes (`node-a`, `pd-a`,
-   `nats-a`) with SANs `<name>`, `saga-<name>`, `localhost` and `127.0.0.1`.
-   They are not under a per-node domain such as `node-1.saga`, so a name
-   constraint could not be applied to them as they are.
-4. **Extra certificate.** The script also issues a certificate for `nats-hub`,
-   which belongs to the hub-and-leaf dev topology, not to the direct mesh in
-   [nats-architecture.md](nats-architecture.md).
-5. **Where the revocation check runs.** Standard TLS libraries check CRLs or
+1. **Automatic renewal.** `pki.sh renew` reissues service certificates on
+   demand; nothing renews them before the 30 days run out yet.
+2. **Where the revocation check runs.** Standard TLS libraries check CRLs or
    OCSP, not a list stored in PD. Each service (gRPC, NATS, PD) needs a way to
    apply PD's list during the handshake; for NATS this is not solved yet.

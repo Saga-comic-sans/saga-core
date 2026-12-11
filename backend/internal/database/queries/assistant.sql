@@ -71,20 +71,3 @@ GROUP BY p.department_id, d.name, p.status
 ORDER BY d.name, p.status
 LIMIT 500;
 
--- ---------------------------------------------------------------- demo seed
--- Synthetic patients for the assistant demo. Remove with seed/assistant.go
--- once the patients seeder of feat/6-patients-records lands.
-
--- name: AssistantSeedPatient :exec
-INSERT INTO patients (id, home_peer_id, mrn, nin, first_name, last_name, sex, dob, blood_type, phone, wilaya,
-                      allergies, department_id, ward, bed, status, admitted_at, reason, diagnosis_code, diagnosis_label,
-                      created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $21);
-
--- name: AssistantSeedVital :exec
-INSERT INTO vitals (id, patient_id, label, value, unit, range, state, taken_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
-
--- name: AssistantSeedMedication :exec
-INSERT INTO medications (id, patient_id, name, dose, frequency, prescribed_by, since)
-VALUES ($1, $2, $3, $4, $5, $6, $7);

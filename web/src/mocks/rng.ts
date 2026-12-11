@@ -1,4 +1,3 @@
-/** Deterministic PRNG (mulberry32) so the demo data is identical on every machine. */
 export function createRng(seed: number) {
   let a = seed >>> 0;
   const next = () => {
@@ -26,8 +25,6 @@ export function createRng(seed: number) {
 
 export type Rng = ReturnType<typeof createRng>;
 
-/** The demo's "now": seed timestamps are generated relative to the moment the data is created,
- *  and the store shifts them forward on reload so "2 min ago" stays "2 min ago". */
 export const NOW = new Date();
 export const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60_000).toISOString();
 export const daysAgo = (d: number, hour = 9) => {

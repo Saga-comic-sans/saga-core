@@ -117,7 +117,7 @@ func getPatient(ctx context.Context, t *turn, raw json.RawMessage) (string, erro
 	if err != nil {
 		return "", err
 	}
-	meds, err := t.records.ActiveMedications(ctx, p.ID)
+	meds, err := t.records.PatientMedications(ctx, p.ID)
 	if err != nil {
 		return "", err
 	}

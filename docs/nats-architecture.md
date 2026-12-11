@@ -1,63 +1,85 @@
-# NATS architecture: a direct mesh between hospitals
+# NATS architecture: targeted sends between nodes
 
 ## Design principle
 
-**saga has no central node.** No hospital, central server or shared service
-sits on the data path between two other hospitals. Every hospital is
-independent, and pairs of hospitals exchange events directly. PD exists only
-for discovery (which hospitals exist and where to reach them); it never
+**saga has no central node.** No node, central server or shared service sits on
+the data path between two other nodes. There is no central server, no leaf node and no
+NATS cluster. Every node is independent, and pairs of nodes talk directly. PD
+exists only for discovery (which nodes exist and where to reach them); it never
 carries data.
 
-This document explains how that principle shapes event exchange, how the
-system behaves under failures, what it costs, and which alternatives we
-considered. For the overall system, see [architecture.md](architecture.md).
+**Nodes never store other nodes' records.** There are no replicas, no version
+checks between nodes and no `last_synced_at`. When data crosses nodes it is
+either shown and discarded (a request) or handed over and stored by the
+receiver as its own data (a send).
 
-> **Status: Planned.** Streams, the relay, peer consumers, the inbox and PD
-> discovery are not built yet. See [Open questions](#open-questions) for the
-> parts of the repo that do not match this design yet.
+This document describes sends over NATS JetStream: topology, flow, security,
+failures, trade-offs and alternatives. For the overall system, see
+[architecture.md](architecture.md).
 
-## 1. The problem
+> **Status.** Implemented: the event envelope, the outbox write helper, the
+> relay, the inbox helper and static `PEERS` ([events.md](events.md)), and the
+> direct mesh: one standalone NATS server per node with mTLS and
+> `verify_and_map` permissions, the `OUT_<NODE>` stream and `to-<peer>`
+> consumers, the NATS publisher and the peer consumers
+> (`backend/internal/node/natsio`, `deploy/nats/entrypoint.sh`). **Planned:**
+> PD, dynamic membership and business event handlers. See
+> [Open questions](#open-questions).
 
-Hospitals must exchange events such as "patient created" or "patient updated":
+## 1. Requests vs sends
 
-- **Any hospital can lose its WAN link**, to one peer or to all of them, for
-  minutes or for days.
-- **No event may be lost**, and applying an event twice must never produce a
-  double effect.
-- **A hospital must never block on the network.** Local care continues with
-  local data.
+| | Request (live read) | Send (targeted, queued) |
+|---|---|---|
+| Transport | gRPC over mTLS, directly to the peer | NATS JetStream, through the sender's own NATS server |
+| When the peer is down | Fails; the caller reports the data as **unavailable** | Waits in the sender's stream until the receiver is back |
+| Result | Shown to the user, **not stored** | Stored by the receiver **as its own data**, with `origin_peer_id` = sender |
+| Example | Viewing a patient's record held by node-b | node-a sends a transfer to node-b |
 
-Inter-hospital sync is therefore asynchronous and eventually consistent. Events
-must be buffered at the source while a peer is unreachable, delivered when the
-link returns, and the system must know exactly where each receiver stopped.
+A node never caches the result of a request as a copy of another node's record.
+After a send, the receiver owns what it stored; later changes on the sender are
+not propagated unless the sender makes another send.
 
-## 2. Topology
+## 2. Node IDs
 
-- **One standalone NATS server with JetStream per hospital**, in its own
-  JetStream domain (`hospital_a`, `hospital_b`, ...). No leaf nodes, no NATS
-  cluster.
-- **Full mesh.** Hospitals connect directly to each other's NATS servers over
-  mTLS. Every pair of hospitals has its own link.
+Node IDs are `node-a`, `node-b`, `node-c` everywhere, set by the `NODE_ID`
+config. The same ID is used in subjects, stream names, consumer names, the
+JetStream domain and certificates.
+
+- **JetStream domain:** the node ID itself (`node-a`). NATS 2.15.3 accepts `-`
+  in domain names; only `.`, `*` and `>` are rejected (checked with
+  `nats:2.15.3-alpine`).
+- **Stream name:** `OUT_<NODE>`, the node ID in upper case with `-` replaced
+  by `_`: `node-a` → `OUT_NODE_A`. Stream names may not contain `.`; the
+  mapping keeps them uniform.
+- **Subjects and consumers** use the node ID unchanged: `saga.node-a.…`,
+  `to-node-b`.
+
+## 3. Topology
+
+- **One standalone NATS server with JetStream per node**, in its own JetStream
+  domain. No leaf nodes, no cluster.
+- **Direct links between every pair of nodes**, mTLS on all of them. Each pair
+  link carries both directions and also gRPC requests and PD Raft traffic.
 
 ```mermaid
 flowchart LR
-    subgraph A["hospital a"]
+    subgraph A["node-a"]
         direction TB
-        NA["node-a"] --> PGA[("postgres-a")]
-        NA --> SA["nats-a<br/>domain hospital_a"]
-        NA -.-> PDA["pd-a"]
+        NA["backend node-a"] --> PGA[("postgres")]
+        NA --> SA["nats<br/>domain node-a<br/>stream OUT_NODE_A"]
+        NA -.-> PDA["pd"]
     end
-    subgraph B["hospital b"]
+    subgraph B["node-b"]
         direction TB
-        NB["node-b"] --> PGB[("postgres-b")]
-        NB --> SB["nats-b<br/>domain hospital_b"]
-        NB -.-> PDB["pd-b"]
+        NB["backend node-b"] --> PGB[("postgres")]
+        NB --> SB["nats<br/>domain node-b<br/>stream OUT_NODE_B"]
+        NB -.-> PDB["pd"]
     end
-    subgraph C["hospital c"]
+    subgraph C["node-c"]
         direction TB
-        NC["node-c"] --> PGC[("postgres-c")]
-        NC --> SC["nats-c<br/>domain hospital_c"]
-        NC -.-> PDC["pd-c"]
+        NC["backend node-c"] --> PGC[("postgres")]
+        NC --> SC["nats<br/>domain node-c<br/>stream OUT_NODE_C"]
+        NC -.-> PDC["pd"]
     end
 
     A <== "mTLS link a-b" ==> B
@@ -65,170 +87,200 @@ flowchart LR
     B <== "mTLS link b-c" ==> C
 ```
 
-Each pair link carries both directions: a's node reads b's stream and b's node
-reads a's. The same links carry gRPC reads between nodes and Raft traffic
-between PDs.
+## 4. Send flow
 
-## 3. Event flow (Planned)
+Steps 1 and 2 are implemented up to the publisher interface; the NATS
+publisher, streams (step 2's `OUT_<NODE>`) and steps 4–5's consumers are
+Planned. The inbox write of step 5 exists as `inbox.Process`.
 
 1. **Write.** An API handler writes the business data and an `outbox` row in
-   **one Postgres transaction**. Handlers never talk to NATS.
-2. **Relay.** A relay goroutine in the node, woken by Postgres `LISTEN/NOTIFY`
-   plus a 30 s safety tick, publishes outbox rows to the hospital's **own**
-   NATS server, into stream `OUT_<HOSPITAL>` on `saga.<hospital_id>.>` (file
-   storage, MaxAge 30 days), with `Nats-Msg-Id = event_id`. It then marks the
-   rows published. The publish is local, so it works offline.
-3. **Peer consumers.** Each node runs a peer-consumer manager. For every peer,
-   it connects to the peer's NATS server as a client and reads `OUT_<PEER>`
-   through a **durable pull consumer named `to-<self_id>`**. The position is
-   stored **on the peer's server**, so after any outage the receiver resumes
-   exactly where it stopped.
-4. **Apply.** Each event is applied in one transaction together with an
-   `inbox` row (unique `event_id`). A replica is overwritten only if the
-   incoming version is newer. The consumer **acks only after commit**.
+   **one Postgres transaction**. `outbox.to_peer_ids` lists the target node(s);
+   `NULL` means every peer. Handlers never call NATS.
+2. **Relay.** A relay goroutine, woken by Postgres `LISTEN/NOTIFY` plus a 30 s
+   safety tick, publishes outbox rows **in order** to the node's **own** NATS
+   server, into stream `OUT_<NODE>` on `saga.<self>.>` (file storage, MaxAge 30
+   days), with `Nats-Msg-Id = event_id`. On failure it retries with capped
+   backoff. After the server confirms, it marks the rows published. The
+   publish is local, so it works while the node is cut off.
+3. **Targeted subjects.** One message per target in `to_peer_ids`:
+   `saga.<from>.to.<to>.<type>`, e.g. `saga.node-a.to.node-b.patient.transfer`.
+   Broadcasts use `saga.<from>.to.all.<type>`.
+4. **Peer consumers.** For every peer, the receiver reads the peer's
+   `OUT_<PEER>` stream through one **durable pull consumer named
+   `to-<self>`**, filtered to `saga.<peer>.to.<self>.>` and
+   `saga.<peer>.to.all.>`. The position is stored **on the sender's server**,
+   so after any outage the receiver resumes exactly where it stopped.
+5. **Apply.** The receiver inserts an `inbox` row (unique `event_id`) and
+   stores the data **as its own** with `origin_peer_id` = sender, in **one
+   transaction**, commits, and only then acks.
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant API as node-a API
-    participant PGA as postgres-a
+    participant PGA as node-a postgres
     participant R as node-a relay
-    participant SA as nats-a, OUT_HOSPITAL_A
-    participant CB as node-b peer consumer
-    participant PGB as postgres-b
+    participant SA as node-a nats, OUT_NODE_A
+    participant CB as node-b consumer to-node-b
+    participant PGB as node-b postgres
 
-    API->>PGA: BEGIN, write patient + outbox row, COMMIT
+    API->>PGA: BEGIN, write data + outbox row (to_peer_ids = [node-b]), COMMIT
     PGA-->>R: NOTIFY (or 30 s tick)
-    R->>SA: publish saga.hospital_a.patient.created, Nats-Msg-Id = event_id
+    R->>SA: publish saga.node-a.to.node-b.patient.transfer, Nats-Msg-Id = event_id
     SA-->>R: stored
     R->>PGA: mark outbox row published
-    CB->>SA: fetch on durable consumer to-hospital_b
-    SA-->>CB: next events after last acked position
-    CB->>PGB: BEGIN, insert inbox(event_id), upsert replica if version is newer, COMMIT
+    CB->>SA: fetch (filter saga.node-a.to.node-b.>, saga.node-a.to.all.>)
+    SA-->>CB: next messages after last acked position
+    CB->>PGB: BEGIN, insert inbox(event_id), store data as own (origin_peer_id = node-a), COMMIT
     CB->>SA: ack
-    Note over CB,SA: if the a-b link is down, fetch fails and is retried, events wait in OUT_HOSPITAL_A
+    Note over CB,SA: if the a-b link is down, fetch fails and is retried, messages wait in OUT_NODE_A
 ```
 
-## 4. Discovery via PD (Planned)
+## 5. Membership and discovery
 
-- **PD runs in every hospital.** The PDs form a Raft cluster. Its leader is
-  elected and can move, so no hospital is permanently in charge.
-- **Metadata only.** For each hospital PD stores: hospital id, NATS URL, gRPC
-  URL, certificate fingerprint and liveness lease.
-- **Automatic membership.** Each node watches PD and caches the peer list on
-  disk. When the list changes, the node creates or removes durable consumers
-  and peer permissions automatically. A new hospital joins with no config
-  changes or restarts elsewhere.
-- **PD without quorum.** Nodes keep syncing with their cached peers; only
-  membership changes wait.
-- **Until PD exists**, a static `PEERS` environment variable (id, NATS URL,
-  gRPC URL per peer) stands in for it.
+- **`peers` table** is a local projection of membership. It is filled from the
+  static `PEERS` config now (node ID, NATS URL, gRPC URL per peer) and from PD
+  later. No node is a coordinator.
+- **PD (Planned)** stores metadata only: node ID, NATS URL, gRPC URL,
+  certificate fingerprint, liveness lease and backup locations. Its leader is
+  elected and can move. See [service-discovery.md](service-discovery.md).
+- When membership changes, the node creates or removes its `to-<self>`
+  consumers on peers and the permissions peers have on its own server.
+- **PD without quorum:** nodes keep sending and receiving with their cached
+  peer list; only membership changes wait.
 
-## 5. Security and network
+## 6. Security and network
 
-- **mTLS on every link.** Each peer authenticates with its client certificate.
-  With `verify_and_map`, the certificate is mapped to a NATS user that may only
-  use its own `to-<peer_id>` consumer on the local `OUT_` stream and receive
-  its deliveries. Peers can never publish to `saga.>` on another hospital's
-  server, so no hospital can inject events into another's stream.
-- **Inbound connectivity.** Each hospital must accept inbound connections from
-  its peers on its NATS and gRPC ports. Recommended: a **WireGuard mesh**
-  between hospitals, peer to peer, with no central VPN server. These ports are
-  never exposed publicly.
+- **mTLS on every link.** Each NATS server requires TLS 1.3 and a client
+  certificate chaining to the root (`verify_and_map: true`). The client's DNS
+  SAN is its NATS user:
+  - `grpc.<self>.saga`, the node's own backend: full permissions on its own
+    server;
+  - `grpc.<peer>.saga`, each peer's backend (generated from `PEERS` by
+    `deploy/nats/entrypoint.sh`): only
 
-## 6. Failure scenarios
+    | Direction | Subject |
+    |---|---|
+    | publish | `$JS.API.CONSUMER.INFO.OUT_<SELF>.to-<peer>` |
+    | publish | `$JS.API.CONSUMER.MSG.NEXT.OUT_<SELF>.to-<peer>` |
+    | publish | `$JS.ACK.OUT_<SELF>.to-<peer>.>` |
+    | subscribe | `_INBOX.>` |
 
-**One hospital offline.** It keeps working locally, and its new events wait in
-its `OUT_` stream. When it returns, its peers resume reading from their durable
-positions on its server, and it resumes reading theirs.
+    Everything else is denied: a peer cannot publish to `saga.>`, read another
+    peer's consumer or create consumers. A connection without a client
+    certificate is refused.
+- **The sender creates the consumers.** At startup each node creates its own
+  stream and one durable consumer `to-<peer>` per peer on it
+  (`natsio.Setup`, idempotent), so peers never need create permissions.
+- **Network.** By default nodes connect directly with firewall allowlists on
+  the NATS, gRPC and PD ports. **WireGuard is optional**, for nodes behind NAT
+  or that must not expose ports. See [networking.md](networking.md).
+- **Backups** (WAL) go node to node over gRPC streams, not over NATS.
 
-**One pair link cut (a–b), others fine.** a and b keep syncing with c. Events
-between a and b wait in their `OUT_` streams, and a↔b catches up when the link
+### Streams, consumers and poison messages
+
+| Item | Setting |
+|---|---|
+| Stream `OUT_<NODE>` | subjects `saga.<node>.>`, file storage, limits retention, MaxAge 30 days, duplicate window 2 minutes |
+| Consumer `to-<peer>` | durable pull; filters `saga.<self>.to.<peer>.>` and `saga.<self>.to.all.>`; explicit ack; unlimited deliveries; ack wait 30 s |
+| Publisher | `natsio.Publisher`: `jetstream.Publish` with `Nats-Msg-Id` = the outbox message id |
+| Peer consumer | `natsio.PeerConsumer` per peer: fetches batches from `to-<self>` on the peer's server, decodes the envelope, checks origin = peer and target = self or `all`, runs `inbox.Process` with the handler registered for the type, and acks (double ack) only after it returns without error |
+
+A transient error (database, network) is retried with a short `Nak` delay and
+no limit. A message that cannot succeed (invalid envelope, wrong origin or
+target, unknown type, unknown origin, clock drift) is retried 5 times; on the
+5th delivery it is recorded in `dead_letters` and terminated, so it never
+blocks the consumer. Later messages keep flowing meanwhile.
+
+## 7. Failure scenarios
+
+**Receiver offline.** Messages addressed to it wait in each sender's `OUT_`
+stream. When it returns, its consumers resume from their stored positions.
+
+**One pair link cut (a–b), others fine.** a and b keep exchanging with c.
+Sends between a and b wait in their streams and are delivered when the link
 returns.
 
-**Partial partition (a reaches b, not c).** a's events reach c only when the
-a–c link returns. There is no forwarding through b yet. Forwarding is Planned,
-and the inbox already makes forwarded duplicates safe.
+**Partial partition (a reaches b, not c).** a's sends to c wait until the a–c
+link returns. Nothing is forwarded through b.
 
-**PD without quorum.** Data sync continues with the cached peer list. Only
-membership changes wait for quorum.
+**PD without quorum.** Sends continue with the cached peer list. Only
+membership changes wait.
 
 **Relay crash after publish, before marking published.** The row is published
-again. Within the duplicate window, `Nats-Msg-Id` deduplication drops the copy
-in the stream. Beyond it, the receiver's inbox drops the duplicate.
+again. Within the duplicate window, `Nats-Msg-Id` deduplication drops the copy.
+Beyond it, the receiver's inbox drops it.
 
-**Consumer crash before ack.** The sender's server redelivers the event. If the
-first attempt committed, the inbox makes the retry a no-op.
+**Consumer crash before ack.** The sender's server redelivers. If the first
+attempt committed, the inbox makes the retry a no-op.
 
-**Out-of-order redelivery.** An older event can arrive after a newer one. The
-version check prevents older data from overwriting newer data.
+**Receiver offline longer than the 30-day retention.** Undelivered sends older
+than MaxAge expire from the sender's stream. The sender alerts on per-peer
+consumer lag well before MaxAge, and expired sends are surfaced to the sender
+as **failed** (Planned).
 
-**Outage longer than the 30-day retention.** Events older than MaxAge are lost
-from the stream before the peer reads them. Recovery needs the Planned
-reconciliation job.
-
-## 7. Trade-offs
+## 8. Trade-offs
 
 - **Quadratic growth.** Links grow as N×(N−1)/2 and durable consumers as
-  N×(N−1): 10 hospitals means 45 links and 90 consumers.
-- **Inbound connectivity is required** between hospitals.
-- **No forwarding in partial partitions** (yet).
-- **Eventual consistency.** Data from other hospitals can be stale; the UI
-  shows `last_synced_at` on replicas.
+  N×(N−1): 10 nodes means 45 links and 90 consumers.
+- **Inbound connectivity is required** between nodes (firewall allowlists or
+  WireGuard).
+- **No forwarding** in partial partitions.
+- **Requests fail when the peer is down.** There is no local copy to fall back
+  to; the UI shows the data as unavailable.
 - **Monitoring is per pair** (Planned): link status, per-peer consumer lag on
   each sender, `OUT_` stream size, and the age of the oldest unpublished outbox
   row.
 
-## 8. Alternatives considered
+## 9. Alternatives considered
 
-| Option | Central point on data path | Offline publish | Connections for N hospitals | Inbound ports | Verdict |
+| Option | Central point on data path | Offline publish | Connections for N nodes | Inbound ports | Verdict |
 |---|---|---|---|---|---|
-| **Direct mesh** | No | Yes, to own server | N×(N−1)/2 | Yes | **Chosen** |
-| Hub cluster + leaf per hospital | Yes, the hub | Yes, to own leaf | N | No | Suggested alternative |
+| **Direct links, standalone NATS per node** | No | Yes, to own server | N×(N−1)/2 | Yes | **Chosen** |
+| Hub cluster + leaf per node | Yes, the hub | Yes, to own leaf | N | No | Suggested alternative |
 | Relay publishes to a central server | Yes | No, outbox buffers | N | No | Rejected |
-| Kafka | Yes, or a cluster per hospital | No, unless a cluster per hospital | — | Depends | Rejected |
+| Kafka | Yes, or a cluster per node | No, unless a cluster per node | — | Depends | Rejected |
 | Postgres logical replication / CDC | No | WAL retained in slots | Per pair | Yes | Rejected |
-| Raft/Paxos across hospitals for data | No, but needs a majority | No, in a minority | — | Yes | Rejected |
+| Raft/Paxos across nodes for data | No, but needs a majority | No, in a minority | — | Yes | Rejected |
 
-**Hub cluster + one leaf per hospital (suggested alternative, not rejected).**
-Each hospital runs a NATS leaf node that connects outbound only to a shared
-3-node hub cluster. Events are stored and forwarded through the hub, firewall
-rules are simpler because hospitals accept no inbound connections, and
-connections grow linearly. It is not the default because the hub is a central
-point on the data path, which violates the design principle. Worth revisiting
-if the network grows well beyond about 5–6 hospitals, or if hospital IT cannot
-allow inbound connections.
+**Hub cluster + one leaf per node (suggested alternative, not rejected).**
+Each node runs a NATS leaf that connects outbound only to a shared 3-node hub
+cluster. Messages are stored and forwarded through the hub, firewall rules are
+simpler because nodes accept no inbound connections, and connections grow
+linearly. It is not the default because the hub is a central point on the data
+path. Worth revisiting if the network grows well beyond about 5–6 nodes, or if
+hospital IT cannot allow inbound connections.
 
 **Relay publishing directly to a central server.** Same centralization problem
 as the hub, and the retry logic would live in our code instead of in NATS.
 
 **Kafka.** A central Kafka cluster cannot accept publishes from an offline
-hospital. A Kafka cluster per hospital plus MirrorMaker 2 fixes that but is too
-heavy for a hospital server room.
+node. A Kafka cluster per node plus MirrorMaker 2 is too heavy for a hospital
+server room.
 
-**Postgres logical replication / CDC between hospitals.** Replication slots
-retain WAL during long outages and can fill the disk. It also couples
-hospitals at the database level instead of through explicit event contracts.
+**Postgres logical replication / CDC.** Replication slots retain WAL during
+long outages and can fill the disk. It also copies tables between nodes, which
+contradicts "nodes never store other nodes' records".
 
-**Raft/Paxos across hospitals for data.** A partitioned hospital would be in
-the minority and unable to write, which violates the offline requirement. In
-CAP terms saga is AP between hospitals and CP inside a hospital.
+**Raft/Paxos across nodes for data.** A partitioned node would be in the
+minority and unable to write, which violates the offline requirement.
 
 ## Open questions
 
-1. **Dev stack still implements the suggested alternative.** `deploy/nats/`
-   contains a central-server config and a leaf config, the compose file runs a
-   shared central NATS service on a single shared WAN network, and the Makefile
-   has targets to stop and start that service. Standalone per-hospital
-   servers, per-pair networks and `PEERS` are not in the repo yet.
-2. **Other docs describe the previous design.** `docs/architecture.md` and
-   `README.md` still present the leaf-plus-central-server topology as current.
-3. **Automatic peer permissions.** The design says nodes add peer permissions
-   automatically when PD's list changes. NATS users defined in a server config
-   file only change on a config reload. How permissions are updated without
-   manual changes is not decided.
-4. **PD metadata.** `docs/architecture.md` also lists backup locations in PD;
-   this design lists hospital id, NATS URL, gRPC URL, certificate fingerprint
-   and liveness lease only.
-5. **Consumer naming.** With `HOSPITAL_ID=hospital_a` as in the compose file,
-   consumers are named `to-hospital_a`.
+Mismatches between this design and the repo (see also
+[ADR-005](adr/005-no-replicas-targeted-sends.md)):
+
+1. **`inbox.origin_peer`.** The business tables use `origin_peer_id`; the
+   inbox column keeps its name `origin_peer` (the inbox was left unchanged).
+2. **`peers` display and sync columns.** `status`, `latency_ms`,
+   `sync_progress`, `last_sync_at` and the capacity columns are demo data
+   (`profile_is_demo` for other nodes), to be replaced by PD leases, consumer
+   lag and gRPC requests.
+3. **`workflow_runs` across nodes.** A run received from another node
+   references `workflows(id)`, a row that only exists on the defining node.
+   Decide how received runs refer to their workflow before runs are sent.
+4. **Permission updates on membership change.** The NATS users are generated
+   from `PEERS` when the NATS container starts; a membership change needs a
+   restart. Config reload or auth callout is not decided (PD issue).
+5. **Business handlers.** Only `ping` has a handler; product events are
+   terminated as unknown types until their handlers exist.

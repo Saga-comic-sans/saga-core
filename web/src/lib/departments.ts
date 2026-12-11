@@ -12,8 +12,7 @@ export const DEPT_ICON: Record<DepartmentId, Icon> = {
   oncology: DnaIcon,
 };
 
-/** Icon of a department id from the node; departments the app does not know get a generic one. */
 export const deptIcon = (id: string): Icon => DEPT_ICON[id as DepartmentId] ?? HospitalIcon;
 
-export const deptName = (id: DepartmentId) => departments.find((d) => d.id === id)?.name ?? id;
+export const deptName = (id: string) => departments.find((d) => d.id === id)?.name ?? id;
 export { departments };

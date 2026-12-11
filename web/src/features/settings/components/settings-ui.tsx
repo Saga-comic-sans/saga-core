@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { cx } from "@/lib/cx";
 
-/** Settings section card: title, description, rows separated by hairlines. */
 export function SettingsCard({ title, description, children, action, className }: { title: string; description?: string; children: ReactNode; action?: ReactNode; className?: string }) {
   return (
     <section className={cx("rounded-card border border-border bg-card shadow-island", className)}>

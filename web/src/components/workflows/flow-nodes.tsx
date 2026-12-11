@@ -4,7 +4,7 @@ import { Chip } from "@/components/ui/badges";
 import { DANGER, RESOURCE_KIND_ICON, targetsLabel } from "@/lib/workflows";
 import { cx } from "@/lib/cx";
 import type { FlowNode, Workflow } from "@/mocks/types";
-import { TYPE_ICON } from "@/components/patients/patients-table";
+import { TYPE_ICON } from "@/shared/lib/field-type-icon";
 
 export const NODE_META: Record<FlowNode["kind"], { label: string; title: string; icon: Icon }> = {
   trigger: { label: "Trigger", title: "Manual launch", icon: LightningIcon },
@@ -22,7 +22,6 @@ export type FlowData = { kind: FlowNode["kind"]; wf: Workflow };
 
 const handle = "!size-2.5 !border-[1.5px] !border-faint-foreground !bg-card";
 
-/** A workflow-builder node (Figma: Workflow builder › nodes). */
 export function FlowCard({ data, selected }: NodeProps & { data: FlowData }) {
   const { kind, wf } = data;
   const m = NODE_META[kind];

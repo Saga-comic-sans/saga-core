@@ -110,7 +110,7 @@ func (m *memory) PatientVitals(_ context.Context, id uuid.UUID, limit int) ([]Vi
 	return v[:min(len(v), limit)], nil
 }
 
-func (m *memory) ActiveMedications(_ context.Context, id uuid.UUID) ([]Medication, error) {
+func (m *memory) PatientMedications(_ context.Context, id uuid.UUID) ([]Medication, error) {
 	return m.meds[id], nil
 }
 

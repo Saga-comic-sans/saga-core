@@ -1,8 +1,8 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
+import { isApiError } from "@/shared/api/errors";
 import { authKeys } from "./keys";
 import { authService } from "./service";
 
-/** The session probe: a 401 means "signed out" (4xx are never retried, see main.tsx). */
 export const meQueryOptions = () =>
   queryOptions({
     queryKey: authKeys.me,
@@ -16,3 +16,12 @@ export const departmentsQueryOptions = () =>
   queryOptions({ queryKey: authKeys.departments, queryFn: authService.departments, staleTime: Infinity });
 
 export const useDepartments = () => useQuery(departmentsQueryOptions());
+
+export const useDemoSecondFactorCode = (enabled: boolean) =>
+  useQuery({
+    queryKey: authKeys.demoSecondFactor,
+    queryFn: () => authService.demoSecondFactorCode().then((r) => r.code, (e: unknown) => (isApiError(e, 404) ? null : Promise.reject(e))),
+    enabled,
+    staleTime: 0,
+    refetchInterval: enabled ? 15_000 : false,
+  });

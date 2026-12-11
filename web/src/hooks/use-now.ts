@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 
-/** Re-render every `ms` so countdowns and "x min ago" stay live. */
 export function useNow(ms = 1000) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {

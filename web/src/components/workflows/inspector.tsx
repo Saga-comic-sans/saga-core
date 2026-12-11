@@ -11,7 +11,6 @@ import { NODE_META } from "./flow-nodes";
 
 const Label = ({ children }: { children: React.ReactNode }) => <h4 className="text-label text-faint-foreground">{children}</h4>;
 
-/** Settings of the selected builder node (Figma: Workflow builder › inspector). */
 export function Inspector({ kind, wf, onChange, onClose }: { kind: FlowNode["kind"]; wf: Workflow; onChange: (patch: Partial<Workflow>) => void; onClose: () => void }) {
   const m = NODE_META[kind];
   return (

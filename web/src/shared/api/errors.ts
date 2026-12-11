@@ -1,10 +1,8 @@
-/** Every non-2xx response, parsed from the shared error envelope (guides/contracts.md). */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
     message: string,
-    /** Field name to message; present on 422 validation errors. */
     readonly fields?: Record<string, string>,
   ) {
     super(message);
@@ -14,3 +12,5 @@ export class ApiError extends Error {
 
 export const isApiError = (e: unknown, status?: number): e is ApiError =>
   e instanceof ApiError && (status === undefined || e.status === status);
+
+export const isSecondFactorRequired = (e: unknown): e is ApiError => isApiError(e, 403) && e.code === "second_factor_required";

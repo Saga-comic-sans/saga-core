@@ -23,7 +23,6 @@ const SECTIONS: Section[] = [
     ],
   },
   {
-    // The node's own name, from GET /settings.
     group: null,
     items: [
       { id: "members", label: "settings.members", icon: UsersIcon, panel: () => <MembersSettings /> },

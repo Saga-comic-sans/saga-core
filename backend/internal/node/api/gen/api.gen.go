@@ -22,8 +22,8 @@ import (
 const (
 	AccessRequestStatusDenied  AccessRequestStatus = "denied"
 	AccessRequestStatusGranted AccessRequestStatus = "granted"
+	AccessRequestStatusPending AccessRequestStatus = "pending"
 	AccessRequestStatusQueued  AccessRequestStatus = "queued"
-	AccessRequestStatusSent    AccessRequestStatus = "sent"
 )
 
 // Valid indicates whether the value is a known member of the AccessRequestStatus enum.
@@ -33,9 +33,9 @@ func (e AccessRequestStatus) Valid() bool {
 		return true
 	case AccessRequestStatusGranted:
 		return true
-	case AccessRequestStatusQueued:
+	case AccessRequestStatusPending:
 		return true
-	case AccessRequestStatusSent:
+	case AccessRequestStatusQueued:
 		return true
 	default:
 		return false
@@ -959,13 +959,27 @@ type AskRequest struct {
 	ThreadId  *string `json:"threadId,omitempty"`
 }
 
+// AssistantComponent One UI component of an answer: a self-contained HTML document rendered by the node (inline styles and scripts, no network access). The web app shows it in a sandboxed iframe; the component talks to the page only through postMessage (`saga:resize`, `saga:submit`). New types are added on the node without a spec change.
+type AssistantComponent struct {
+	// Html Full HTML document for the iframe's srcdoc.
+	Html  string `json:"html"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+
+	// Type Component type, e.g. patient_form, vitals_analysis, patient_images.
+	Type string `json:"type"`
+}
+
 // AssistantMessage defines model for AssistantMessage.
 type AssistantMessage struct {
-	At      time.Time            `json:"at"`
-	Id      string               `json:"id"`
-	Role    AssistantMessageRole `json:"role"`
-	Sources *[]AssistantSource   `json:"sources,omitempty"`
-	Text    string               `json:"text"`
+	At time.Time `json:"at"`
+
+	// Components UI components the answer shows below its text (assistant messages only).
+	Components *[]AssistantComponent `json:"components,omitempty"`
+	Id         string                `json:"id"`
+	Role       AssistantMessageRole  `json:"role"`
+	Sources    *[]AssistantSource    `json:"sources,omitempty"`
+	Text       string                `json:"text"`
 }
 
 // AssistantMessageRole defines model for AssistantMessage.Role.
@@ -1088,6 +1102,12 @@ type CustomValue = any
 // Danger defines model for Danger.
 type Danger string
 
+// DemoSecondFactorCode defines model for DemoSecondFactorCode.
+type DemoSecondFactorCode struct {
+	// Code Example: 492039
+	Code string `json:"code"`
+}
+
 // Department defines model for Department.
 type Department struct {
 	Beds  int    `json:"beds"`
@@ -1128,6 +1148,9 @@ type FlowNodeKind string
 
 // Health defines model for Health.
 type Health struct {
+	// Outbox Backlog of events not yet published to other nodes. Field names follow issue
+	Outbox *OutboxHealth `json:"outbox,omitempty"`
+
 	// Status Example: ok
 	Status string `json:"status"`
 }
@@ -1319,6 +1342,15 @@ type Notification struct {
 // NotificationKind defines model for Notification.Kind.
 type NotificationKind string
 
+// OutboxHealth Backlog of events not yet published to other nodes. Field names follow issue
+type OutboxHealth struct {
+	// OldestAgeSeconds Example: 0
+	OldestAgeSeconds float64 `json:"oldest_age_seconds"`
+
+	// Unpublished Example: 0
+	Unpublished int64 `json:"unpublished"`
+}
+
 // PasswordChange defines model for PasswordChange.
 type PasswordChange struct {
 	Current string `json:"current"`
@@ -1350,12 +1382,24 @@ type Patient struct {
 	Phone       string        `json:"phone"`
 	Reason      string        `json:"reason"`
 	RecordHtml  string        `json:"recordHtml"`
-	Sex         PatientSex    `json:"sex"`
+
+	// RecordSavedAt When the live record version was saved on this node.
+	RecordSavedAt time.Time `json:"recordSavedAt"`
+
+	// RecordSigned The live version is signed and locked.
+	RecordSigned bool `json:"recordSigned"`
+
+	// RecordVersion Number of the live record version (send it as baseVersion when saving).
+	RecordVersion int        `json:"recordVersion"`
+	Sex           PatientSex `json:"sex"`
 
 	// SharedWith Hospital ids with an active share.
-	SharedWith []string      `json:"sharedWith"`
-	Status     PatientStatus `json:"status"`
-	UpdatedAt  time.Time     `json:"updatedAt"`
+	SharedWith []string `json:"sharedWith"`
+
+	// Shares Active shares (not revoked, not expired).
+	Shares    []RecordShare `json:"shares"`
+	Status    PatientStatus `json:"status"`
+	UpdatedAt time.Time     `json:"updatedAt"`
 
 	// Version Row version for optimistic concurrency; send it as If-Match on PATCH and PUT.
 	Version  Version         `json:"version"`
@@ -1449,6 +1493,28 @@ type PatientSummarySex string
 // PatientTab defines model for PatientTab.
 type PatientTab string
 
+// PingAccepted defines model for PingAccepted.
+type PingAccepted struct {
+	EventId string `json:"eventId"`
+
+	// Subjects Example: ["saga.node-a.to.node-b.ping"]
+	Subjects []string `json:"subjects"`
+}
+
+// PingRequest defines model for PingRequest.
+type PingRequest struct {
+	// To Node id of the target peer
+	//
+	// Example: node-b
+	To string `json:"to"`
+}
+
+// PresenceRequest defines model for PresenceRequest.
+type PresenceRequest struct {
+	// Editing The member typed in the record in the last 30 seconds.
+	Editing bool `json:"editing"`
+}
+
 // RecordComment defines model for RecordComment.
 type RecordComment struct {
 	At       time.Time      `json:"at"`
@@ -1473,6 +1539,25 @@ type RecordEvent struct {
 
 // RecordEventKind defines model for RecordEvent.Kind.
 type RecordEventKind string
+
+// RecordPresence defines model for RecordPresence.
+type RecordPresence struct {
+	Editing bool   `json:"editing"`
+	Name    string `json:"name"`
+
+	// Since When the member opened the record.
+	Since   time.Time `json:"since"`
+	StaffId string    `json:"staffId"`
+}
+
+// RecordShare defines model for RecordShare.
+type RecordShare struct {
+	ExpiresAt  time.Time `json:"expiresAt"`
+	GrantedAt  time.Time `json:"grantedAt"`
+	HospitalId string    `json:"hospitalId"`
+	Id         string    `json:"id"`
+	Purpose    string    `json:"purpose"`
+}
 
 // RecordVersion defines model for RecordVersion.
 type RecordVersion struct {
@@ -1570,6 +1655,10 @@ type RunRequest struct {
 
 // SaveRecordRequest defines model for SaveRecordRequest.
 type SaveRecordRequest struct {
+	// BaseVersion Number of the live version the edit started from; 409 when it is no longer live or the live version is signed.
+	BaseVersion int `json:"baseVersion"`
+
+	// Html Sanitised by the node to h3, p, strong, em, ul, ol, li, br and a[href].
 	Html string `json:"html"`
 }
 
@@ -1625,31 +1714,29 @@ type Session struct {
 
 // Settings defines model for Settings.
 type Settings struct {
-	Digest          SettingsDigest `json:"digest"`
-	HospitalName    string         `json:"hospitalName"`
-	Node            string         `json:"node"`
-	NotifyCritical  bool           `json:"notifyCritical"`
-	NotifyRecords   bool           `json:"notifyRecords"`
-	NotifyRequests  bool           `json:"notifyRequests"`
-	OfflineMode     bool           `json:"offlineMode"`
-	ShareByDefault  bool           `json:"shareByDefault"`
-	SyncIntervalSec int            `json:"syncIntervalSec"`
+	Digest         SettingsDigest `json:"digest"`
+	HospitalName   string         `json:"hospitalName"`
+	Node           string         `json:"node"`
+	NotifyCritical bool           `json:"notifyCritical"`
+	NotifyRecords  bool           `json:"notifyRecords"`
+	NotifyRequests bool           `json:"notifyRequests"`
+	OfflineMode    bool           `json:"offlineMode"`
+	ShareByDefault bool           `json:"shareByDefault"`
 }
 
 // SettingsDigest defines model for Settings.Digest.
 type SettingsDigest string
 
-// SettingsPatch Any subset. Node fields (hospitalName, node, syncIntervalSec, shareByDefault, offlineMode) are admin-only; notification fields are stored as the user's preferences.
+// SettingsPatch Any subset. Node fields (hospitalName, node, shareByDefault, offlineMode) are admin-only; notification fields are stored as the user's preferences.
 type SettingsPatch struct {
-	Digest          *SettingsPatchDigest `json:"digest,omitempty"`
-	HospitalName    *string              `json:"hospitalName,omitempty"`
-	Node            *string              `json:"node,omitempty"`
-	NotifyCritical  *bool                `json:"notifyCritical,omitempty"`
-	NotifyRecords   *bool                `json:"notifyRecords,omitempty"`
-	NotifyRequests  *bool                `json:"notifyRequests,omitempty"`
-	OfflineMode     *bool                `json:"offlineMode,omitempty"`
-	ShareByDefault  *bool                `json:"shareByDefault,omitempty"`
-	SyncIntervalSec *int                 `json:"syncIntervalSec,omitempty"`
+	Digest         *SettingsPatchDigest `json:"digest,omitempty"`
+	HospitalName   *string              `json:"hospitalName,omitempty"`
+	Node           *string              `json:"node,omitempty"`
+	NotifyCritical *bool                `json:"notifyCritical,omitempty"`
+	NotifyRecords  *bool                `json:"notifyRecords,omitempty"`
+	NotifyRequests *bool                `json:"notifyRequests,omitempty"`
+	OfflineMode    *bool                `json:"offlineMode,omitempty"`
+	ShareByDefault *bool                `json:"shareByDefault,omitempty"`
 }
 
 // SettingsPatchDigest defines model for SettingsPatch.Digest.
@@ -1942,6 +2029,9 @@ type AddColumnJSONRequestBody = NewColumn
 // UpdateColumnJSONRequestBody defines body for UpdateColumn for application/json ContentType.
 type UpdateColumnJSONRequestBody = ColumnPatch
 
+// PingPeerJSONRequestBody defines body for PingPeer for application/json ContentType.
+type PingPeerJSONRequestBody = PingRequest
+
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = MePatch
 
@@ -1971,6 +2061,9 @@ type UploadPatientFileMultipartRequestBody UploadPatientFileMultipartBody
 
 // AddMedicationJSONRequestBody defines body for AddMedication for application/json ContentType.
 type AddMedicationJSONRequestBody = Medication
+
+// HeartbeatPresenceJSONRequestBody defines body for HeartbeatPresence for application/json ContentType.
+type HeartbeatPresenceJSONRequestBody = PresenceRequest
 
 // SaveRecordJSONRequestBody defines body for SaveRecord for application/json ContentType.
 type SaveRecordJSONRequestBody = SaveRecordRequest
@@ -2085,9 +2178,15 @@ type ServerInterface interface {
 	// ListResources Resources of a department with computed levels and KPIs
 	// (GET /departments/{dept}/resources)
 	ListResources(w http.ResponseWriter, r *http.Request, dept Dept)
+	// PingPeer Emit a ping event to a peer through the outbox (only when DEV_ENDPOINTS=true)
+	// (POST /dev/ping)
+	PingPeer(w http.ResponseWriter, r *http.Request)
 	// ResetDemoData Truncate and reseed (only when SAGA_DEMO=1)
 	// (POST /dev/reset)
 	ResetDemoData(w http.ResponseWriter, r *http.Request)
+	// GetDemoSecondFactorCode Current TOTP code of the signed-in member's demo factor (only when SAGA_DEMO=1)
+	// (GET /dev/second-factor)
+	GetDemoSecondFactorCode(w http.ResponseWriter, r *http.Request)
 	// StreamEvents Server-sent events: notification, request, patient, resource, sync
 	// (GET /events)
 	StreamEvents(w http.ResponseWriter, r *http.Request)
@@ -2154,6 +2253,9 @@ type ServerInterface interface {
 	// AddMedication Prescribe; a dose change is a new row
 	// (POST /patients/{id}/medications)
 	AddMedication(w http.ResponseWriter, r *http.Request, id string)
+	// HeartbeatPresence Say this member has the record open; returns who else has it open
+	// (PUT /patients/{id}/presence)
+	HeartbeatPresence(w http.ResponseWriter, r *http.Request, id string)
 	// SaveRecord Save the live record as a new version
 	// (PUT /patients/{id}/record)
 	SaveRecord(w http.ResponseWriter, r *http.Request, id string, params SaveRecordParams)
@@ -2985,11 +3087,39 @@ func (siw *ServerInterfaceWrapper) ListResources(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// PingPeer operation middleware
+func (siw *ServerInterfaceWrapper) PingPeer(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PingPeer(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ResetDemoData operation middleware
 func (siw *ServerInterfaceWrapper) ResetDemoData(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ResetDemoData(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDemoSecondFactorCode operation middleware
+func (siw *ServerInterfaceWrapper) GetDemoSecondFactorCode(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDemoSecondFactorCode(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3490,6 +3620,32 @@ func (siw *ServerInterfaceWrapper) AddMedication(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AddMedication(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HeartbeatPresence operation middleware
+func (siw *ServerInterfaceWrapper) HeartbeatPresence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HeartbeatPresence(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4409,6 +4565,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/audit/verify", wrapper.VerifyAudit)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/events", wrapper.StreamEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/dev/reset", wrapper.ResetDemoData)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/dev/ping", wrapper.PingPeer)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/dev/second-factor", wrapper.GetDemoSecondFactorCode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/sign-in", wrapper.SignIn)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/sign-out", wrapper.SignOut)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/second-factor", wrapper.VerifySecondFactor)
@@ -4438,6 +4596,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/patients/{id}/record", wrapper.SaveRecord)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/patients/{id}/record/sign", wrapper.SignRecord)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/patients/{id}/record/versions/{versionId}/restore", wrapper.RestoreRecordVersion)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/patients/{id}/presence", wrapper.HeartbeatPresence)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/patients/{id}/comments", wrapper.AddComment)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/patients/{id}/comments/{commentId}", wrapper.UpdateComment)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/patients/{id}/vitals", wrapper.AddVital)
@@ -5416,6 +5575,20 @@ func (response GetAnalytics404JSONResponse) VisitGetAnalyticsResponse(w http.Res
 	return err
 }
 
+type GetAnalytics422JSONResponse struct{ ValidationJSONResponse }
+
+func (response GetAnalytics422JSONResponse) VisitGetAnalyticsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ExportAnalyticsRequestObject struct {
 	Dept   Dept `json:"dept"`
 	Params ExportAnalyticsParams
@@ -5425,8 +5598,13 @@ type ExportAnalyticsResponseObject interface {
 	VisitExportAnalyticsResponse(w http.ResponseWriter) error
 }
 
+type ExportAnalytics200ResponseHeaders struct {
+	ContentDisposition string
+}
+
 type ExportAnalytics200TextcsvResponse struct {
 	Body          io.Reader
+	Headers       ExportAnalytics200ResponseHeaders
 	ContentLength int64
 }
 
@@ -5435,6 +5613,13 @@ func (response ExportAnalytics200TextcsvResponse) VisitExportAnalyticsResponse(w
 	w.Header().Set("Content-Type", "text/csv")
 	if response.ContentLength != 0 {
 		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+		}
+		w.Header().Set("Content-Disposition", v)
 	}
 	w.WriteHeader(200)
 
@@ -5469,6 +5654,20 @@ func (response ExportAnalytics404JSONResponse) VisitExportAnalyticsResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAnalytics422JSONResponse struct{ ValidationJSONResponse }
+
+func (response ExportAnalytics422JSONResponse) VisitExportAnalyticsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5969,6 +6168,98 @@ func (response ListResources404JSONResponse) VisitListResourcesResponse(w http.R
 	return err
 }
 
+type PingPeerRequestObject struct {
+	Body *PingPeerJSONRequestBody
+}
+
+type PingPeerResponseObject interface {
+	VisitPingPeerResponse(w http.ResponseWriter) error
+}
+
+type PingPeer202JSONResponse PingAccepted
+
+func (response PingPeer202JSONResponse) VisitPingPeerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PingPeer400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PingPeer400JSONResponse) VisitPingPeerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PingPeer401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PingPeer401JSONResponse) VisitPingPeerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PingPeer403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PingPeer403JSONResponse) VisitPingPeerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PingPeer404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PingPeer404JSONResponse) VisitPingPeerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PingPeer422JSONResponse struct{ ValidationJSONResponse }
+
+func (response PingPeer422JSONResponse) VisitPingPeerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ResetDemoDataRequestObject struct {
 }
 
@@ -6015,6 +6306,55 @@ func (response ResetDemoData403JSONResponse) VisitResetDemoDataResponse(w http.R
 type ResetDemoData404JSONResponse struct{ NotFoundJSONResponse }
 
 func (response ResetDemoData404JSONResponse) VisitResetDemoDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDemoSecondFactorCodeRequestObject struct {
+}
+
+type GetDemoSecondFactorCodeResponseObject interface {
+	VisitGetDemoSecondFactorCodeResponse(w http.ResponseWriter) error
+}
+
+type GetDemoSecondFactorCode200JSONResponse DemoSecondFactorCode
+
+func (response GetDemoSecondFactorCode200JSONResponse) VisitGetDemoSecondFactorCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDemoSecondFactorCode401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetDemoSecondFactorCode401JSONResponse) VisitGetDemoSecondFactorCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDemoSecondFactorCode404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetDemoSecondFactorCode404JSONResponse) VisitGetDemoSecondFactorCodeResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
@@ -6098,8 +6438,13 @@ type DownloadFileResponseObject interface {
 	VisitDownloadFileResponse(w http.ResponseWriter) error
 }
 
+type DownloadFile200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
 type DownloadFile200ApplicationoctetStreamResponse struct {
 	Body          io.Reader
+	Headers       DownloadFile200ResponseHeaders
 	ContentLength int64
 }
 
@@ -6108,6 +6453,15 @@ func (response DownloadFile200ApplicationoctetStreamResponse) VisitDownloadFileR
 	w.Header().Set("Content-Type", "application/octet-stream")
 	if response.ContentLength != 0 {
 		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
 	}
 	w.WriteHeader(200)
 
@@ -7477,6 +7831,85 @@ func (response AddMedication422JSONResponse) VisitAddMedicationResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HeartbeatPresenceRequestObject struct {
+	Id   string `json:"id"`
+	Body *HeartbeatPresenceJSONRequestBody
+}
+
+type HeartbeatPresenceResponseObject interface {
+	VisitHeartbeatPresenceResponse(w http.ResponseWriter) error
+}
+
+type HeartbeatPresence200JSONResponse []RecordPresence
+
+func (response HeartbeatPresence200JSONResponse) VisitHeartbeatPresenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HeartbeatPresence400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response HeartbeatPresence400JSONResponse) VisitHeartbeatPresenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HeartbeatPresence401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response HeartbeatPresence401JSONResponse) VisitHeartbeatPresenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HeartbeatPresence403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response HeartbeatPresence403JSONResponse) VisitHeartbeatPresenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HeartbeatPresence404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response HeartbeatPresence404JSONResponse) VisitHeartbeatPresenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -9624,9 +10057,15 @@ type StrictServerInterface interface {
 	// ListResources Resources of a department with computed levels and KPIs
 	// (GET /departments/{dept}/resources)
 	ListResources(ctx context.Context, request ListResourcesRequestObject) (ListResourcesResponseObject, error)
+	// PingPeer Emit a ping event to a peer through the outbox (only when DEV_ENDPOINTS=true)
+	// (POST /dev/ping)
+	PingPeer(ctx context.Context, request PingPeerRequestObject) (PingPeerResponseObject, error)
 	// ResetDemoData Truncate and reseed (only when SAGA_DEMO=1)
 	// (POST /dev/reset)
 	ResetDemoData(ctx context.Context, request ResetDemoDataRequestObject) (ResetDemoDataResponseObject, error)
+	// GetDemoSecondFactorCode Current TOTP code of the signed-in member's demo factor (only when SAGA_DEMO=1)
+	// (GET /dev/second-factor)
+	GetDemoSecondFactorCode(ctx context.Context, request GetDemoSecondFactorCodeRequestObject) (GetDemoSecondFactorCodeResponseObject, error)
 	// StreamEvents Server-sent events: notification, request, patient, resource, sync
 	// (GET /events)
 	StreamEvents(ctx context.Context, request StreamEventsRequestObject) (StreamEventsResponseObject, error)
@@ -9693,6 +10132,9 @@ type StrictServerInterface interface {
 	// AddMedication Prescribe; a dose change is a new row
 	// (POST /patients/{id}/medications)
 	AddMedication(ctx context.Context, request AddMedicationRequestObject) (AddMedicationResponseObject, error)
+	// HeartbeatPresence Say this member has the record open; returns who else has it open
+	// (PUT /patients/{id}/presence)
+	HeartbeatPresence(ctx context.Context, request HeartbeatPresenceRequestObject) (HeartbeatPresenceResponseObject, error)
 	// SaveRecord Save the live record as a new version
 	// (PUT /patients/{id}/record)
 	SaveRecord(ctx context.Context, request SaveRecordRequestObject) (SaveRecordResponseObject, error)
@@ -10468,6 +10910,37 @@ func (sh *strictHandler) ListResources(w http.ResponseWriter, r *http.Request, d
 	}
 }
 
+// PingPeer operation middleware
+func (sh *strictHandler) PingPeer(w http.ResponseWriter, r *http.Request) {
+	var request PingPeerRequestObject
+
+	var body PingPeerJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PingPeer(ctx, request.(PingPeerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PingPeer")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PingPeerResponseObject); ok {
+		if err := validResponse.VisitPingPeerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ResetDemoData operation middleware
 func (sh *strictHandler) ResetDemoData(w http.ResponseWriter, r *http.Request) {
 	var request ResetDemoDataRequestObject
@@ -10485,6 +10958,30 @@ func (sh *strictHandler) ResetDemoData(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ResetDemoDataResponseObject); ok {
 		if err := validResponse.VisitResetDemoDataResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDemoSecondFactorCode operation middleware
+func (sh *strictHandler) GetDemoSecondFactorCode(w http.ResponseWriter, r *http.Request) {
+	var request GetDemoSecondFactorCodeRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDemoSecondFactorCode(ctx, request.(GetDemoSecondFactorCodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDemoSecondFactorCode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDemoSecondFactorCodeResponseObject); ok {
+		if err := validResponse.VisitGetDemoSecondFactorCodeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -11109,6 +11606,39 @@ func (sh *strictHandler) AddMedication(w http.ResponseWriter, r *http.Request, i
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AddMedicationResponseObject); ok {
 		if err := validResponse.VisitAddMedicationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// HeartbeatPresence operation middleware
+func (sh *strictHandler) HeartbeatPresence(w http.ResponseWriter, r *http.Request, id string) {
+	var request HeartbeatPresenceRequestObject
+
+	request.Id = id
+
+	var body HeartbeatPresenceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.HeartbeatPresence(ctx, request.(HeartbeatPresenceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "HeartbeatPresence")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(HeartbeatPresenceResponseObject); ok {
+		if err := validResponse.VisitHeartbeatPresenceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

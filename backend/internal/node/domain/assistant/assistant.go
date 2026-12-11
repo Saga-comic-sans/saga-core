@@ -118,7 +118,7 @@ type Records interface {
 	FindPatients(ctx context.Context, query string, limit int) ([]Patient, error)
 	PatientSummary(ctx context.Context, id uuid.UUID) (Patient, error)
 	PatientVitals(ctx context.Context, patientID uuid.UUID, limit int) ([]Vital, error) // newest first
-	ActiveMedications(ctx context.Context, patientID uuid.UUID) ([]Medication, error)
+	PatientMedications(ctx context.Context, patientID uuid.UUID) ([]Medication, error)
 	PatientsInStatus(ctx context.Context, status string, departmentID *string, limit int) ([]Patient, error)
 	Census(ctx context.Context) ([]CensusRow, error)
 }

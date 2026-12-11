@@ -17,11 +17,10 @@ const FEATURES: { icon: Icon; title: string; body: string }[] = [
 
 const STEPS: [Icon, string, string][] = [
   [HardDrivesIcon, "Install a node", "Each hospital runs SAGA on its own server: database, sync and web console. It works on its own from day one."],
-  [ShareNetworkIcon, "Join the network", "Nodes connect through an encrypted hub. Hospitals decide what they share: free beds, blood stock, workflows."],
+  [ShareNetworkIcon, "Join the network", "Nodes connect directly over encrypted links. Hospitals decide what they share: free beds, blood stock, workflows."],
   [WifiSlashIcon, "Keep working offline", "When a link goes down the hospital keeps working. Changes are queued and sync as soon as the link is back."],
 ];
 
-/** Public landing (replaces the old marketing page). */
 function Landing() {
   const signedIn = !!useMe().data;
   const primary = signedIn ? { to: "/patients" as const, label: "Open SAGA" } : { to: "/login" as const, label: "Sign in" };

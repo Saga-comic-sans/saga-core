@@ -3,10 +3,21 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import { NavRail } from "./nav-rail";
 import { CommandPalette } from "./command-palette";
 import { ShortcutsDialog, useShortcutsKey } from "./shortcuts";
+import { notificationsKeys } from "@/features/notifications";
+import { patientsKeys } from "@/features/patients";
+import { resourcesKeys } from "@/features/resources";
+import { useServerEvents, type ServerEventKeys } from "@/shared/lib/use-server-events";
+import { keys } from "@/hooks/queries";
+
+const LIVE_KEYS: ServerEventKeys = {
+  notification: [notificationsKeys.all],
+  resource: [resourcesKeys.all],
+  patient: [patientsKeys.all, patientsKeys.records],
+  request: [keys.requests],
+};
 
 const GO: Record<string, string> = { p: "/patients", r: "/resources", a: "/analytics", n: "/network", w: "/workflows", i: "/assistant", s: "/settings" };
 
-/** "G then P" style shortcuts, ignored while typing. */
 function useGoShortcuts() {
   const navigate = useNavigate();
   useEffect(() => {
@@ -29,11 +40,10 @@ function useGoShortcuts() {
   }, [navigate]);
 }
 
-/** Floating glass nav rail on the left, page on the right (Figma: SAGA / App shell). */
 export function AppShell({ children }: { children: ReactNode }) {
   useGoShortcuts();
   useShortcutsKey();
-  // Re-key on the page (not its search params) so each page eases in once when you arrive.
+  useServerEvents(LIVE_KEYS);
   const page = useLocation({ select: (l) => l.pathname });
   return (
     <div className="min-h-dvh bg-background">

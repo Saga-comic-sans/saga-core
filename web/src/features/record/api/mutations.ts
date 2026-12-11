@@ -1,0 +1,124 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { isApiError } from "@/shared/api/errors";
+import { toastError } from "@/shared/lib/toast-error";
+import { recordKeys } from "./keys";
+import { recordService } from "./service";
+import type { Medication, ShareRequest, Vital } from "../types";
+
+const unlessConflict = (title: string) => (e: Error) => (isApiError(e, 409) ? undefined : toastError(title)(e));
+
+export function useSaveRecord(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ html, baseVersion }: { html: string; baseVersion: number }) => recordService.save(id, html, baseVersion),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: recordKeys.detail(id), exact: true });
+    },
+    onError: unlessConflict("Could not save the record"),
+  });
+}
+
+export function useSignRecord(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => recordService.sign(id),
+    onSuccess: (v) => {
+      qc.invalidateQueries({ queryKey: recordKeys.detail(id), exact: true });
+      toast.success("Entry signed", { description: `${v.label.replace(" · live", "")} is now locked` });
+    },
+    onError: unlessConflict("Could not sign the entry"),
+  });
+}
+
+export function useRestoreVersion(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (versionId: string) => recordService.restore(id, versionId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: recordKeys.detail(id), exact: true });
+      toast.success("Restored as a new version", { description: "Nothing is overwritten: the previous text stays in the history." });
+    },
+    onError: unlessConflict("Could not restore the version"),
+  });
+}
+
+export function useAddComment(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ body, parentId }: { body: string; parentId?: string }) => recordService.addComment(id, { body, section: "Clinical notes", parentId }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: recordKeys.detail(id), exact: true }),
+    onError: toastError("Could not post the comment"),
+  });
+}
+
+export function useResolveComment(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ commentId, resolved }: { commentId: string; resolved: boolean }) => recordService.resolveComment(id, commentId, resolved),
+    onSuccess: () => qc.invalidateQueries({ queryKey: recordKeys.detail(id), exact: true }),
+    onError: toastError("Could not update the comment"),
+  });
+}
+
+export function useUploadFile(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File) => recordService.upload(id, file),
+    onSuccess: (f) => {
+      qc.invalidateQueries({ queryKey: recordKeys.detail(id) });
+      toast.success(`${f.name} attached`, { description: "Stored on this node" });
+    },
+    onError: toastError("Could not attach the file"),
+  });
+}
+
+export function useShareRecord(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ShareRequest) => recordService.share(id, body),
+    onSuccess: (p) => {
+      qc.setQueryData(recordKeys.detail(id), p);
+      qc.invalidateQueries({ queryKey: recordKeys.patientLists });
+      toast.success("Record shared read-only", { description: "The hospital can open it until the share expires." });
+    },
+    onError: toastError("Could not share the record", true),
+  });
+}
+
+export function useRevokeShare(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (shareId: string) => recordService.revokeShare(id, shareId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: recordKeys.detail(id), exact: true });
+      qc.invalidateQueries({ queryKey: recordKeys.patientLists });
+      toast.success("Share revoked", { description: "The hospital can no longer open this record." });
+    },
+    onError: toastError("Could not revoke the share"),
+  });
+}
+
+export function useAddVital(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: Vital) => recordService.addVital(id, v),
+    onSuccess: (v) => {
+      qc.invalidateQueries({ queryKey: recordKeys.detail(id), exact: true });
+      toast.success(`${v.label} recorded`, { description: v.state === "critical" ? "Critical: the care team was alerted." : undefined });
+    },
+    onError: toastError("Could not record the vital", true),
+  });
+}
+
+export function useAddMedication(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (m: Medication) => recordService.addMedication(id, m),
+    onSuccess: (m) => {
+      qc.invalidateQueries({ queryKey: recordKeys.detail(id), exact: true });
+      toast.success(`${m.name} ${m.dose} prescribed`);
+    },
+    onError: toastError("Could not prescribe", true),
+  });
+}

@@ -1,6 +1,3 @@
-/* SAGA type scale (DESIGN.md §3). Composite utilities set size, line height and
-   weight together so screens never rebuild them from text-sm + font-medium. */
-
 @utility text-metric {
   font-size: 30px;
   line-height: 36px;

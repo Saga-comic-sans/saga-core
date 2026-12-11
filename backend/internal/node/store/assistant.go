@@ -171,8 +171,8 @@ func (s *Store) PatientVitals(ctx context.Context, patientID uuid.UUID, limit in
 	return out, mapErr(err)
 }
 
-// ActiveMedications implements assistant.Records.
-func (s *Store) ActiveMedications(ctx context.Context, patientID uuid.UUID) ([]assistant.Medication, error) {
+// PatientMedications implements assistant.Records.
+func (s *Store) PatientMedications(ctx context.Context, patientID uuid.UUID) ([]assistant.Medication, error) {
 	rows, err := s.Q(nil).AssistantListMedications(ctx, patientID)
 	out := make([]assistant.Medication, len(rows))
 	for i, m := range rows {

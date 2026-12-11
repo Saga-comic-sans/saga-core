@@ -22,7 +22,6 @@ export interface AuditPage {
   pageCount: number;
 }
 
-/** Settings tabs; the URL keeps the open one (`?tab=`). */
 export const SETTINGS_TABS = ["profile", "notifications", "appearance", "security", "members", "node", "sync", "audit"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 

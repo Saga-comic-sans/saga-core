@@ -1,12 +1,3 @@
-# saga dev stack: 1 NATS hub + 3 hospitals x (postgres, nats leaf, migrate,
-# node, pd, web) = 19 containers.
-#
-# Networks
-#   saga-hospital-<h>  hospital-private bridge (every service of that hospital)
-#   saga-wan           shared "WAN": hub + each hospital's nats leaf, node, pd
-# Partition a hospital = disconnect its nats/node/pd from saga-wan (make partition H=a).
-# The hospital networks are normal bridges (not `internal: true`) so host port
-# mappings keep working while a hospital is partitioned.
 name: saga
 
 x-postgres: &postgres
@@ -22,9 +13,9 @@ x-postgres: &postgres
     retries: 20
   restart: unless-stopped
 
-x-nats-leaf: &nats-leaf
+x-nats: &nats
   image: nats:2.15.3-alpine
-  command: ["nats-server", "--config", "/etc/nats/leaf.conf"]
+  entrypoint: ["/bin/sh", "/etc/nats/entrypoint.sh"]
   healthcheck:
     test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
     interval: 3s
@@ -75,27 +66,13 @@ x-web: &web
     retries: 20
   restart: unless-stopped
 
-services:
-  # --------------------------------------------------------------- hub
-  nats-hub:
-    image: nats:2.15.3-alpine
-    container_name: saga-nats-hub
-    command: ["nats-server", "--config", "/etc/nats/hub.conf"]
-    volumes:
-      - ../nats/hub.conf:/etc/nats/hub.conf:ro
-      - ../pki/out/nats-hub:/certs:ro
-      - hub-data:/data
-    ports:
-      - "8222:8222" # monitoring
-    networks: [wan]
-    healthcheck:
-      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
-      interval: 3s
-      timeout: 3s
-      retries: 20
-    restart: unless-stopped
+x-certs: &certs
+  image: alpine:3.22
+  command: ["sh", "-c", "install -o 65532 -g 65532 -m 0644 /src/grpc.chain.crt /src/root.crt /certs/ && install -o 65532 -g 65532 -m 0600 /src/grpc.key /certs/"]
+  network_mode: none
+  restart: "no"
 
-  # --------------------------------------------------------- hospital a
+services:
   postgres-a:
     <<: *postgres
     container_name: saga-postgres-a
@@ -104,17 +81,22 @@ services:
     networks: [hospital-a]
 
   nats-a:
-    <<: *nats-leaf
+    <<: *nats
     container_name: saga-nats-a
-    environment: { NATS_SERVER_NAME: nats-a, JS_DOMAIN: hospital_a, HUB_LEAF_URL: "tls://nats-hub:7422" }
+    environment:
+      NODE_ID: node-a
+      PEERS: "node-b=grpc.node-b.saga:9090|tls://nats.node-b.saga:4222,node-c=grpc.node-c.saga:9090|tls://nats.node-c.saga:4222"
     volumes:
-      - ../nats/leaf.conf:/etc/nats/leaf.conf:ro
-      - ../pki/out/nats-a:/certs:ro
+      - ../nats/entrypoint.sh:/etc/nats/entrypoint.sh:ro
+      - ../pki/out/node-a/nats.chain.crt:/certs/nats.chain.crt:ro
+      - ../pki/out/node-a/nats.key:/certs/nats.key:ro
+      - ../pki/out/root.crt:/certs/root.crt:ro
       - nats-a:/data
     ports: ["4231:4222", "8231:8222"]
     networks:
-      hospital-a: {}
-      wan: { aliases: [nats-a] }
+      hospital-a: { aliases: [nats.node-a.saga] }
+      wan_ab: { aliases: [nats.node-a.saga] }
+      wan_ac: { aliases: [nats.node-a.saga] }
 
   migrate-a:
     <<: *migrate
@@ -123,26 +105,44 @@ services:
     depends_on: { postgres-a: { condition: service_healthy } }
     networks: [hospital-a]
 
+  certs-a:
+    <<: *certs
+    container_name: saga-certs-a
+    volumes:
+      - ../pki/out/node-a/grpc.chain.crt:/src/grpc.chain.crt:ro
+      - ../pki/out/node-a/grpc.key:/src/grpc.key:ro
+      - ../pki/out/root.crt:/src/root.crt:ro
+      - certs-a:/certs
+
   node-a:
     <<: *node
     container_name: saga-node-a
     environment:
-      HOSPITAL_ID: hospital_a
+      NODE_ID: node-a
+      PEERS: "node-b=grpc.node-b.saga:9090|tls://nats.node-b.saga:4222,node-c=grpc.node-c.saga:9090|tls://nats.node-c.saga:4222"
       DATABASE_URL: "postgres://saga:saga@postgres-a:5432/saga?sslmode=disable"
-      NATS_URL: "nats://nats-a:4222"
+      NATS_URL: "tls://nats.node-a.saga:4222"
+      TLS_CERT_FILE: /certs/grpc.chain.crt
+      TLS_KEY_FILE: /certs/grpc.key
+      TLS_ROOT_FILE: /certs/root.crt
       SAGA_DEMO: "1"
+      DEV_ENDPOINTS: "true"
       SESSION_TTL: 12h
       GRID_API_KEY: ${GRID_API_KEY:-}
       GRID_BASE_URL: ${GRID_BASE_URL:-https://app.ai-grid.io/v1}
       GRID_MODEL: ${GRID_MODEL:-Qwen/Qwen3.8-27B}
+      FILES_DIR: /data/files
+    volumes: [files-a:/data/files, certs-a:/certs:ro]
     depends_on:
       postgres-a: { condition: service_healthy }
       migrate-a: { condition: service_completed_successfully }
+      certs-a: { condition: service_completed_successfully }
       nats-a: { condition: service_healthy }
     ports: ["8081:8080"]
     networks:
-      hospital-a: {}
-      wan: { aliases: [node-a] }
+      hospital-a: { aliases: [grpc.node-a.saga] }
+      wan_ab: { aliases: [grpc.node-a.saga] }
+      wan_ac: { aliases: [grpc.node-a.saga] }
 
   pd-a:
     <<: *pd
@@ -151,8 +151,7 @@ services:
     volumes: [pd-a:/data]
     ports: ["7081:7080"]
     networks:
-      hospital-a: {}
-      wan: { aliases: [pd-a] }
+      hospital-a: { aliases: [pd.node-a.saga] }
 
   web-a:
     <<: *web
@@ -164,7 +163,6 @@ services:
     ports: ["3001:3000"]
     networks: [hospital-a]
 
-  # --------------------------------------------------------- hospital b
   postgres-b:
     <<: *postgres
     container_name: saga-postgres-b
@@ -173,17 +171,22 @@ services:
     networks: [hospital-b]
 
   nats-b:
-    <<: *nats-leaf
+    <<: *nats
     container_name: saga-nats-b
-    environment: { NATS_SERVER_NAME: nats-b, JS_DOMAIN: hospital_b, HUB_LEAF_URL: "tls://nats-hub:7422" }
+    environment:
+      NODE_ID: node-b
+      PEERS: "node-a=grpc.node-a.saga:9090|tls://nats.node-a.saga:4222,node-c=grpc.node-c.saga:9090|tls://nats.node-c.saga:4222"
     volumes:
-      - ../nats/leaf.conf:/etc/nats/leaf.conf:ro
-      - ../pki/out/nats-b:/certs:ro
+      - ../nats/entrypoint.sh:/etc/nats/entrypoint.sh:ro
+      - ../pki/out/node-b/nats.chain.crt:/certs/nats.chain.crt:ro
+      - ../pki/out/node-b/nats.key:/certs/nats.key:ro
+      - ../pki/out/root.crt:/certs/root.crt:ro
       - nats-b:/data
     ports: ["4232:4222", "8232:8222"]
     networks:
-      hospital-b: {}
-      wan: { aliases: [nats-b] }
+      hospital-b: { aliases: [nats.node-b.saga] }
+      wan_ab: { aliases: [nats.node-b.saga] }
+      wan_bc: { aliases: [nats.node-b.saga] }
 
   migrate-b:
     <<: *migrate
@@ -192,26 +195,44 @@ services:
     depends_on: { postgres-b: { condition: service_healthy } }
     networks: [hospital-b]
 
+  certs-b:
+    <<: *certs
+    container_name: saga-certs-b
+    volumes:
+      - ../pki/out/node-b/grpc.chain.crt:/src/grpc.chain.crt:ro
+      - ../pki/out/node-b/grpc.key:/src/grpc.key:ro
+      - ../pki/out/root.crt:/src/root.crt:ro
+      - certs-b:/certs
+
   node-b:
     <<: *node
     container_name: saga-node-b
     environment:
-      HOSPITAL_ID: hospital_b
+      NODE_ID: node-b
+      PEERS: "node-a=grpc.node-a.saga:9090|tls://nats.node-a.saga:4222,node-c=grpc.node-c.saga:9090|tls://nats.node-c.saga:4222"
       DATABASE_URL: "postgres://saga:saga@postgres-b:5432/saga?sslmode=disable"
-      NATS_URL: "nats://nats-b:4222"
+      NATS_URL: "tls://nats.node-b.saga:4222"
+      TLS_CERT_FILE: /certs/grpc.chain.crt
+      TLS_KEY_FILE: /certs/grpc.key
+      TLS_ROOT_FILE: /certs/root.crt
       SAGA_DEMO: "1"
+      DEV_ENDPOINTS: "true"
       SESSION_TTL: 12h
       GRID_API_KEY: ${GRID_API_KEY:-}
       GRID_BASE_URL: ${GRID_BASE_URL:-https://app.ai-grid.io/v1}
       GRID_MODEL: ${GRID_MODEL:-Qwen/Qwen3.8-27B}
+      FILES_DIR: /data/files
+    volumes: [files-b:/data/files, certs-b:/certs:ro]
     depends_on:
       postgres-b: { condition: service_healthy }
       migrate-b: { condition: service_completed_successfully }
+      certs-b: { condition: service_completed_successfully }
       nats-b: { condition: service_healthy }
     ports: ["8082:8080"]
     networks:
-      hospital-b: {}
-      wan: { aliases: [node-b] }
+      hospital-b: { aliases: [grpc.node-b.saga] }
+      wan_ab: { aliases: [grpc.node-b.saga] }
+      wan_bc: { aliases: [grpc.node-b.saga] }
 
   pd-b:
     <<: *pd
@@ -220,8 +241,7 @@ services:
     volumes: [pd-b:/data]
     ports: ["7082:7080"]
     networks:
-      hospital-b: {}
-      wan: { aliases: [pd-b] }
+      hospital-b: { aliases: [pd.node-b.saga] }
 
   web-b:
     <<: *web
@@ -233,7 +253,6 @@ services:
     ports: ["3002:3000"]
     networks: [hospital-b]
 
-  # --------------------------------------------------------- hospital c
   postgres-c:
     <<: *postgres
     container_name: saga-postgres-c
@@ -242,17 +261,22 @@ services:
     networks: [hospital-c]
 
   nats-c:
-    <<: *nats-leaf
+    <<: *nats
     container_name: saga-nats-c
-    environment: { NATS_SERVER_NAME: nats-c, JS_DOMAIN: hospital_c, HUB_LEAF_URL: "tls://nats-hub:7422" }
+    environment:
+      NODE_ID: node-c
+      PEERS: "node-a=grpc.node-a.saga:9090|tls://nats.node-a.saga:4222,node-b=grpc.node-b.saga:9090|tls://nats.node-b.saga:4222"
     volumes:
-      - ../nats/leaf.conf:/etc/nats/leaf.conf:ro
-      - ../pki/out/nats-c:/certs:ro
+      - ../nats/entrypoint.sh:/etc/nats/entrypoint.sh:ro
+      - ../pki/out/node-c/nats.chain.crt:/certs/nats.chain.crt:ro
+      - ../pki/out/node-c/nats.key:/certs/nats.key:ro
+      - ../pki/out/root.crt:/certs/root.crt:ro
       - nats-c:/data
     ports: ["4233:4222", "8233:8222"]
     networks:
-      hospital-c: {}
-      wan: { aliases: [nats-c] }
+      hospital-c: { aliases: [nats.node-c.saga] }
+      wan_ac: { aliases: [nats.node-c.saga] }
+      wan_bc: { aliases: [nats.node-c.saga] }
 
   migrate-c:
     <<: *migrate
@@ -261,26 +285,44 @@ services:
     depends_on: { postgres-c: { condition: service_healthy } }
     networks: [hospital-c]
 
+  certs-c:
+    <<: *certs
+    container_name: saga-certs-c
+    volumes:
+      - ../pki/out/node-c/grpc.chain.crt:/src/grpc.chain.crt:ro
+      - ../pki/out/node-c/grpc.key:/src/grpc.key:ro
+      - ../pki/out/root.crt:/src/root.crt:ro
+      - certs-c:/certs
+
   node-c:
     <<: *node
     container_name: saga-node-c
     environment:
-      HOSPITAL_ID: hospital_c
+      NODE_ID: node-c
+      PEERS: "node-a=grpc.node-a.saga:9090|tls://nats.node-a.saga:4222,node-b=grpc.node-b.saga:9090|tls://nats.node-b.saga:4222"
       DATABASE_URL: "postgres://saga:saga@postgres-c:5432/saga?sslmode=disable"
-      NATS_URL: "nats://nats-c:4222"
+      NATS_URL: "tls://nats.node-c.saga:4222"
+      TLS_CERT_FILE: /certs/grpc.chain.crt
+      TLS_KEY_FILE: /certs/grpc.key
+      TLS_ROOT_FILE: /certs/root.crt
       SAGA_DEMO: "1"
+      DEV_ENDPOINTS: "true"
       SESSION_TTL: 12h
       GRID_API_KEY: ${GRID_API_KEY:-}
       GRID_BASE_URL: ${GRID_BASE_URL:-https://app.ai-grid.io/v1}
       GRID_MODEL: ${GRID_MODEL:-Qwen/Qwen3.8-27B}
+      FILES_DIR: /data/files
+    volumes: [files-c:/data/files, certs-c:/certs:ro]
     depends_on:
       postgres-c: { condition: service_healthy }
       migrate-c: { condition: service_completed_successfully }
+      certs-c: { condition: service_completed_successfully }
       nats-c: { condition: service_healthy }
     ports: ["8083:8080"]
     networks:
-      hospital-c: {}
-      wan: { aliases: [node-c] }
+      hospital-c: { aliases: [grpc.node-c.saga] }
+      wan_ac: { aliases: [grpc.node-c.saga] }
+      wan_bc: { aliases: [grpc.node-c.saga] }
 
   pd-c:
     <<: *pd
@@ -289,8 +331,7 @@ services:
     volumes: [pd-c:/data]
     ports: ["7083:7080"]
     networks:
-      hospital-c: {}
-      wan: { aliases: [pd-c] }
+      hospital-c: { aliases: [pd.node-c.saga] }
 
   web-c:
     <<: *web
@@ -302,18 +343,7 @@ services:
     ports: ["3003:3000"]
     networks: [hospital-c]
 
-networks:
-  wan:
-    name: saga-wan
-  hospital-a:
-    name: saga-hospital-a
-  hospital-b:
-    name: saga-hospital-b
-  hospital-c:
-    name: saga-hospital-c
-
 volumes:
-  hub-data:
   pg-a:
   pg-b:
   pg-c:
@@ -323,3 +353,23 @@ volumes:
   pd-a:
   pd-b:
   pd-c:
+  files-a:
+  files-b:
+  files-c:
+  certs-a:
+  certs-b:
+  certs-c:
+
+networks:
+  hospital-a:
+    name: saga-hospital-a
+  hospital-b:
+    name: saga-hospital-b
+  hospital-c:
+    name: saga-hospital-c
+  wan_ab:
+    name: saga-wan-ab
+  wan_ac:
+    name: saga-wan-ac
+  wan_bc:
+    name: saga-wan-bc

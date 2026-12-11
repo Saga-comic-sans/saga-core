@@ -12,8 +12,6 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// fakeRepo keeps identity data in memory. Methods a test does not need panic
-// through the embedded nil interface.
 type fakeRepo struct {
 	identity.Repo
 	staff    map[uuid.UUID]identity.Staff
@@ -117,7 +115,6 @@ func (f *fakeRepo) UpdateAssignment(_ context.Context, _ domain.Tx, s identity.S
 	return nil
 }
 
-// fakeTx runs fn and keeps the audit rows only when it commits.
 type fakeTx struct {
 	audit   []domain.AuditEntry
 	pending []domain.AuditEntry
@@ -224,7 +221,7 @@ func TestAuthenticateExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.clock.t = f.clock.t.Add(11 * time.Hour) // slides the expiry
+	f.clock.t = f.clock.t.Add(11 * time.Hour)
 	if _, err := f.svc.Authenticate(ctx, token); err != nil {
 		t.Fatalf("within the TTL: %v", err)
 	}
@@ -291,7 +288,7 @@ func TestUpdateStaffRules(t *testing.T) {
 
 func TestTOTP(t *testing.T) {
 	t.Parallel()
-	// RFC 6238 appendix B, SHA-1 secret, last 6 digits.
+
 	secret := []byte("12345678901234567890")
 	cases := map[int64]string{59: "287082", 1111111109: "081804", 1234567890: "005924", 2000000000: "279037"}
 	for unix, want := range cases {
@@ -319,5 +316,45 @@ func TestScrypt(t *testing.T) {
 	}
 	if len(hex.EncodeToString(identity.HashToken("t"))) != 64 {
 		t.Fatal("token hash is not sha256")
+	}
+}
+
+type factorRepo struct {
+	*fakeRepo
+	staffID uuid.UUID
+	secret  []byte
+}
+
+func (r factorRepo) TOTPFactors(_ context.Context, _ domain.Tx, id uuid.UUID) ([]identity.SecondFactor, error) {
+	if id == r.staffID {
+		return []identity.SecondFactor{{ID: uuid.New(), Secret: r.secret}}, nil
+	}
+	return nil, nil
+}
+
+func TestDemoSecondFactorCode(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	repo := factorRepo{fakeRepo: f.repo, staffID: f.admin.ID, secret: []byte("saga-demo-totp-secret-2026")}
+	cases := []struct {
+		name string
+		demo bool
+		who  identity.Staff
+		want error
+	}{
+		{"demo node, factor", true, f.admin, nil},
+		{"demo node, no factor", true, f.nurse, domain.ErrNotFound},
+		{"not a demo node", false, f.admin, domain.ErrNotFound},
+	}
+	for _, c := range cases {
+		svc := identity.NewService(f.tx, repo, f.tx, f.clock, seqIDs{}, identity.Config{SessionTTL: time.Hour, Demo: c.demo})
+		code, err := svc.DemoSecondFactorCode(as(c.who))
+		if !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, err, c.want)
+			continue
+		}
+		if c.want == nil && !identity.CheckTOTP(repo.secret, code, f.clock.t) {
+			t.Errorf("%s: code %q does not pass the second factor", c.name, code)
+		}
 	}
 }

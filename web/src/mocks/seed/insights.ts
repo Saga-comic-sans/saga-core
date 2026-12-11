@@ -1,8 +1,6 @@
 import { daysAgo, minutesAgo } from "../rng";
 import type { AuditEntry, DepartmentId, Notification } from "../types";
 
-/** Department analytics. Cardiology is hand-tuned to the Figma screens; the
- *  others are scaled so switching departments visibly changes the data. */
 const SCALE: Record<DepartmentId, number> = { cardiology: 1, emergency: 2.3, icu: 0.32, pediatrics: 0.7, maternity: 0.85, surgery: 0.9, oncology: 0.55 };
 
 export interface Analytics {

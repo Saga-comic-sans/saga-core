@@ -13,7 +13,6 @@ import { AuthLayout } from "./auth-layout";
 
 const route = getRouteApi("/login");
 
-/** Only same-app paths are followed after sign-in, never another origin. */
 const safeNext = (next?: string) => (next && next.startsWith("/") && !next.startsWith("//") ? next : "/patients");
 
 export function LoginPage() {
@@ -58,7 +57,6 @@ export function LoginPage() {
           </p>
         )}
         <Button variant="primary" type="submit" isDisabled={signIn.isPending} className="w-full">{signIn.isPending ? t("login.checking") : t("login.submit")}</Button>
-        {/* WebAuthn is a later issue: the action stays visible, disabled, and says why. */}
         <span title={t("login.keySoon")} className="w-full">
           <Button icon={FingerprintIcon} className="w-full" isDisabled>{t("login.key")}</Button>
         </span>

@@ -1,6 +1,3 @@
-// Command pd is a hospital's placement-driver (cluster metadata) service.
-// For now it only reports health and that its data directory is writable;
-// the Raft node (go.etcd.io/raft/v3) comes in a later task.
 package main
 
 import (
@@ -19,7 +16,7 @@ import (
 )
 
 func main() {
-	// Distroless has no curl/wget: `pd healthcheck` is the container probe.
+
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		os.Exit(probe("http://127.0.0.1" + addrPort(os.Getenv("HTTP_ADDR"), ":7080") + "/healthz"))
 	}
@@ -27,7 +24,7 @@ func main() {
 	var r env.Reader
 	cfg := struct{ ID, DataDir, HTTPAddr, LogLevel string }{
 		ID:       r.Required("PD_ID"),
-		DataDir:  r.Required("PD_DATA_DIR"), // reserved for the Raft WAL + snapshots
+		DataDir:  r.Required("PD_DATA_DIR"),
 		HTTPAddr: r.String("HTTP_ADDR", ":7080"),
 		LogLevel: r.String("LOG_LEVEL", "info"),
 	}
@@ -75,7 +72,6 @@ func main() {
 	}
 }
 
-// checkWritable creates and removes a probe file in dir.
 func checkWritable(dir string) error {
 	p := filepath.Join(dir, ".healthz")
 	if err := os.WriteFile(p, []byte("ok"), 0o600); err != nil {
@@ -84,7 +80,6 @@ func checkWritable(dir string) error {
 	return os.Remove(p)
 }
 
-// probe GETs url and returns a process exit code (0 healthy, 1 not).
 func probe(url string) int {
 	c := http.Client{Timeout: 3 * time.Second}
 	resp, err := c.Get(url)
@@ -98,7 +93,6 @@ func probe(url string) int {
 	return 0
 }
 
-// addrPort returns the ":port" suffix of addr (or def when addr is empty).
 func addrPort(addr, def string) string {
 	if addr == "" {
 		addr = def

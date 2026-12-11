@@ -1,6 +1,3 @@
-/* Domain model shared by the mock database, the API layer and the UI.
-   Shapes follow the node API contracts planned in docs/architecture.md. */
-
 export type DepartmentId = "cardiology" | "emergency" | "icu" | "pediatrics" | "maternity" | "surgery" | "oncology";
 
 export interface Department {

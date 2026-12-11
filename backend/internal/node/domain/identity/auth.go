@@ -11,12 +11,8 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// touchEvery throttles the sliding-expiry write to one per minute per session.
 const touchEvery = time.Minute
 
-// SignIn checks the e-mail and password and opens a session. Unknown e-mail and
-// wrong password give the same ErrUnauthenticated; after 5 failures for one
-// e-mail in 15 minutes it gives ErrTooManyRequests.
 func (s *Service) SignIn(ctx context.Context, email, password string, c Client) (CurrentUser, string, error) {
 	email = strings.TrimSpace(email)
 	if email == "" || password == "" {
@@ -33,7 +29,7 @@ func (s *Service) SignIn(ctx context.Context, email, password string, c Client) 
 	switch {
 	case err == nil:
 		if hash, err = s.repo.PasswordHash(ctx, nil, st.ID); errors.Is(err, domain.ErrNotFound) {
-			hash = dummyHash() // invited account without a password yet
+			hash = dummyHash()
 		} else if err != nil {
 			return CurrentUser{}, "", err
 		}
@@ -63,7 +59,6 @@ func (s *Service) SignIn(ctx context.Context, email, password string, c Client) 
 	return cu, token, err
 }
 
-// Authenticate resolves a session token to its actor and slides its expiry.
 func (s *Service) Authenticate(ctx context.Context, token string) (domain.Actor, error) {
 	if token == "" {
 		return domain.Actor{}, domain.ErrUnauthenticated
@@ -79,7 +74,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (domain.Actor,
 		return domain.Actor{}, domain.ErrUnauthenticated
 	}
 	st, err := s.repo.StaffByID(ctx, nil, sess.StaffID)
-	if errors.Is(err, domain.ErrNotFound) { // removed staff
+	if errors.Is(err, domain.ErrNotFound) {
 		return domain.Actor{}, domain.ErrUnauthenticated
 	} else if err != nil {
 		return domain.Actor{}, err
@@ -100,7 +95,6 @@ func (s *Service) Authenticate(ctx context.Context, token string) (domain.Actor,
 	return a, nil
 }
 
-// SignOut revokes the current session.
 func (s *Service) SignOut(ctx context.Context) error {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -117,8 +111,6 @@ func (s *Service) SignOut(ctx context.Context) error {
 
 var sixDigits = regexp.MustCompile(`^\d{6}$`)
 
-// VerifySecondFactor checks a TOTP code and marks the session as having passed
-// the second factor. A member without a TOTP factor gets ErrForbidden.
 func (s *Service) VerifySecondFactor(ctx context.Context, code string) error {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -158,13 +150,10 @@ func (s *Service) VerifySecondFactor(ctx context.Context, code string) error {
 	return domain.Invalid("code", "This code is not valid")
 }
 
-// JoinInput is the /join form.
 type JoinInput struct {
 	Code, Name, DepartmentID, Password string
 }
 
-// Join creates the account of a live invite, signs it in and uses up the code,
-// all in one transaction.
 func (s *Service) Join(ctx context.Context, in JoinInput, c Client) (CurrentUser, string, error) {
 	in.Name = strings.TrimSpace(in.Name)
 	fields := required(map[string]string{"code": in.Code, "name": in.Name, "departmentId": in.DepartmentID, "password": in.Password})
@@ -232,7 +221,7 @@ func (s *Service) Join(ctx context.Context, in JoinInput, c Client) (CurrentUser
 		return CurrentUser{}, "", err
 	}
 	s.limiter.Reset(key)
-	if st, err = s.repo.StaffByID(ctx, nil, st.ID); err != nil { // with its role name
+	if st, err = s.repo.StaffByID(ctx, nil, st.ID); err != nil {
 		return CurrentUser{}, "", err
 	}
 	cu, err := s.currentUser(ctx, st)
@@ -255,7 +244,6 @@ func actorOf(st Staff) domain.Actor {
 	return domain.Actor{StaffID: st.ID, Name: st.Name, Admin: st.Admin}
 }
 
-// required returns "Required" for every empty value.
 func required(values map[string]string) map[string]string {
 	out := map[string]string{}
 	for k, v := range values {
@@ -264,4 +252,22 @@ func required(values map[string]string) map[string]string {
 		}
 	}
 	return out
+}
+
+func (s *Service) DemoSecondFactorCode(ctx context.Context) (string, error) {
+	a, err := domain.ActorFrom(ctx)
+	if err != nil {
+		return "", err
+	}
+	if !s.cfg.Demo {
+		return "", domain.ErrNotFound
+	}
+	factors, err := s.repo.TOTPFactors(ctx, nil, a.StaffID)
+	if err != nil {
+		return "", err
+	}
+	if len(factors) == 0 {
+		return "", domain.ErrNotFound
+	}
+	return TOTP(factors[0].Secret, s.clock.Now()), nil
 }

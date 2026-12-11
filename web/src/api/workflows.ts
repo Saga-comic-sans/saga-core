@@ -72,7 +72,6 @@ export function setWorkflowStatus(id: string, status: Workflow["status"]): Promi
   }, 200, 400);
 }
 
-/** Launch a workflow: creates an outgoing request to its target hospitals. */
 export function executeWorkflow(id: string, values: Record<string, string>, targets?: string[]): Promise<NetworkRequest> {
   return respond(() => {
     const w = db.workflows.find((x) => x.id === id);
@@ -97,16 +96,13 @@ export function executeWorkflow(id: string, values: Record<string, string>, targ
     w.runs += 1;
     logAudit("launched", `${w.title} to ${to.length} hospitals`);
     commit();
-    // A partner answers a few seconds later, like a real node would.
     setTimeout(() => {
       const r = db.requests.find((x) => x.id === req.id);
       if (r && r.status === "pending") {
         r.status = "accepted";
         r.responder = db.hospitals.find((h) => h.id === to[0])?.name ?? "Partner hospital";
         r.respondedAt = new Date().toISOString();
-        db.notifications.unshift({ id: `n-${Date.now()}`, kind: "request", title: `${r.responder} accepted your request`, body: r.title, at: r.respondedAt, read: false, href: "/workflows?tab=outgoing" });
         commit();
-        window.dispatchEvent(new CustomEvent("saga:sync"));
       }
     }, 6000);
     return req;

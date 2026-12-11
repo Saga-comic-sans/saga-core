@@ -11,7 +11,6 @@ import { useJoin } from "../api/mutations";
 import { JOIN_DEPARTMENTS, MIN_PASSWORD } from "../lib/join";
 import { AuthLayout } from "./auth-layout";
 
-/** Join this hospital's node with the six-digit code from an invitation: code → account. */
 export function JoinPage() {
   const t = useT();
   const navigate = useNavigate();
@@ -37,7 +36,6 @@ export function JoinPage() {
           setTimeout(() => navigate({ to: "/patients" }), 2400);
         },
         onError: (e) => {
-          // A wrong or used code sends the user back to the code step.
           if (isApiError(e, 404) || (isApiError(e, 422) && e.fields?.code)) setStep(0);
         },
       },

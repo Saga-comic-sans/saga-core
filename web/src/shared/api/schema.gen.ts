@@ -141,6 +141,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dev/ping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Emit a ping event to a peer through the outbox (only when DEV_ENDPOINTS=true)
+         * @description Developer aid to exercise the outbox and relay end to end. Admins only. 404 when the node does not run with DEV_ENDPOINTS=true; 422 when the target is not a known peer or is this node.
+         */
+        post: operations["pingPeer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dev/second-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current TOTP code of the signed-in member's demo factor (only when SAGA_DEMO=1)
+         * @description Demo aid, since demo accounts have no authenticator app. 404 when the node does not run with SAGA_DEMO=1 or the member has no TOTP factor.
+         */
+        get: operations["getDemoSecondFactorCode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/sign-in": {
         parameters: {
             query?: never;
@@ -575,6 +615,26 @@ export interface paths {
          * @description Needs a session that passed the second factor (403 second_factor_required otherwise).
          */
         post: operations["restoreRecordVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/patients/{id}/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Say this member has the record open; returns who else has it open
+         * @description Needs a session that passed the second factor (403 second_factor_required otherwise). Presence is kept in the node's memory for 30 seconds after the last heartbeat; it is not audited and not replicated.
+         */
+        put: operations["heartbeatPresence"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1150,6 +1210,20 @@ export interface components {
         Health: {
             /** @example ok */
             status: string;
+            outbox?: components["schemas"]["OutboxHealth"];
+        };
+        /** @description Backlog of events not yet published to other nodes. Field names follow issue */
+        OutboxHealth: {
+            /**
+             * Format: int64
+             * @example 0
+             */
+            unpublished: number;
+            /**
+             * Format: double
+             * @example 0
+             */
+            oldest_age_seconds: number;
         };
         Error: {
             /**
@@ -1194,7 +1268,6 @@ export interface components {
         Settings: {
             hospitalName: string;
             node: string;
-            syncIntervalSec: number;
             shareByDefault: boolean;
             offlineMode: boolean;
             notifyCritical: boolean;
@@ -1203,11 +1276,10 @@ export interface components {
             /** @enum {string} */
             digest: "off" | "daily" | "weekly";
         };
-        /** @description Any subset. Node fields (hospitalName, node, syncIntervalSec, shareByDefault, offlineMode) are admin-only; notification fields are stored as the user's preferences. */
+        /** @description Any subset. Node fields (hospitalName, node, shareByDefault, offlineMode) are admin-only; notification fields are stored as the user's preferences. */
         SettingsPatch: {
             hospitalName?: string;
             node?: string;
-            syncIntervalSec?: number;
             shareByDefault?: boolean;
             offlineMode?: boolean;
             notifyCritical?: boolean;
@@ -1447,6 +1519,64 @@ export interface components {
             events: components["schemas"]["RecordEvent"][];
             comments: components["schemas"]["RecordComment"][];
             versions: components["schemas"]["RecordVersion"][];
+            /** @description Number of the live record version (send it as baseVersion when saving). */
+            recordVersion: number;
+            /**
+             * Format: date-time
+             * @description When the live record version was saved on this node.
+             */
+            recordSavedAt: string;
+            /** @description The live version is signed and locked. */
+            recordSigned: boolean;
+            /** @description Active shares (not revoked, not expired). */
+            shares: components["schemas"]["RecordShare"][];
+        };
+        RecordShare: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            hospitalId: string;
+            purpose: string;
+            /** Format: date-time */
+            grantedAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        PresenceRequest: {
+            /** @description The member typed in the record in the last 30 seconds. */
+            editing: boolean;
+        };
+        RecordPresence: {
+            /** Format: uuid */
+            staffId: string;
+            name: string;
+            editing: boolean;
+            /**
+             * Format: date-time
+             * @description When the member opened the record.
+             */
+            since: string;
+        };
+        PingRequest: {
+            /**
+             * @description Node id of the target peer
+             * @example node-b
+             */
+            to: string;
+        };
+        PingAccepted: {
+            /** Format: uuid */
+            eventId: string;
+            /**
+             * @example [
+             *       "saga.node-a.to.node-b.ping"
+             *     ]
+             */
+            subjects: string[];
+        };
+        DemoSecondFactorCode: {
+            /** @example 492039 */
+            code: string;
         };
         PatientPage: {
             rows: components["schemas"]["PatientSummary"][];
@@ -1528,7 +1658,10 @@ export interface components {
             position?: number;
         };
         SaveRecordRequest: {
+            /** @description Sanitised by the node to h3, p, strong, em, ul, ol, li, br and a[href]. */
             html: string;
+            /** @description Number of the live version the edit started from; 409 when it is no longer live or the live version is signed. */
+            baseVersion: number;
         };
         SavedRecord: {
             /** Format: date-time */
@@ -1574,7 +1707,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            status: "queued" | "sent" | "granted" | "denied";
+            status: "pending" | "queued" | "granted" | "denied";
             /** Format: date-time */
             createdAt: string;
         };
@@ -1787,6 +1920,17 @@ export interface components {
             /** Format: date-time */
             at: string;
             sources?: components["schemas"]["AssistantSource"][];
+            /** @description UI components the answer shows below its text (assistant messages only). */
+            components?: components["schemas"]["AssistantComponent"][];
+        };
+        /** @description One UI component of an answer: a self-contained HTML document rendered by the node (inline styles and scripts, no network access). The web app shows it in a sandboxed iframe; the component talks to the page only through postMessage (`saga:resize`, `saga:submit`). New types are added on the node without a spec change. */
+        AssistantComponent: {
+            id: string;
+            /** @description Component type, e.g. patient_form, vitals_analysis, patient_images. */
+            type: string;
+            title: string;
+            /** @description Full HTML document for the iframe's srcdoc. */
+            html: string;
         };
         AssistantThread: {
             /** Format: uuid */
@@ -2165,6 +2309,57 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    pingPeer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PingRequest"];
+            };
+        };
+        responses: {
+            /** @description Event written to the outbox */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PingAccepted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Validation"];
+        };
+    };
+    getDemoSecondFactorCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoSecondFactorCode"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -2959,6 +3154,36 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    heartbeatPresence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresenceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordPresence"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     addComment: {
         parameters: {
             query?: never;
@@ -3157,6 +3382,8 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description attachment; filename="<original name>" (always a download, never rendered inline) */
+                    "Content-Disposition"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3915,6 +4142,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["Validation"];
         };
     };
     exportAnalytics: {
@@ -3934,6 +4162,8 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description attachment; filename=saga-<dept>-analytics-<period>.csv */
+                    "Content-Disposition": string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3942,6 +4172,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["Validation"];
         };
     };
 }

@@ -8,7 +8,6 @@ import (
 	"github.com/hikiuzrx/saga/internal/node/api/request"
 )
 
-// statusWriter remembers the status code a handler wrote.
 type statusWriter struct {
 	http.ResponseWriter
 	status int
@@ -28,10 +27,8 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
-// Unwrap lets http.ResponseController reach the real writer (flush for SSE).
 func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-// AccessLog logs one structured line per request through logger.
 func AccessLog(logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
