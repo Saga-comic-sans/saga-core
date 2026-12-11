@@ -548,7 +548,7 @@ func (a *Agent) listValid(ctx context.Context, replica, owner string) (map[strin
 }
 
 func (a *Agent) report(ctx context.Context, files []ReadyFile, place Placement) error {
-	if a.cfg.Report == nil {
+	if a.cfg.Report == nil || len(place.Replicas) == 0 {
 		return nil
 	}
 	r := Report{Owner: a.cfg.Self, Replicas: place.Replicas, SafeWAL: map[string]string{}}

@@ -22,7 +22,7 @@ if [[ "$(member_field "$NODE" voter)" != True ]] && [[ "$(curl -fsS localhost:70
 fi
 own_pd_lists_self() { curl -fsS "localhost:708$P/members" | json_get "[m for m in d['members'] if m['node_id'] == '$NODE' and m['status'] == 'approved'][0]['node_id']"; }
 wait_for "$NODE's own PD has the cluster state, including its placement" 120 own_pd_lists_self
-placement_known() { curl -fsS "localhost:708$P/backups" | json_get "d['backups']['$NODE']['replicas']"; }
+placement_known() { curl -fsS "localhost:708$P/backups" | json_get "d['backups']['$NODE']['replicas'] or exit(1)"; }
 wait_for "$NODE's own PD knows its backup placement" 60 placement_known
 say "   placement from PD: $(placement_known)"
 
