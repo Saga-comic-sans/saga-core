@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/tmc/langchaingo/llms/openai"
@@ -28,6 +29,7 @@ import (
 	resourcesapi "github.com/hikiuzrx/saga/internal/node/api/resources"
 	searchapi "github.com/hikiuzrx/saga/internal/node/api/search"
 	surveillanceapi "github.com/hikiuzrx/saga/internal/node/api/surveillance"
+	workflowsapi "github.com/hikiuzrx/saga/internal/node/api/workflows"
 	"github.com/hikiuzrx/saga/internal/node/cluster"
 	"github.com/hikiuzrx/saga/internal/node/domain"
 	"github.com/hikiuzrx/saga/internal/node/domain/analytics"
@@ -43,6 +45,7 @@ import (
 	"github.com/hikiuzrx/saga/internal/node/outbox"
 	"github.com/hikiuzrx/saga/internal/node/seed"
 	"github.com/hikiuzrx/saga/internal/node/store"
+	"github.com/hikiuzrx/saga/internal/node/workflow"
 	"github.com/hikiuzrx/saga/internal/platform/config"
 	"github.com/hikiuzrx/saga/internal/platform/ids"
 	"github.com/hikiuzrx/saga/internal/platform/log"
@@ -107,8 +110,11 @@ func main() {
 		logger.Error("jetstream", "err", err)
 		os.Exit(1)
 	}
+	natsio.MaxAge = cfg.StreamMaxAge
 	var background sync.WaitGroup
 	background.Go(func() { natsio.SetupUntilDone(ctx, js, cfg.NodeID, nil, logger) })
+	retention := &natsio.Retention{JS: js, Self: cfg.NodeID, MaxAge: cfg.StreamMaxAge, Mark: db.MarkSendsExpired, Logger: logger, Now: time.Now}
+	background.Go(func() { retention.Run(ctx, cfg.RetentionChk) })
 
 	clock := domain.SystemClock{}
 	hlcClock, err := outbox.SeedClock(ctx, pool, time.Now)
@@ -124,7 +130,24 @@ func main() {
 			logger.Error("relay stopped", "err", err)
 		}
 	})
+	listener := store.NewListener(pool, logger)
+	go listener.Run(ctx)
+	notifySvc := notifications.NewService(db, db, db, db, clock, ids.UUIDv7{})
+	resSvc := resources.NewService(resources.Deps{
+		Tx: db, Repo: db, Audit: db, Outbox: db, Publish: db, Notifier: notifySvc, Clock: clock, IDs: ids.UUIDv7{},
+	})
+	patSvc := patients.NewService(db, db, db, clock, ids.UUIDv7{}, store.Files{Dir: cfg.FilesDir, IDs: ids.UUIDv7{}}, notifySvc)
+	wfSvc := workflow.NewService(workflow.Deps{
+		Tx: db, Repo: db, Audit: db, Events: store.NewEvents(emitter), Publish: db, Notifier: notifySvc, Clock: clock,
+		IDs:   ids.UUIDv7{},
+		Steps: workflow.ServiceSteps{Resources: resSvc, Patients: patSvc, Lookup: db, Notifier: notifySvc, Clock: clock},
+	})
 	handlers := natsio.Handlers{outbox.TypePing: natsio.PingHandler(logger)}
+	for _, typ := range workflow.EventTypes {
+		handlers[typ] = func(ctx context.Context, tx pgx.Tx, e outbox.Event) error {
+			return wfSvc.Apply(ctx, tx, e.Origin, e.Type, e.Data)
+		}
+	}
 	links := natsio.NewLinks(ctx, natsio.ConsumerConfig{
 		Self: cfg.NodeID, TLS: tlsFiles, DB: pool, Clock: hlcClock, Handlers: handlers,
 		DeadLetters: natsio.PgDeadLetters{DB: pool}, Logger: logger, Revocation: watcher,
@@ -165,13 +188,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	listener := store.NewListener(pool, logger)
-	go listener.Run(ctx)
-	notifySvc := notifications.NewService(db, db, db, db, clock, ids.UUIDv7{})
-	resSvc := resources.NewService(resources.Deps{
-		Tx: db, Repo: db, Audit: db, Outbox: db, Publish: db, Notifier: notifySvc, Clock: clock, IDs: ids.UUIDv7{},
-	})
-	patSvc := patients.NewService(db, db, db, clock, ids.UUIDv7{}, store.Files{Dir: cfg.FilesDir, IDs: ids.UUIDv7{}}, notifySvc)
 	survSvc := surveillance.NewService(db, db, db, clock, ids.UUIDv7{}, surveillance.LocalOnly{})
 	searchSvc := search.NewService(db, db.SearchRepo(), db, clock, ids.UUIDv7{})
 	analyticsSvc := analytics.NewService(db.AnalyticsRepo(), clock)
@@ -182,9 +198,10 @@ func main() {
 		Resources: resourcesapi.New(resSvc), Notifications: notificationsapi.New(notifySvc),
 		Events:  eventsapi.New(listener, 0),
 		Palette: searchapi.New(searchSvc), Analytics: analyticsapi.New(analyticsSvc, platSvc),
-		Surveillance: surveillanceapi.New(survSvc),
+		Surveillance: surveillanceapi.New(survSvc), Workflows: workflowsapi.New(wfSvc),
 	}
 	go scanLoop(ctx, logger, survSvc, cfg.SurveillanceInterval)
+	go deadlineLoop(ctx, logger, wfSvc)
 
 	mux := http.NewServeMux()
 	mux.Handle(api.BasePath+"/", api.Handler(server, idSvc, logger))
@@ -210,12 +227,13 @@ func main() {
 			code, status = http.StatusServiceUnavailable, "degraded"
 		}
 		json.Write(w, code, map[string]any{
-			"status":  status,
-			"node_id": cfg.NodeID,
-			"db":      dbStatus,
-			"nats":    natsStatus,
-			"outbox":  outboxStatus,
-			"cluster": watcher.State(),
+			"status":    status,
+			"node_id":   cfg.NodeID,
+			"db":        dbStatus,
+			"nats":      natsStatus,
+			"outbox":    outboxStatus,
+			"cluster":   watcher.State(),
+			"retention": retention.Status(),
 		})
 	})
 
@@ -295,6 +313,25 @@ func scanLoop(ctx context.Context, logger *slog.Logger, svc *surveillance.Servic
 			logger.Warn("outbreak scan", "err", err)
 		case res.Opened+res.Updated+res.Resolved > 0:
 			logger.Info("outbreak scan", "opened", res.Opened, "updated", res.Updated, "resolved", res.Resolved)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// deadlineLoop expires or escalates workflow runs past their deadline every
+// 30 seconds until ctx is cancelled.
+func deadlineLoop(ctx context.Context, logger *slog.Logger, svc *workflow.Service) {
+	t := time.NewTicker(30 * time.Second)
+	defer t.Stop()
+	for {
+		if n, err := svc.CloseOverdue(ctx); err != nil {
+			logger.Warn("run deadlines", "err", err)
+		} else if n > 0 {
+			logger.Info("run deadlines", "closed", n)
 		}
 		select {
 		case <-ctx.Done():

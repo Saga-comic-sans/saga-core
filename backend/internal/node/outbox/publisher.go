@@ -11,6 +11,10 @@ type Publisher interface {
 	Publish(ctx context.Context, subject, msgID string, data []byte) error
 }
 
+type SeqPublisher interface {
+	PublishSeq(ctx context.Context, subject, msgID string, data []byte) (uint64, error)
+}
+
 // Message is one publish recorded by MemoryPublisher.
 type Message struct {
 	Subject string

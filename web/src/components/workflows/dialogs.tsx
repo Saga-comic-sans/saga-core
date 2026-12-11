@@ -6,15 +6,15 @@ import { Chip, StatusDot } from "@/components/ui/badges";
 import { Dialog } from "@/components/ui/overlays";
 import { Checkbox, Select, TextField, fieldClass } from "@/components/ui/fields";
 import { SegmentedControl } from "@/components/ui/tabs";
-import { useExecuteWorkflow, useHospitals, useRespondRequest } from "@/hooks/queries";
+import { useExecuteWorkflow, useNetworkHospitals, useRespondRequest } from "@/features/workflows";
 import { useNow } from "@/hooks/use-now";
 import { DANGER } from "@/lib/workflows";
 import { countdown, time } from "@/lib/format";
 import { cx } from "@/lib/cx";
-import type { NetworkRequest, Workflow } from "@/mocks/types";
+import type { NetworkRequest, Workflow } from "@/features/workflows";
 
 export function ExecuteDialog({ workflow, preselect, onClose }: { workflow: Workflow; preselect?: string; onClose: () => void }) {
-  const { data: hospitals = [] } = useHospitals();
+  const { data: hospitals = [] } = useNetworkHospitals();
   const exec = useExecuteWorkflow();
   const others = hospitals.filter((h) => h.status !== "local");
   const allowed = workflow.targets === "all" ? others : others.filter((h) => (workflow.targets as string[]).includes(h.id));
@@ -23,7 +23,8 @@ export function ExecuteDialog({ workflow, preselect, onClose }: { workflow: Work
   const [values, setValues] = useState<Record<string, string>>({});
   const d = DANGER[workflow.danger];
   const missing = workflow.fields.some((f) => f.required && !values[f.id]?.trim());
-  const targets = mode === "all" ? allowed.map((h) => h.id) : [...picked];
+  const internalOnly = workflow.scope === "internal";
+  const targets = internalOnly ? [] : mode === "all" ? allowed.map((h) => h.id) : [...picked];
 
   return (
     <Dialog
@@ -36,8 +37,8 @@ export function ExecuteDialog({ workflow, preselect, onClose }: { workflow: Work
         <>
           <span className="mr-auto flex items-center gap-2 text-meta text-muted-foreground"><ClockIcon size={14} />{d.answer}</span>
           <Button variant="ghost" onPress={close}>Cancel</Button>
-          <Button variant="primary" icon={FlowArrowIcon} isDisabled={missing || targets.length === 0 || exec.isPending} onPress={() => exec.mutate({ id: workflow.id, values, targets }, { onSuccess: close })}>
-            {exec.isPending ? "Sending…" : `Send to ${targets.length} hospital${targets.length === 1 ? "" : "s"}`}
+          <Button variant="primary" icon={FlowArrowIcon} isDisabled={missing || (!internalOnly && targets.length === 0) || exec.isPending} onPress={() => exec.mutate({ id: workflow.id, values, targets: internalOnly ? undefined : targets }, { onSuccess: close })}>
+            {exec.isPending ? "Sending…" : internalOnly ? "Launch in this hospital" : `Send to ${targets.length} hospital${targets.length === 1 ? "" : "s"}${workflow.scope === "both" ? " + this hospital" : ""}`}
           </Button>
         </>
       )}
@@ -62,6 +63,9 @@ export function ExecuteDialog({ workflow, preselect, onClose }: { workflow: Work
             )}
           </div>
         </section>
+        {internalOnly ? (
+          <p className="rounded-[10px] bg-muted px-3.5 py-3 text-body text-muted-foreground">Runs inside this hospital: {workflow.roles.join(", ") || "its executors"} answer it. Nothing is sent to the network.</p>
+        ) : (
         <section className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <h3 className="text-label text-faint-foreground">Send to</h3>
@@ -84,13 +88,14 @@ export function ExecuteDialog({ workflow, preselect, onClose }: { workflow: Work
             </p>
           )}
         </section>
+        )}
       </Form>
     </Dialog>
   );
 }
 
 export function ReviewDialog({ request, workflow, onClose }: { request: NetworkRequest; workflow?: Workflow; onClose: () => void }) {
-  const { data: hospitals = [] } = useHospitals();
+  const { data: hospitals = [] } = useNetworkHospitals();
   const respond = useRespondRequest();
   const now = useNow(1000);
   const [note, setNote] = useState("");

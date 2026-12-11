@@ -27,6 +27,7 @@ import (
 	recordsapi "github.com/hikiuzrx/saga/internal/node/api/records"
 	resourcesapi "github.com/hikiuzrx/saga/internal/node/api/resources"
 	searchapi "github.com/hikiuzrx/saga/internal/node/api/search"
+	workflowsapi "github.com/hikiuzrx/saga/internal/node/api/workflows"
 	"github.com/hikiuzrx/saga/internal/node/domain"
 	"github.com/hikiuzrx/saga/internal/node/domain/analytics"
 	"github.com/hikiuzrx/saga/internal/node/domain/identity"
@@ -35,8 +36,10 @@ import (
 	"github.com/hikiuzrx/saga/internal/node/domain/platform"
 	"github.com/hikiuzrx/saga/internal/node/domain/resources"
 	"github.com/hikiuzrx/saga/internal/node/domain/search"
+	"github.com/hikiuzrx/saga/internal/node/outbox"
 	"github.com/hikiuzrx/saga/internal/node/seed"
 	"github.com/hikiuzrx/saga/internal/node/store"
+	"github.com/hikiuzrx/saga/internal/node/workflow"
 	"github.com/hikiuzrx/saga/internal/platform/config"
 	"github.com/hikiuzrx/saga/internal/platform/ids"
 )
@@ -59,6 +62,7 @@ type env struct {
 	seed   func()
 	db     *store.Store
 	notify *notifications.Service
+	flows  *workflow.Service
 }
 
 func setup(t *testing.T) *env {
@@ -92,7 +96,18 @@ func setup(t *testing.T) *env {
 		Tx: db, Repo: db, Audit: db, Outbox: db, Publish: db, Notifier: notifySvc, Clock: clock, IDs: ids.UUIDv7{},
 	})
 	patSvc := patients.NewService(db, db, db, clock, ids.UUIDv7{}, store.Files{Dir: t.TempDir(), IDs: ids.UUIDv7{}}, notifySvc)
+	hlcClock, err := outbox.SeedClock(ctx, pool, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	emitter := outbox.NewEmitter("node-a", hlcClock, ids.UUIDv7{}, time.Now, outbox.DefaultRegistry)
+	wfSvc := workflow.NewService(workflow.Deps{
+		Tx: db, Repo: db, Audit: db, Events: store.NewEvents(emitter), Publish: db, Notifier: notifySvc, Clock: clock,
+		IDs:   ids.UUIDv7{},
+		Steps: workflow.ServiceSteps{Resources: resSvc, Patients: patSvc, Lookup: db, Notifier: notifySvc, Clock: clock},
+	})
 	server := &api.Server{
+		Workflows:     workflowsapi.New(wfSvc),
 		Identity:      identityapi.New(idSvc, clock),
 		Platform:      platformapi.New(platSvc, clock, func(ctx context.Context) error { return pool.Ping(ctx) }),
 		Patients:      patientsapi.New(patSvc),
@@ -107,7 +122,7 @@ func setup(t *testing.T) *env {
 	t.Cleanup(srv.Close)
 	t.Cleanup(stopListening)
 
-	e := &env{t: t, pool: pool, srv: srv, db: db, notify: notifySvc}
+	e := &env{t: t, pool: pool, srv: srv, db: db, notify: notifySvc, flows: wfSvc}
 	e.seed = func() {
 		if err := seed.Run(ctx, db, senv); err != nil {
 			t.Fatal(err)

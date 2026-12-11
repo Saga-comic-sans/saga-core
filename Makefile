@@ -133,6 +133,21 @@ test-chaos: ## Mesh tests (permissions, cut links, restarts) against the running
 seed: check-h ## Reset hospital H to the demo data (SAGA_DEMO=1 only), e.g. H=a
 	$(COMPOSE) exec node-$(H) /node seed
 
+## ---------------------------------------------------------------- recovery
+recover: ## Recover a destroyed node after revoke + re-admit: PD and backup only, restore, start the rest, e.g. NODE=node-b
+	@test -n "$(NODE)" || { echo "usage: make recover NODE=node-<h>"; exit 1; }
+	deploy/recovery/recover.sh $(NODE)
+
+drill-restore: ## DEV ONLY: write data, destroy a node, revoke, re-admit, recover and verify, e.g. NODE=node-b
+	deploy/recovery/drill-restore.sh $(or $(NODE),node-b)
+
+drill-decommission: ## Decommission a node and verify revocation, ownership transfer and RF, e.g. NODE=node-x1 NEW_OWNER=node-a
+	@test -n "$(NODE)" || { echo "usage: make drill-decommission NODE=<node> NEW_OWNER=<node>"; exit 1; }
+	deploy/recovery/drill-decommission.sh $(NODE) $(or $(NEW_OWNER),node-a)
+
+drill-pd-quorum: ## DEV ONLY: lose two PD voters for good and recover from the third, e.g. SURVIVOR=node-a
+	deploy/recovery/drill-pd-quorum.sh $(or $(SURVIVOR),node-a)
+
 ## ---------------------------------------------------------------- chaos
 check-h:
 	@case "$(H)" in a|b|c) ;; *) echo "usage: make $(MAKECMDGOALS) H=a|b|c"; exit 1;; esac

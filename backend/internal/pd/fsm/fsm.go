@@ -17,6 +17,7 @@ const (
 	TypeDecommission  = "decommission"
 	TypeBackupReport  = "backup_report"
 	TypeUpdateAddrs   = "update_addresses"
+	TypeRevokeCA      = "revoke_intermediate"
 )
 
 const (
@@ -26,7 +27,7 @@ const (
 )
 
 var Versions = map[string]int{
-	TypeSetConfig: 1, TypeRenewLease: 1, TypeUpdateProfile: 1, TypeRevoke: 1, TypeDecommission: 1, TypeBackupReport: 1, TypeUpdateAddrs: 1,
+	TypeSetConfig: 1, TypeRenewLease: 1, TypeUpdateProfile: 1, TypeRevoke: 1, TypeDecommission: 1, TypeBackupReport: 1, TypeUpdateAddrs: 1, TypeRevokeCA: 1,
 }
 
 var (
@@ -139,7 +140,7 @@ func Validate(c Command) error {
 		if json.Unmarshal(c.Payload, &p) != nil || p.NodeID == "" {
 			return bad("update_profile needs a node")
 		}
-	case TypeRevoke:
+	case TypeRevoke, TypeRevokeCA:
 		var p Revoke
 		if json.Unmarshal(c.Payload, &p) != nil || p.NodeID == "" {
 			return bad("revoke needs a node")
@@ -254,6 +255,16 @@ func (f *FSM) Apply(index uint64, data []byte) (Result, error) {
 		_ = json.Unmarshal(c.Payload, &p)
 		if err := f.revoke(p.NodeID, StatusRevoked); err != nil {
 			return res, err
+		}
+	case TypeRevokeCA:
+		var p Revoke
+		_ = json.Unmarshal(c.Payload, &p)
+		m, ok := f.s.Members[p.NodeID]
+		if !ok {
+			return res, fmt.Errorf("%w %q", ErrUnknownMember, p.NodeID)
+		}
+		if m.CAFingerprint != "" {
+			f.s.Revoked[m.CAFingerprint] = p.NodeID
 		}
 	case TypeDecommission:
 		var p Decommission
@@ -453,4 +464,13 @@ func (f *FSM) Restore(data []byte) error {
 	f.s = s
 	f.notify()
 	return nil
+}
+
+func (f *FSM) SetSoleVoter(node string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for k, m := range f.s.Members {
+		m.Voter = k == node
+		f.s.Members[k] = m
+	}
 }

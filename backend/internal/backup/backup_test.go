@@ -126,6 +126,7 @@ func (h *harness) start(n *testNode) {
 	n.agent, err = NewAgent(AgentConfig{
 		Self: n.id, Queue: n.queue, Storage: n.storage, Members: members, Dial: dial, Server: n.server, Logger: quiet(),
 		Protector: Protector{Recipient: n.identity.Recipient(), Signer: signer, Now: time.Now}, Tick: 50 * time.Millisecond, MaxBackoff: 200 * time.Millisecond,
+		Roots: h.root.Pool(),
 	})
 	if err != nil {
 		t.Fatal(err)

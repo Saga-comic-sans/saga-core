@@ -39,6 +39,7 @@ type pdStatus struct {
 	Term       uint64          `json:"term"`
 	Applied    uint64          `json:"applied_index"`
 	Reachable  map[string]bool `json:"peers_reachable"`
+	Voters     []string        `json:"voters"`
 }
 
 func readPDStatus(node string) (pdStatus, error) {

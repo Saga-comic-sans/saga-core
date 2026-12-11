@@ -33,6 +33,7 @@ func (s *Server) adminServer() (*http.Server, error) {
 	mux.HandleFunc("POST /members/{id}/promote", s.admin(s.promote))
 	mux.HandleFunc("POST /members/{id}/demote", s.admin(s.demote))
 	mux.HandleFunc("POST /members/{id}/revoke", s.admin(s.revoke))
+	mux.HandleFunc("POST /members/{id}/revoke-intermediate", s.admin(s.revokeIntermediate))
 	mux.HandleFunc("POST /members/{id}/decommission", s.admin(s.decommission))
 	mux.HandleFunc("PUT /config/{id}", s.admin(s.setBackupConfig))
 	return &http.Server{
@@ -164,6 +165,18 @@ func (s *Server) revoke(ctx context.Context, _ *http.Request, id string) error {
 		return fail(http.StatusNotFound, "%s is not a member", id)
 	}
 	cmd, err := fsm.NewCommand(fsm.TypeRevoke, fsm.Revoke{NodeID: id})
+	if err != nil {
+		return fail(http.StatusBadRequest, "%v", err)
+	}
+	_, err = s.Node().Propose(ctx, cmd)
+	return err
+}
+
+func (s *Server) revokeIntermediate(ctx context.Context, _ *http.Request, id string) error {
+	if _, err := s.approved(id); err != nil {
+		return err
+	}
+	cmd, err := fsm.NewCommand(fsm.TypeRevokeCA, fsm.Revoke{NodeID: id})
 	if err != nil {
 		return fail(http.StatusBadRequest, "%v", err)
 	}

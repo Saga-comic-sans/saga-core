@@ -1,8 +1,6 @@
 [
   "src/api/assistant.ts",
-  "src/api/network.ts",
   "src/api/util.ts",
-  "src/api/workflows.ts",
   "src/components/assistant/message.tsx",
   "src/components/brand/loader.tsx",
   "src/components/brand/logo.tsx",

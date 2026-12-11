@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://saga.local/events/v1/run.cancelled.schema.json",
+  "title": "run.cancelled data",
+  "description": "The requester no longer needs an answer (enough hospitals accepted, or it was fulfilled). Sent to the asked hospitals that have not answered.",
+  "type": "object",
+  "required": [
+    "runId",
+    "at"
+  ],
+  "properties": {
+    "runId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

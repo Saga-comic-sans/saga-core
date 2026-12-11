@@ -295,8 +295,12 @@ EOF
   cp "$OFFLINE_DIR/root.crt" "$work/root.crt"
 
   local backup_key=false files=(ca.crt root.crt manifest.json)
-  if have_age_keygen; then
-    rm -f "$OFFLINE_DIR/backup-$node.key"
+  if [[ -f "$OFFLINE_DIR/backup-$node.key" ]] && have_age_keygen; then
+    echo "pki: reusing the backup key of $node so its existing backups stay readable"
+    age_keygen -y "$OFFLINE_DIR/backup-$node.key" > "$work/backup.pub"
+    backup_key=true
+    files+=(backup.pub)
+  elif have_age_keygen; then
     new_age_key "$OFFLINE_DIR/backup-$node.key"
     age_keygen -y "$OFFLINE_DIR/backup-$node.key" > "$work/backup.pub"
     backup_key=true

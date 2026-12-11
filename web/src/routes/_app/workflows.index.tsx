@@ -3,11 +3,13 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Button as AriaButton } from "react-aria-components";
 import {
   ArchiveIcon,
+  ArrowCounterClockwiseIcon,
   ArrowRightIcon,
   BroadcastIcon,
   ClockIcon,
   FlowArrowIcon,
   LightningIcon,
+  ListBulletsIcon,
   PencilSimpleIcon,
   PlayIcon,
   PlusIcon,
@@ -23,12 +25,12 @@ import { SearchField, Select } from "@/components/ui/fields";
 import { Tabs } from "@/components/ui/tabs";
 import { EmptyState, ErrorState, Skeleton, SkeletonLines } from "@/components/ui/feedback";
 import { ExecuteDialog, ReviewDialog } from "@/components/workflows/dialogs";
-import { useCreateWorkflow, useHospitals, useRequests, useWorkflows } from "@/hooks/queries";
+import { RunLogDrawer, useCreateWorkflow, useFulfilRequest, useNetworkHospitals, useRequests, useSetWorkflowStatus, useWorkflows } from "@/features/workflows";
 import { useNow } from "@/hooks/use-now";
 import { DANGER, REQUEST_STATUS, RESOURCE_KIND_ICON, targetsLabel } from "@/lib/workflows";
 import { ago, countdown } from "@/lib/format";
 import { cx } from "@/lib/cx";
-import type { NetworkRequest, Workflow } from "@/mocks/types";
+import type { NetworkRequest, Workflow } from "@/features/workflows";
 
 export const Route = createFileRoute("/_app/workflows/")({
   validateSearch: (s: Record<string, unknown>): { run?: string; tab?: string; to?: string } => ({
@@ -53,7 +55,7 @@ function WorkflowsPage() {
 
   const wfs = workflows.data ?? [];
   const reqs = requests.data ?? [];
-  const pendingIn = reqs.filter((r) => r.direction === "incoming" && r.status === "pending");
+  const pendingIn = reqs.filter((r) => waitsHere(r) && r.status === "pending");
   const count = (s: Workflow["status"]) => wfs.filter((w) => w.status === s).length;
   const shown = useMemo(() => wfs.filter((w) => w.status === status && (danger === "all" || w.danger === danger) && (!q || w.title.toLowerCase().includes(q.toLowerCase()) || w.code.toLowerCase().includes(q.toLowerCase()))), [wfs, status, danger, q]);
   const running = search.run ? wfs.find((w) => w.id === search.run) : undefined;
@@ -107,7 +109,7 @@ function WorkflowsPage() {
             </Card>
           </>
         )}
-        {tab === "incoming" && <RequestList requests={reqs.filter((r) => r.direction === "incoming")} loading={requests.isLoading} onReview={setReview} />}
+        {tab === "incoming" && <RequestList requests={reqs.filter(waitsHere)} loading={requests.isLoading} onReview={setReview} />}
         {tab === "outgoing" && <RequestList requests={reqs.filter((r) => r.direction === "outgoing")} loading={requests.isLoading} />}
         {tab === "history" && <RequestList requests={reqs.filter((r) => r.status !== "pending")} loading={requests.isLoading} />}
       </div>
@@ -118,6 +120,7 @@ function WorkflowsPage() {
 }
 
 function WorkflowRow({ w, last, onRun }: { w: Workflow; last: boolean; onRun: () => void }) {
+  const setStatus = useSetWorkflowStatus();
   const d = DANGER[w.danger];
   const RI = RESOURCE_KIND_ICON[w.resourceType];
   return (
@@ -134,6 +137,8 @@ function WorkflowRow({ w, last, onRun }: { w: Workflow; last: boolean; onRun: ()
       </div>
       <span className="flex items-center gap-1.5 text-meta text-muted-foreground"><UsersThreeIcon size={14} />{w.roles.length === 1 ? w.roles[0] : `${w.roles.length} roles`}</span>
       <span className="flex w-20 items-center gap-1.5 text-meta text-muted-foreground"><LightningIcon size={14} />{w.runs ? `${w.runs} run${w.runs > 1 ? "s" : ""}` : "—"}</span>
+      {w.own && w.status === "active" && <Button size="sm" variant="ghost" icon={ArchiveIcon} isDisabled={setStatus.isPending} onPress={() => setStatus.mutate({ id: w.id, status: "archived" })}>Archive</Button>}
+      {w.own && w.status === "archived" && <Button size="sm" variant="ghost" icon={ArrowCounterClockwiseIcon} isDisabled={setStatus.isPending} onPress={() => setStatus.mutate({ id: w.id, status: "active" })}>Restore</Button>}
       {w.status === "active" ? (
         <Button size="sm" icon={PlayIcon} onPress={onRun}>Execute</Button>
       ) : (
@@ -178,8 +183,13 @@ function Inbox({ requests, onReview }: { requests: NetworkRequest[]; onReview: (
   );
 }
 
+/** Runs this hospital must answer: sent by another hospital, or internal ones launched here. */
+const waitsHere = (r: NetworkRequest) => r.direction === "incoming" || r.internal;
+
 function RequestList({ requests, loading, onReview }: { requests: NetworkRequest[]; loading: boolean; onReview?: (r: NetworkRequest) => void }) {
-  const { data: hospitals = [] } = useHospitals();
+  const { data: hospitals = [] } = useNetworkHospitals();
+  const fulfil = useFulfilRequest();
+  const [logOf, setLogOf] = useState<NetworkRequest | null>(null);
   const name = (id: string) => hospitals.find((h) => h.id === id)?.name ?? id;
   if (loading) return <Card className="p-6"><SkeletonLines lines={6} /></Card>;
   if (!requests.length) return <Card><EmptyState icon={FlowArrowIcon} title="Nothing yet" description="Requests between hospitals show up here with their status." /></Card>;
@@ -193,14 +203,17 @@ function RequestList({ requests, loading, onReview }: { requests: NetworkRequest
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-body-strong">{r.title}</span>
               <span className="truncate text-meta text-faint-foreground">
-                {r.direction === "incoming" ? `From ${name(r.fromHospitalId)}` : `To ${r.toHospitalIds.map(name).join(", ")}`} · {ago(r.createdAt)}{r.responder ? ` · answered by ${r.responder}` : ""}
+                {r.direction === "incoming" ? `From ${name(r.fromHospitalId)}` : r.internal && !r.toHospitalIds.length ? "Inside this hospital" : `To ${[...(r.internal ? ["this hospital"] : []), ...r.toHospitalIds.map(name)].join(", ")}`} · {ago(r.createdAt)}{r.responder ? ` · answered by ${r.responder}` : ""}{r.note ? ` · “${r.note}”` : ""}
               </span>
             </span>
             <StatusDot tone={st.tone} pulse={r.status === "pending"}>{st.label}</StatusDot>
             {onReview && r.status === "pending" && <Button size="sm" variant="primary" onPress={() => onReview(r)}>Review</Button>}
+            {r.direction === "outgoing" && r.status === "accepted" && <Button size="sm" onPress={() => fulfil.mutate(r.id)} isDisabled={fulfil.isPending}>Mark fulfilled</Button>}
+            <Button size="sm" variant="ghost" icon={ListBulletsIcon} onPress={() => setLogOf(r)}>Log</Button>
           </div>
         );
       })}
+      {logOf && <RunLogDrawer request={logOf} onClose={() => setLogOf(null)} />}
     </Card>
   );
 }

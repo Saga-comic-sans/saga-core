@@ -141,6 +141,8 @@ services:
       NATS_URL: "tls://nats.node-a.saga:4222"
       NATS_USERS_FILE: /nats-users/users.conf
       PD_ADDR: "pd.node-a.saga:7000"
+      STREAM_MAX_AGE: "${STREAM_MAX_AGE:-720h}"
+      RETENTION_CHECK_INTERVAL: "${RETENTION_CHECK_INTERVAL:-1m}"
       TLS_CERT_FILE: /certs/grpc.chain.crt
       TLS_KEY_FILE: /certs/grpc.key
       TLS_ROOT_FILE: /certs/root.crt
@@ -297,6 +299,8 @@ services:
       NATS_URL: "tls://nats.node-b.saga:4222"
       NATS_USERS_FILE: /nats-users/users.conf
       PD_ADDR: "pd.node-b.saga:7000"
+      STREAM_MAX_AGE: "${STREAM_MAX_AGE:-720h}"
+      RETENTION_CHECK_INTERVAL: "${RETENTION_CHECK_INTERVAL:-1m}"
       TLS_CERT_FILE: /certs/grpc.chain.crt
       TLS_KEY_FILE: /certs/grpc.key
       TLS_ROOT_FILE: /certs/root.crt
@@ -453,6 +457,8 @@ services:
       NATS_URL: "tls://nats.node-c.saga:4222"
       NATS_USERS_FILE: /nats-users/users.conf
       PD_ADDR: "pd.node-c.saga:7000"
+      STREAM_MAX_AGE: "${STREAM_MAX_AGE:-720h}"
+      RETENTION_CHECK_INTERVAL: "${RETENTION_CHECK_INTERVAL:-1m}"
       TLS_CERT_FILE: /certs/grpc.chain.crt
       TLS_KEY_FILE: /certs/grpc.key
       TLS_ROOT_FILE: /certs/root.crt

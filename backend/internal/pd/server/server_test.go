@@ -23,6 +23,7 @@ import (
 
 	pdv1 "github.com/hikiuzrx/saga/gen/pd/v1"
 	"github.com/hikiuzrx/saga/internal/pd/fsm"
+	"github.com/hikiuzrx/saga/internal/pd/raftnode"
 	"github.com/hikiuzrx/saga/internal/pd/server"
 	"github.com/hikiuzrx/saga/internal/pd/transport"
 	"github.com/hikiuzrx/saga/internal/platform/config"
@@ -586,4 +587,107 @@ func TestRestartUpdatesOwnAddresses(t *testing.T) {
 		m, _ := a.member("node-b")
 		return m.BackupAddr == "backup.node-b.saga:9443"
 	})
+}
+
+func TestReadmitWithNewIntermediate(t *testing.T) {
+	c := newCluster(t)
+	a, b, _ := c.threeVoters()
+	old, _ := a.member("node-b")
+	if code, body := c.adminPost(a, "/members/node-b/revoke-intermediate", ""); code != http.StatusOK {
+		t.Fatalf("revoke-intermediate: %d %s", code, body)
+	}
+	if who, ok := a.srv.FSM().Revoked(old.CAFingerprint); !ok || who != "node-b" {
+		t.Fatal("old intermediate not revoked")
+	}
+	if m, _ := a.member("node-b"); m.Status != fsm.StatusApproved {
+		t.Fatalf("member status %s, want approved (only the intermediate is revoked)", m.Status)
+	}
+	b.stop()
+	_ = os.RemoveAll(b.dataDir)
+	b.dataDir = t.TempDir()
+	b.tls = c.root.pdCert(t, "node-b")
+	b.seeds = []config.Seed{{NodeID: "node-a", Addr: a.addr}}
+	b.mustStart()
+	eventually(t, "node-b re-admitted with its new intermediate", func() bool {
+		m, _ := a.member("node-b")
+		return m.CAFingerprint != old.CAFingerprint && m.Status == fsm.StatusApproved && slices.Contains(c.learners(a), "node-b")
+	})
+	if code, body := c.adminPost(a, "/members/node-b/promote", ""); code != http.StatusOK {
+		t.Fatalf("promote back: %d %s", code, body)
+	}
+	eventually(t, "3 voters again", func() bool { return len(c.voters(a)) == 3 })
+	eventually(t, "node-b caught up", func() bool { return b.srv.Node().Applied() >= a.srv.Node().Applied()-1 })
+	time.Sleep(time.Second)
+	eventually(t, "re-admitted node-b keeps renewing its lease", func() bool {
+		m, _ := a.member("node-b")
+		return m.LeaseExpiresUnixMs > time.Now().Add(200*time.Millisecond).UnixMilli()
+	})
+}
+
+func TestQuorumLossRecovery(t *testing.T) {
+	c := newCluster(t)
+	a, b, cc := c.threeVoters()
+	r := c.add("node-r", false, "node-a").mustStart()
+	eventually(t, "node-r member", func() bool { _, ok := a.member("node-r"); return ok })
+	if code, body := c.adminPost(a, "/members/node-r/revoke", ""); code != http.StatusOK {
+		t.Fatalf("revoke: %d %s", code, body)
+	}
+	revokedFP := func() string { m, _ := a.member("node-r"); return m.CAFingerprint }()
+	r.stop()
+	before, _ := a.srv.FSM().Members()
+
+	for _, p := range []*pd{a, b, cc} {
+		p.stop()
+	}
+	for _, p := range []*pd{b, cc} {
+		_ = os.RemoveAll(p.dataDir)
+		p.dataDir = t.TempDir()
+	}
+	cfg := a.config()
+	rep, err := raftnode.ForceSoleVoter(context.Background(), raftnode.Config{
+		NodeID: a.id, DataDir: a.dataDir, TickInterval: cfg.Tick, HeartbeatTick: cfg.HeartbeatTick, ElectionTick: cfg.ElectionTick, Logger: cfg.Logger,
+	})
+	if err != nil || rep.OldVoters != 3 {
+		t.Fatalf("recover: %+v %v", rep, err)
+	}
+	a.boot = false
+	a.mustStart()
+	eventually(t, "node-a leads alone", func() bool { return a.isLeader() && slices.Equal(c.voters(a), []string{"node-a"}) })
+	after, _ := a.srv.FSM().Members()
+	if len(after) != len(before) {
+		t.Fatalf("members %d -> %d", len(before), len(after))
+	}
+	if who, ok := a.srv.FSM().Revoked(revokedFP); !ok || who != "node-r" {
+		t.Fatal("revocation list lost")
+	}
+	for _, p := range []*pd{b, cc} {
+		p.seeds = []config.Seed{{NodeID: "node-a", Addr: a.addr}}
+		p.mustStart()
+	}
+	eventually(t, "node-b and node-c rejoin as learners", func() bool { return len(c.learners(a)) >= 2 })
+	if code, body := c.adminPost(a, "/members/node-b/promote?with=node-c", ""); code != http.StatusOK {
+		t.Fatalf("promote: %d %s", code, body)
+	}
+	eventually(t, "3 voters again", func() bool { return len(c.voters(a)) == 3 })
+	set := func() error {
+		n := a.srv.Node()
+		cmd, _ := fsm.NewSetConfig("after-recovery", "1")
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, err := n.Propose(ctx, cmd)
+		return err
+	}
+	var err2 error
+	for i := 0; i < 5; i++ {
+		if err2 = set(); err2 == nil {
+			break
+		}
+	}
+	if err2 != nil {
+		for _, p := range []*pd{a, b, cc} {
+			st := p.srv.Node().Status()
+			t.Logf("%s role=%s leader=%x applied=%d commit=%d", p.id, st.Role, st.Leader, st.Applied, st.Commit)
+		}
+		t.Fatalf("write after recovery: %v", err2)
+	}
 }

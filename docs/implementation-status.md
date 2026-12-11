@@ -123,6 +123,9 @@ this section wins.
 
 | Item | Status | Evidence |
 |---|---|---|
+| Recovery: certificate-only revoke, re-admission, saga-restore, recover script | **Done** (#32) | PD `revoke-intermediate` and same-id re-admission; `cmd/saga-restore` (verified chain selection across replicas, PD placement with a member-file fallback, PITR, dry-run); `deploy/recovery/recover.sh`. See [recovery.md](recovery.md). |
+| Restore, decommission and PD quorum-loss drills | **Done** (#32) | `deploy/recovery/drill-*.sh`, run by `backend/test/chaos/backup_test.go`; `pd recover`. |
+| Retention alerts, expired sends | **Done** (#32) | `natsio.Retention`, `outbox_sends`/`outbox_expired` (migration 00021), `/healthz` `retention`. |
 | Ownership enforcement + transfer, decommission, sagas | **Missing** | `home_peer_id` columns exist; no enforcement code. `internal/node/workflow/doc.go` only. `workflows`/`workflow_runs` tables are for clinical workflows (UI feature), not sagas. |
 | Backups | **Done** (#31) | `cmd/backup` (`saga-backup push` as `archive_command`, agent), `internal/backup` (queue, age encryption, `sigs` signatures, rendezvous placement, `backup/v1` with receiver checks, W safety, re-replication, retention, quotas), PD `ReportBackup` and `backup.*` settings. Unit and in-process tests in `internal/backup`, chaos tests `backend/test/chaos/backup_test.go`. Restore: recovery issue. See [backups.md](backups.md). |
 | Anti-entropy, PD quorum-loss runbook | **Missing** | Not found. |

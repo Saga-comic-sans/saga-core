@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://saga.local/events/v1/run.created.schema.json",
+  "title": "run.created data",
+  "description": "A workflow launched. Sent to the run's targets; carries the definition so a target can store it.",
+  "type": "object",
+  "required": [
+    "run",
+    "workflow"
+  ],
+  "properties": {
+    "run": {
+      "type": "object",
+      "required": [
+        "id",
+        "workflowVersion",
+        "to",
+        "title",
+        "danger",
+        "values",
+        "dueAt",
+        "createdAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "workflowVersion": {
+          "type": "integer"
+        },
+        "to": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^node-[a-z0-9]+$"
+          }
+        },
+        "title": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "danger": {
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        "values": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "dueAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "workflow": {
+      "$ref": "https://saga.local/events/v1/workflow.published.schema.json"
+    }
+  }
+}

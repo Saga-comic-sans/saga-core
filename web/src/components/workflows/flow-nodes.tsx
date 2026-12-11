@@ -1,9 +1,9 @@
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { BellIcon, BroadcastIcon, CheckCircleIcon, CheckIcon, DotsThreeIcon, LightningIcon, ListBulletsIcon, PackageIcon, TreeStructureIcon, UserCheckIcon, WarningOctagonIcon, XIcon, type Icon } from "@phosphor-icons/react";
+import { BellIcon, BroadcastIcon, GearSixIcon, CheckCircleIcon, CheckIcon, DotsThreeIcon, LightningIcon, ListBulletsIcon, PackageIcon, TreeStructureIcon, UserCheckIcon, WarningOctagonIcon, XIcon, type Icon } from "@phosphor-icons/react";
 import { Chip } from "@/components/ui/badges";
 import { DANGER, RESOURCE_KIND_ICON, targetsLabel } from "@/lib/workflows";
 import { cx } from "@/lib/cx";
-import type { FlowNode, Workflow } from "@/mocks/types";
+import type { FlowNode, Workflow } from "@/features/workflows";
 import { TYPE_ICON } from "@/shared/lib/field-type-icon";
 
 export const NODE_META: Record<FlowNode["kind"], { label: string; title: string; icon: Icon }> = {
@@ -16,6 +16,7 @@ export const NODE_META: Record<FlowNode["kind"], { label: string; title: string;
   approval: { label: "Approval", title: "Approval", icon: CheckCircleIcon },
   notify: { label: "Notify", title: "Notify", icon: BellIcon },
   response: { label: "On response", title: "Answer", icon: TreeStructureIcon },
+  action: { label: "Steps", title: "Change data", icon: GearSixIcon },
 };
 
 export type FlowData = { kind: FlowNode["kind"]; wf: Workflow };
@@ -89,7 +90,7 @@ function Body({ kind, wf }: FlowData) {
               <span key={l} className={cx("flex-1 rounded-[5px] py-1 text-center", (l === "All" ? wf.targets === "all" : l === "Chosen" ? wf.targets !== "all" : false) && "bg-card text-foreground shadow-field")}>{l}</span>
             ))}
           </div>
-          <p>{targetsLabel(wf)} · first {wf.maxResponders} to accept respond</p>
+          <p>{wf.scope === "internal" ? "This hospital only" : `${targetsLabel(wf)}${wf.scope === "both" ? " + this hospital" : ""}`} · first {wf.maxResponders} to accept respond</p>
         </>
       );
     case "danger":
@@ -112,6 +113,14 @@ function Body({ kind, wf }: FlowData) {
           <li className="flex items-start gap-2"><XIcon size={13} className="mt-0.5" />Declined → ask the next hospital</li>
         </ul>
       );
+    case "action":
+      return wf.actions.length ? (
+        <ul className="flex flex-col gap-1.5">
+          {wf.actions.map((a) => (
+            <li key={a.id} className="flex items-start gap-2"><GearSixIcon size={13} className="mt-0.5" /><span className="truncate">On {a.on} · {a.kind}{a.op ? ` ${a.op}` : ""} {a.resource ?? a.table ?? a.role ?? ""}</span></li>
+          ))}
+        </ul>
+      ) : <p>No step yet: add one in the panel.</p>;
     default:
       return <p>Configure in the panel.</p>;
   }

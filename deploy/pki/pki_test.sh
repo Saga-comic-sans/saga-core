@@ -130,6 +130,14 @@ if command -v age-keygen >/dev/null 2>&1 || command -v go >/dev/null 2>&1; then
   [[ "$(cat "$WIRE/again.pub")" == "$first" ]] && ok "backup-key reuses an existing key" || bad "backup-key replaced the key without --force"
 fi
 
+if command -v age-keygen >/dev/null 2>&1 || command -v go >/dev/null 2>&1; then
+  key_before=$(cat "$OFF/backup-node-y.key")
+  node_side node-csr node-y --force >/dev/null
+  offline_side sign-node node-y "$NODE/node-y/ca.csr" --yes --force --out "$WIRE/node-y-readmit.tar" >/dev/null
+  [[ "$(cat "$OFF/backup-node-y.key")" == "$key_before" ]] && ok "re-signing a node keeps its backup key" || bad "re-signing replaced the backup key"
+  tar -xOf "$WIRE/node-y-readmit.tar" backup.pub | grep -q '^age1' && ok "re-admission bundle carries the backup public key" || bad "re-admission bundle backup.pub"
+fi
+
 echo "5. dev make targets"
 DEV="$TMP/dev-out"
 make -s -C "$REPO" certs PKI_OUT="$DEV" >/dev/null 2>&1 && ok "make certs" || bad "make certs"

@@ -186,6 +186,18 @@ type Outbox struct {
 	PublishedAt   pgtype.Timestamptz
 }
 
+type OutboxExpired struct {
+	EventID   uuid.UUID
+	Peer      string
+	ExpiredAt time.Time
+}
+
+type OutboxSend struct {
+	EventID   uuid.UUID
+	Target    string
+	StreamSeq int64
+}
+
 type OwnershipTransfer struct {
 	PdIndex   int64
 	FromNode  string
@@ -336,6 +348,16 @@ type Role struct {
 	CreatedAt   time.Time
 }
 
+type RunEvent struct {
+	ID       uuid.UUID
+	RunID    uuid.UUID
+	At       time.Time
+	Kind     string
+	Hospital string
+	Actor    string
+	Message  string
+}
+
 type RunResponse struct {
 	RunID      uuid.UUID
 	PeerID     uuid.UUID
@@ -461,6 +483,8 @@ type Workflow struct {
 	UpdatedAt        time.Time
 	OriginPeerID     pgtype.UUID
 	Version          int64
+	Scope            string
+	Actions          []byte
 }
 
 type WorkflowRun struct {
@@ -483,4 +507,6 @@ type WorkflowRun struct {
 	Hlc             int64
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	WaitingPeerIds  []uuid.UUID
+	Internal        bool
 }
