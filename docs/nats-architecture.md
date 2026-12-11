@@ -231,7 +231,8 @@ minority and unable to write, which violates the offline requirement.
 
 ## Open questions
 
-Mismatches between this design and the repo at `d9f51b6`:
+Mismatches between this design and the repo (see also
+[ADR-005](adr/005-no-replicas-targeted-sends.md)):
 
 1. **Dev stack runs the hub alternative.**
    - `deploy/nats/hub.conf` and `leaf.conf` exist.
@@ -239,32 +240,24 @@ Mismatches between this design and the repo at `d9f51b6`:
    - The Makefile has `hub-stop`/`hub-start`, and the dev PKI issues a
      `nats-hub` cert.
    - There are no per-pair networks and no NATS links between nodes.
-2. **Node ID format.**
-   - Config and compose use `HOSPITAL_ID=hospital_a`, not `NODE_ID=node-a`.
-   - JetStream domains are `hospital_a`, etc.
-   - The demo seeder writes `peers.node_id` values like `node-03`.
-   - Certificates use `node-a`, `nats-a`.
-3. **No `PEERS` config.** Peers come only from the demo seeder
-   (`backend/internal/node/seed/platform.go`).
+2. **JetStream domains.** Config, compose, `peers` and certificates use
+   `node-a`, but the dev NATS leaves still run in domains `hospital_a`, etc.
+   They change with the topology.
+3. **`PEERS` addresses are not dialled yet.** `PEERS` fills `peers` at
+   startup (`store.SyncPeers`); nothing connects to `grpc_addr` or `nats_url`
+   until the NATS publisher, peer consumers and gRPC services exist.
 4. **Streams, subjects, consumers, `verify_and_map`.** None exist in configs
    or Go code. The node only opens a NATS client connection
    (`backend/cmd/node/main.go`).
-5. **`inbox` columns.** `inbox` has `origin_peer`, not `origin_peer_id`. Owned
-   tables have no `origin_peer_id` column to record the sender of received data
-   (`backend/db/migrations/00001_platform.sql`).
-6. **Replica columns in the schema.** The following carry replica-era columns,
-   and `00003` comments `last_synced_at` as "replicas only":
-   - `patients`, `resources`, `workflows`: `last_synced_at` and `version`;
-   - `record_versions`: `last_synced_at` and `sync_state` with a
-     `'replicated'` value.
-
-   The `home_peer_id` and `version` columns were meant for cross-node version
-   checks, which this design drops.
-7. **`peers` table extras.**
-   - `is_coordinator` implies a coordinator.
-   - `status`, `latency_ms`, `sync_progress` and `last_sync_at` describe sync
-     state that PD leases and consumer lag would own.
-   - `node_settings.sync_interval_sec` implies periodic sync.
+5. **`inbox.origin_peer`.** The business tables now use `origin_peer_id`; the
+   inbox column keeps its name `origin_peer` (the inbox was left unchanged).
+6. **`peers` display and sync columns.** `status`, `latency_ms`,
+   `sync_progress`, `last_sync_at` and the capacity columns are demo data
+   (`profile_is_demo` for other nodes), to be replaced by PD leases, consumer
+   lag and gRPC requests.
+7. **`workflow_runs` across nodes.** A run received from another node
+   references `workflows(id)`, a row that only exists on the defining node.
+   Decide how received runs refer to their workflow before runs are sent.
 8. **Permission updates on membership change.** Users defined in the NATS
    config file change only on a config reload. The choice is between config
    reload and auth callout, and it is not decided.

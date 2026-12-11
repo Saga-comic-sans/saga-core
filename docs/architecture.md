@@ -40,6 +40,9 @@ design documents:
     online. The receiver stores the data as its own, with `origin_peer_id` set
     to the sender.
 - **Node IDs** are `node-a`, `node-b`, `node-c` everywhere (config `NODE_ID`).
+- **Membership:** `peers` is a local projection: this node from `NODE_ID`, the
+  others from the static `PEERS` config (PD later). No coordinator node. See
+  [ADR-005](adr/005-no-replicas-targeted-sends.md).
 - **UUIDv7 ids.** Time-ordered, generated anywhere without coordination.
 - **Self-describing events.** Every event carries `event_id`, `origin`,
   `aggregate`, `aggregate_id`, `version`, `hlc` (Hybrid Logical Clock),
@@ -307,7 +310,8 @@ Other targets: `make certs`, `make gen` (sqlc and buf through Docker images),
 | Dev NATS: leaf per hospital + hub (alternative design) | Implemented | JetStream domains, mTLS leafnode links, 5 s pings; to be replaced |
 | Standalone NATS per node, direct mTLS links, `verify_and_map` | Planned | — |
 | Stream `OUT_<NODE>`, targeted subjects, `to-<self>` consumers | Planned | — |
-| `NODE_ID`, `PEERS` config | Planned | Config uses `HOSPITAL_ID` |
+| `NODE_ID`, `PEERS` config | Implemented | `internal/platform/config`; `store.SyncPeers` fills `peers` at startup; addresses not dialled yet |
+| No-replica schema (`origin_peer_id`, local `version`) | Implemented | Migration `00010`, [ADR-005](adr/005-no-replicas-targeted-sends.md) |
 | Postgres + goose migrate | Scaffolded | Runs, no migrations yet |
 | sqlc | Scaffolded | Config only, no queries |
 | node | Scaffolded | `/healthz` with DB and NATS status |
