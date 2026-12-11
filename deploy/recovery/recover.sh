@@ -22,6 +22,9 @@ if [[ "$(member_field "$NODE" voter)" != True ]] && [[ "$(curl -fsS localhost:70
 fi
 own_pd_lists_self() { curl -fsS "localhost:708$P/members" | json_get "[m for m in d['members'] if m['node_id'] == '$NODE' and m['status'] == 'approved'][0]['node_id']"; }
 wait_for "$NODE's own PD has the cluster state, including its placement" 120 own_pd_lists_self
+placement_known() { curl -fsS "localhost:708$P/backups" | json_get "d['backups']['$NODE']['replicas']"; }
+wait_for "$NODE's own PD knows its backup placement" 60 placement_known
+say "   placement from PD: $(placement_known)"
 
 say "step 5: restore $NODE's database from its replicas"
 [[ -z "$(docker run --rm -v "saga_pg-$H:/d" alpine:3.22 ls -A /d 2>/dev/null)" ]] || die "saga_pg-$H is not empty; recover restores into an empty volume"

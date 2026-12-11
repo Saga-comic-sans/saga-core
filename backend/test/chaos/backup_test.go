@@ -5,8 +5,11 @@ package chaos
 import (
 	stdjson "encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -275,4 +278,96 @@ func TestPDQuorumLossDrill(t *testing.T) {
 	<-done
 	mustf(t, pingErr == nil, "%v", pingErr)
 	pdLeader(t, 60*time.Second)
+}
+
+func restoreInto(t *testing.T, node, volume string, args ...string) string {
+	t.Helper()
+	h := node[5:]
+	_ = exec.Command("docker", "volume", "rm", "-f", volume).Run()
+	t.Cleanup(func() { _ = exec.Command("docker", "volume", "rm", "-f", volume).Run() })
+	key, err := os.Open(filepath.Join(pki, "offline", "backup-"+node+".key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer key.Close()
+	full := append([]string{"compose", "-f", "deploy/compose/docker-compose.yml", "run", "--rm", "--no-deps", "-T", "--entrypoint", "saga-restore",
+		"-v", volume + ":/var/lib/postgresql/data"}, []string{}...)
+	full = append(full, "-v", membersFile()+":/tmp/members.json:ro", "backup-"+h,
+		"--node", node, "--cert", "/certs/backup.chain.crt", "--key", "/certs/backup.key", "--root", "/certs/root.crt", "--identity", "-")
+	full = append(full, args...)
+	cmd := exec.Command("docker", full...)
+	cmd.Dir, cmd.Stdin = repoRoot, key
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("saga-restore: %v\n%s", err, out)
+	}
+	return string(out)
+}
+
+func queryVolume(t *testing.T, volume, sql string) string {
+	t.Helper()
+	name := "saga-restore-check"
+	_ = exec.Command("docker", "rm", "-f", name).Run()
+	docker(t, "run", "-d", "--name", name, "-v", volume+":/var/lib/postgresql/data", "saga/backup:dev", "postgres")
+	defer exec.Command("docker", "rm", "-f", name).Run()
+	var out []byte
+	eventually(t, 60*time.Second, "restored postgres answers", func() bool {
+		var err error
+		out, err = exec.Command("docker", "exec", name, "psql", "-U", "saga", "-d", "saga", "-tAc", sql).Output()
+		return err == nil
+	})
+	return strings.TrimSpace(string(out))
+}
+
+func backupSafe(t *testing.T, node string) {
+	t.Helper()
+	time.Sleep(3 * time.Second)
+	eventually(t, 120*time.Second, node+" backups safe", func() bool {
+		h, err := readBackupHealth(node)
+		return err == nil && h.Backup.QueueSize == 0
+	})
+}
+
+// R6 + R7. Restore with PD unreachable (member list file) and point-in-time restore.
+func TestRestoreFallbackAndPointInTime(t *testing.T) {
+	waitHealthy(t)
+	psql(t, "node-c", "CREATE TABLE IF NOT EXISTS pitr(id int, phase text)")
+	psql(t, "node-c", "TRUNCATE pitr; INSERT INTO pitr SELECT g, 'before' FROM generate_series(1, 50) g")
+	target := psql(t, "node-c", "SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') || '+00'")
+	time.Sleep(2 * time.Second)
+	psql(t, "node-c", "INSERT INTO pitr SELECT g, 'after' FROM generate_series(51, 80) g")
+	psql(t, "node-c", "SELECT pg_switch_wal()")
+	backupSafe(t, "node-c")
+
+	res, err := http.Get("http://localhost:7083/members")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if err := os.WriteFile(membersFile(), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := restoreInto(t, "node-c", "saga-restore-fallback", "--pd", "http://pd.unreachable.invalid:7080", "--members", "/tmp/members.json")
+	mustf(t, strings.Contains(out, `"members_from":"file"`), "placement did not come from the member file:\n%s", out)
+	mustf(t, queryVolume(t, "saga-restore-fallback", "SELECT count(*) FROM pitr") == "80", "fallback restore lost rows")
+
+	restoreInto(t, "node-c", "saga-restore-pitr", "--pd", "http://pd.node-c.saga:7080", "--target-time", target)
+	got := queryVolume(t, "saga-restore-pitr", "SELECT phase || ':' || count(*) FROM pitr GROUP BY phase ORDER BY phase")
+	mustf(t, got == "before:50", "point-in-time restore to %s gave %q, want only the 50 rows written before", target, got)
+}
+
+func membersFile() string {
+	p, _ := filepath.Abs(filepath.Join(repoRoot, "backend", "bin", "saga-members.json"))
+	_ = os.MkdirAll(filepath.Dir(p), 0o755)
+	return p
+}
+
+// R2 + R9. Restore drill: destroy node-b, revoke and re-admit it, PD rejoins with Postgres stopped and
+// knows the placement, restore, compare data, ping from node-a.
+func TestRestoreDrill(t *testing.T) {
+	ensurePDVoters(t)
+	waitHealthy(t)
+	runScript(t, "drill-restore.sh", "node-b")
+	waitHealthy(t)
 }
