@@ -33,6 +33,7 @@ Offline side (root key, age private keys; --offline-dir):
   pki.sh sign-node <node> <ca.csr>       sign a node CSR -> <node>-admission.tar
   pki.sh offline-list                    nodes signed by this root (issued.json)
   pki.sh new-admin <name>                admin client cert spiffe://saga/admin/<name>
+  pki.sh backup-key <node>               age key pair for an admitted node (private key stays offline)
 Node side (intermediate key, service keys; --node-dir):
   pki.sh node-csr <node>                 intermediate key + CSR, prints its fingerprint
   pki.sh node-install <node> <bundle>    verify and install an admission bundle
@@ -153,6 +154,44 @@ write_seeds() {
   [[ $first -eq 0 ]] || die "no seeds given"
 }
 
+AGE_VERSION=v1.4.0
+
+have_age_keygen() { command -v age-keygen >/dev/null 2>&1 || command -v go >/dev/null 2>&1; }
+
+age_keygen() {
+  if command -v age-keygen >/dev/null 2>&1; then
+    age-keygen "$@"
+  else
+    GOFLAGS=-mod=mod go run "filippo.io/age/cmd/age-keygen@$AGE_VERSION" "$@"
+  fi
+}
+
+new_age_key() {
+  (umask 077 && age_keygen -o "$1" 2>/dev/null)
+  chmod 600 "$1"
+}
+
+backup_key() {
+  local node=${1:-}
+  check_node "$node"
+  [[ -d "$OFFLINE_DIR" ]] || die "no offline dir $OFFLINE_DIR"
+  have_age_keygen || die "neither age-keygen nor go is installed"
+  local key="$OFFLINE_DIR/backup-$node.key"
+  if [[ -f "$key" && -z "$FORCE" ]]; then
+    echo "pki: $node already has a backup key; reusing it (--force makes a new one)"
+  else
+    rm -f "$key"
+    new_age_key "$key"
+  fi
+  local out=${BUNDLE_OUT:-$OFFLINE_DIR/$node-backup.pub}
+  age_keygen -y "$key" > "$out"
+  echo "backup: $node public key $out (private key stays in $key)"
+  if dev_layout && [[ -d "$NODE_DIR/$node" ]]; then
+    cp "$out" "$NODE_DIR/$node/backup.pub"
+    echo "dev:    copied to $NODE_DIR/$node/backup.pub"
+  fi
+}
+
 require_root() {
   [[ -f "$OFFLINE_DIR/root.key" ]] || die "no root key in $OFFLINE_DIR: run 'pki.sh init-root' on the offline machine"
   if [[ ! -f "$OFFLINE_DIR/root.crt" ]]; then
@@ -256,15 +295,14 @@ EOF
   cp "$OFFLINE_DIR/root.crt" "$work/root.crt"
 
   local backup_key=false files=(ca.crt root.crt manifest.json)
-  if command -v age-keygen >/dev/null 2>&1; then
+  if have_age_keygen; then
     rm -f "$OFFLINE_DIR/backup-$node.key"
-    (umask 077 && age-keygen -o "$OFFLINE_DIR/backup-$node.key" 2>/dev/null)
-    chmod 600 "$OFFLINE_DIR/backup-$node.key"
-    age-keygen -y "$OFFLINE_DIR/backup-$node.key" > "$work/backup.pub"
+    new_age_key "$OFFLINE_DIR/backup-$node.key"
+    age_keygen -y "$OFFLINE_DIR/backup-$node.key" > "$work/backup.pub"
     backup_key=true
     files+=(backup.pub)
   else
-    echo "pki: age-keygen not found: no backup encryption key for $node."
+    echo "pki: neither age-keygen nor go found: no backup encryption key for $node."
     echo "     Install age (https://age-encryption.org) and run sign-node again with --force."
   fi
 
@@ -514,5 +552,6 @@ case "$cmd" in
   list)         list ;;
   new-node)     new_node "${1:-}" ;;
   new-admin)    new_admin "${1:-}" ;;
+  backup-key)   backup_key "${1:-}" ;;
   *)            usage; exit 1 ;;
 esac
