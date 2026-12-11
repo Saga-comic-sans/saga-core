@@ -230,3 +230,21 @@ func TestWatcherRevocation(t *testing.T) {
 		t.Fatalf("node-b rejected: %v", err)
 	}
 }
+
+func TestWatcherNoQuorumKeepsCache(t *testing.T) {
+	w := NewWatcher(WatcherConfig{Self: "node-a"})
+	good := snap(member("node-a", StatusApproved, false), member("node-b", StatusApproved, false))
+	good.AppliedIndex = 10
+	w.apply(good)
+	stale := snap(member("node-a", StatusApproved, false))
+	stale.AppliedIndex = 11
+	w.noQuorum(stale)
+	got, _ := w.Snapshot()
+	if st := w.State(); st.Source != SourceCache || got.AppliedIndex != 10 {
+		t.Fatalf("no quorum: source %s, applied %d; want cache at 10", st.Source, got.AppliedIndex)
+	}
+	w.apply(stale)
+	if w.State().Source != SourcePD {
+		t.Fatal("quorum back: source should be pd")
+	}
+}

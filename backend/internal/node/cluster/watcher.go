@@ -156,6 +156,10 @@ func (w *Watcher) watch(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		if !r.GetHasLeader() {
+			w.noQuorum(FromProto(r, w.cfg.Now()))
+			continue
+		}
 		w.apply(FromProto(r, w.cfg.Now()))
 	}
 }
@@ -173,6 +177,25 @@ func (w *Watcher) apply(s Snapshot) {
 	if first {
 		w.log.Info("cluster: watching pd", "members", len(s.Members), "applied_index", s.AppliedIndex)
 	}
+	w.changed(s)
+}
+
+func (w *Watcher) noQuorum(s Snapshot) {
+	w.mu.Lock()
+	had := w.has
+	if had {
+		if w.source != SourceCache {
+			w.log.Warn("cluster: pd has no quorum, using the cached membership", "cached_applied_index", w.snap.AppliedIndex)
+		}
+		w.source, w.lastErr = SourceCache, "pd has no quorum"
+	}
+	w.mu.Unlock()
+	if had {
+		return
+	}
+	w.mu.Lock()
+	w.snap, w.has, w.source, w.lastErr = s, true, SourceCache, "pd has no quorum"
+	w.mu.Unlock()
 	w.changed(s)
 }
 

@@ -132,4 +132,5 @@ message WatchResponse {
   repeated Revocation revoked = 2;
   repeated Transfer transfers = 3;
   uint64 applied_index = 4;
+  bool has_leader = 5;
 }

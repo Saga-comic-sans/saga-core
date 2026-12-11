@@ -49,6 +49,9 @@ func (s *Server) Snapshot() *pdv1.WatchResponse {
 	ms, idx := s.fsm.Members()
 	now := s.cfg.Now()
 	out := &pdv1.WatchResponse{AppliedIndex: idx}
+	if n := s.Node(); n != nil {
+		out.HasLeader = n.Leader() != 0
+	}
 	for _, m := range ms {
 		out.Members = append(out.Members, api.MemberProto(m, now))
 	}

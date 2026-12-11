@@ -1192,6 +1192,7 @@ type WatchResponse struct {
 	Revoked       []*Revocation          `protobuf:"bytes,2,rep,name=revoked,proto3" json:"revoked,omitempty"`
 	Transfers     []*Transfer            `protobuf:"bytes,3,rep,name=transfers,proto3" json:"transfers,omitempty"`
 	AppliedIndex  uint64                 `protobuf:"varint,4,opt,name=applied_index,json=appliedIndex,proto3" json:"applied_index,omitempty"`
+	HasLeader     bool                   `protobuf:"varint,5,opt,name=has_leader,json=hasLeader,proto3" json:"has_leader,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1252,6 +1253,13 @@ func (x *WatchResponse) GetAppliedIndex() uint64 {
 		return x.AppliedIndex
 	}
 	return 0
+}
+
+func (x *WatchResponse) GetHasLeader() bool {
+	if x != nil {
+		return x.HasLeader
+	}
+	return false
 }
 
 var File_pd_v1_health_proto protoreflect.FileDescriptor
@@ -1338,12 +1346,14 @@ const file_pd_v1_health_proto_rawDesc = "" +
 	"\bTransfer\x12\x12\n" +
 	"\x04from\x18\x01 \x01(\tR\x04from\x12\x0e\n" +
 	"\x02to\x18\x02 \x01(\tR\x02to\x12\x14\n" +
-	"\x05index\x18\x03 \x01(\x04R\x05index\"\xb9\x01\n" +
+	"\x05index\x18\x03 \x01(\x04R\x05index\"\xd8\x01\n" +
 	"\rWatchResponse\x12'\n" +
 	"\amembers\x18\x01 \x03(\v2\r.pd.v1.MemberR\amembers\x12+\n" +
 	"\arevoked\x18\x02 \x03(\v2\x11.pd.v1.RevocationR\arevoked\x12-\n" +
 	"\ttransfers\x18\x03 \x03(\v2\x0f.pd.v1.TransferR\ttransfers\x12#\n" +
-	"\rapplied_index\x18\x04 \x01(\x04R\fappliedIndex*_\n" +
+	"\rapplied_index\x18\x04 \x01(\x04R\fappliedIndex\x12\x1d\n" +
+	"\n" +
+	"has_leader\x18\x05 \x01(\bR\thasLeader*_\n" +
 	"\vConsistency\x12\x1b\n" +
 	"\x17CONSISTENCY_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18CONSISTENCY_LINEARIZABLE\x10\x01\x12\x15\n" +
