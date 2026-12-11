@@ -13,33 +13,29 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// Page sizes of the patient list.
 const (
 	DefaultPageSize = 10
 	MaxPageSize     = 100
 	MaxImportRows   = 500
 )
 
-// ListQuery is the patient list's query string.
 type ListQuery struct {
 	Filter
-	Page, PageSize int    // 0 = defaults
-	Sort           string // name, mrn, age, ward, status, attending; "" = last updated first
+	Page, PageSize int
+	Sort           string
 	Desc           bool
 }
 
-// Page is one page of the patient list.
 type Page struct {
 	Rows       []Patient
 	Total      int
-	Counts     map[string]int // "all" and one per status; the tab is ignored, the other filters are not
+	Counts     map[string]int
 	Wards      []string
 	Attendings []Person
 }
 
 var sortKeys = map[string]string{"name": "name", "mrn": "mrn", "age": "dob", "ward": "ward", "status": "status", "attending": "attending"}
 
-// List returns one page of a department's patients.
 func (s *Service) List(ctx context.Context, q ListQuery) (Page, error) {
 	if _, err := s.repo.Department(ctx, nil, q.DepartmentID); err != nil {
 		return Page{}, err
@@ -71,7 +67,7 @@ func (s *Service) List(ctx context.Context, q ListQuery) (Page, error) {
 	switch {
 	case key == "":
 		key, asc = "updated", false
-	case key == "dob": // older first is a larger age
+	case key == "dob":
 		asc = !asc
 	}
 	q.Q = strings.TrimSpace(q.Q)
@@ -109,15 +105,12 @@ func (s *Service) List(ctx context.Context, q ListQuery) (Page, error) {
 	return Page{Rows: rows, Total: total, Counts: counts, Wards: wards, Attendings: att}, nil
 }
 
-// Export is the CSV export of a filter.
 type Export struct {
 	Rows    []Patient
 	Columns []Column
 	Staff   []Person
 }
 
-// Export returns every patient of the filter (capped at 10 000 rows), the
-// department's columns and the staff names, for the CSV export.
 func (s *Service) Export(ctx context.Context, f Filter) (Export, error) {
 	if _, err := s.repo.Department(ctx, nil, f.DepartmentID); err != nil {
 		return Export{}, err
@@ -140,14 +133,13 @@ func (s *Service) Export(ctx context.Context, f Filter) (Export, error) {
 	if err != nil {
 		return Export{}, err
 	}
-	// A bulk read of patient data is audited like a record read.
+
 	err = s.txr.InTx(ctx, func(ctx context.Context, tx domain.Tx) error {
 		return s.audit.Record(ctx, tx, a.Entry(s.clock.Now(), "exported", fmt.Sprintf("%d patients of %s", len(out.Rows), f.DepartmentID)))
 	})
 	return out, err
 }
 
-// withShares fills the active shares of ps.
 func (s *Service) withShares(ctx context.Context, tx domain.Tx, ps []Patient) error {
 	if len(ps) == 0 {
 		return nil
@@ -171,7 +163,6 @@ func (s *Service) withShares(ctx context.Context, tx domain.Tx, ps []Patient) er
 	return nil
 }
 
-// NewPatient is the admission form (and one row of an import).
 type NewPatient struct {
 	FirstName, LastName, Sex, DOB, BloodType string
 	Ward                                     string
@@ -186,7 +177,6 @@ type NewPatient struct {
 
 var sexes = map[string]bool{"F": true, "M": true}
 
-// admission is a validated NewPatient.
 type admission struct {
 	in        NewPatient
 	dob       time.Time
@@ -194,8 +184,6 @@ type admission struct {
 	custom    map[string]any
 }
 
-// check validates in against the department's columns and the staff; field
-// names are prefixed (rows.3.) for imports.
 func (s *Service) check(ctx context.Context, in NewPatient, prefix string, fields map[string]string, staff []Person, cols map[string][]Column) admission {
 	add := func(f, msg string) { fields[prefix+f] = msg }
 	ad := admission{in: in}
@@ -267,8 +255,6 @@ func empty(v any) bool {
 	return ok && strings.TrimSpace(s) == ""
 }
 
-// Admit creates a patient with a new MRN, status admitted, its first record
-// version (the admission note) and an admit activity item.
 func (s *Service) Admit(ctx context.Context, in NewPatient) (Record, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -299,8 +285,6 @@ func (s *Service) Admit(ctx context.Context, in NewPatient) (Record, error) {
 	return s.record(ctx, nil, p.ID)
 }
 
-// Import admits up to 500 patients in one transaction: one bad row and none is
-// created. Validation fields are keyed rows.<i>.<field>.
 func (s *Service) Import(ctx context.Context, rows []NewPatient) ([]Patient, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -335,14 +319,11 @@ func (s *Service) Import(ctx context.Context, rows []NewPatient) ([]Patient, err
 	return out, err
 }
 
-// mrnPrefix is the node number zero-padded to 4 digits: node-03 -> 0003.
 func mrnPrefix(node string) string {
-	digits := strings.TrimLeftFunc(node, func(r rune) bool { return r < '0' || r > '9' })
-	n, _ := strconv.Atoi(digits)
-	return fmt.Sprintf("%04d", n)
+	n, _ := strconv.ParseUint(strings.TrimPrefix(node, "node-"), 36, 64)
+	return fmt.Sprintf("%04d", n%10000)
 }
 
-// admit inserts the admissions under the MRN lock, in order.
 func (s *Service) admit(ctx context.Context, tx domain.Tx, a domain.Actor, ads []admission, now time.Time) ([]Patient, error) {
 	self, err := s.repo.Self(ctx, tx)
 	if err != nil {
@@ -352,7 +333,7 @@ func (s *Service) admit(ctx context.Context, tx domain.Tx, a domain.Actor, ads [
 		return nil, err
 	}
 	prefix := mrnPrefix(self.Node)
-	next, err := s.repo.NextMRNNumber(ctx, tx, self.ID, prefix)
+	next, err := s.repo.NextMRNNumber(ctx, tx, prefix)
 	if err != nil {
 		return nil, err
 	}
@@ -364,7 +345,7 @@ func (s *Service) admit(ctx context.Context, tx domain.Tx, a domain.Actor, ads [
 			bed = ptr(strings.TrimSpace(*in.Bed))
 		}
 		p := Patient{
-			ID: s.ids.New(), HomePeerID: self.ID, MRN: fmt.Sprintf("%s-%d", prefix, next+i),
+			ID: s.ids.New(), MRN: fmt.Sprintf("%s-%d", prefix, next+i),
 			FirstName: strings.TrimSpace(in.FirstName), LastName: strings.TrimSpace(in.LastName), Sex: in.Sex, DOB: ad.dob,
 			BloodType: in.BloodType, Allergies: nonNil(in.Allergies), DepartmentID: in.DepartmentID, Ward: strings.TrimSpace(in.Ward),
 			Bed: bed, Status: "admitted", AdmittedAt: now, Reason: strings.TrimSpace(in.Reason),
@@ -390,7 +371,6 @@ func (s *Service) admit(ctx context.Context, tx domain.Tx, a domain.Actor, ads [
 	return out, nil
 }
 
-// admissionNote is the mock's first record version, with the input escaped.
 func admissionNote(p Patient) string {
 	bed := ""
 	if p.Bed != nil {
@@ -410,16 +390,14 @@ func nonNil(s []string) []string {
 	return s
 }
 
-// PatientPatch changes a patient; nil fields stay, Custom is merged key by key.
 type PatientPatch struct {
 	Ward, Status, BloodType, AttendingID, Reason, CNAS *string
 	Bed                                                *string
-	BedSet                                             bool // Bed was sent (null clears it)
+	BedSet                                             bool
 	Allergies                                          *[]string
 	Custom                                             map[string]any
 }
 
-// Update changes a patient. version, when set, must be the current one (409 otherwise).
 func (s *Service) Update(ctx context.Context, id uuid.UUID, version *int, p PatientPatch) (Record, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -520,19 +498,7 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version *int, p Pati
 	return s.record(ctx, nil, id)
 }
 
-// writable loads a patient for a write (row locked). Only the home hospital
-// writes a record; a replica is read-only (domain.ErrForbidden).
 func (s *Service) writable(ctx context.Context, tx domain.Tx, id uuid.UUID) (Patient, error) {
-	p, err := s.repo.PatientForUpdate(ctx, tx, id)
-	if err != nil {
-		return Patient{}, err
-	}
-	self, err := s.repo.Self(ctx, tx)
-	if err != nil {
-		return Patient{}, err
-	}
-	if p.HomePeerID != self.ID {
-		return Patient{}, domain.ErrForbidden
-	}
-	return p, nil
+
+	return s.repo.PatientForUpdate(ctx, tx, id)
 }

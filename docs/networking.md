@@ -136,9 +136,7 @@ no firewall allowlist and no WireGuard.
    between nodes. This document makes WireGuard optional and direct
    connections with firewall allowlists the default
    ([ADR-004](adr/004-wireguard-optional.md)).
-2. **Dev topology.** The compose stack still runs a shared NATS hub with leaf
-   nodes (`saga-wan` network), not direct node-to-node NATS connections.
-3. **SANs after switching addresses.** Moving a node to a WireGuard IP needs
+2. **SANs after switching addresses.** Moving a node to a WireGuard IP needs
    service certificates whose SANs contain that IP or a DNS name that resolves
    to it. Whether certificates are reissued or names are used everywhere is
    not decided.

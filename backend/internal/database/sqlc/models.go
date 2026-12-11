@@ -73,6 +73,17 @@ type Credential struct {
 	PasswordSetAt time.Time
 }
 
+type DeadLetter struct {
+	ID         uuid.UUID
+	OriginNode string
+	Subject    string
+	StreamSeq  int64
+	Deliveries int32
+	Reason     string
+	Data       []byte
+	FailedAt   time.Time
+}
+
 type Department struct {
 	ID        string
 	Name      string
@@ -139,13 +150,12 @@ type Medication struct {
 }
 
 type NodeSetting struct {
-	ID              bool
-	HospitalName    string
-	NodeID          string
-	SyncIntervalSec int32
-	ShareByDefault  bool
-	OfflineMode     bool
-	UpdatedAt       time.Time
+	ID             bool
+	HospitalName   string
+	NodeID         string
+	ShareByDefault bool
+	OfflineMode    bool
+	UpdatedAt      time.Time
 }
 
 type Notification struct {
@@ -177,7 +187,6 @@ type Outbox struct {
 
 type Patient struct {
 	ID             uuid.UUID
-	HomePeerID     uuid.UUID
 	Mrn            string
 	Nin            *string
 	FirstName      string
@@ -201,11 +210,10 @@ type Patient struct {
 	DiagnosisCode  string
 	DiagnosisLabel string
 	Custom         []byte
-	Version        int32
-	Hlc            int64
-	LastSyncedAt   pgtype.Timestamptz
+	Version        int64
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	OriginPeerID   pgtype.UUID
 }
 
 type PatientColumn struct {
@@ -234,7 +242,6 @@ type Peer struct {
 	Lat             *float64
 	Lng             *float64
 	IsSelf          bool
-	IsCoordinator   bool
 	Status          string
 	LatencyMs       *int32
 	SyncProgress    *int32
@@ -249,6 +256,11 @@ type Peer struct {
 	Departments     int32
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	GrpcAddr        string
+	NatsUrl         string
+	RemovedAt       pgtype.Timestamptz
+	// Display profile (name, city, coordinates, capacity) of another node filled by the demo seeder. Temporary: replaced by PD (static profile) and gRPC (live capacity).
+	ProfileIsDemo bool
 }
 
 type Preference struct {
@@ -273,7 +285,6 @@ type RecordEvent struct {
 type RecordVersion struct {
 	ID           uuid.UUID
 	PatientID    uuid.UUID
-	HomePeerID   uuid.UUID
 	Number       int32
 	Html         string
 	Summary      string
@@ -282,15 +293,13 @@ type RecordVersion struct {
 	SignedByID   pgtype.UUID
 	SignedAt     pgtype.Timestamptz
 	RestoredFrom pgtype.UUID
-	SyncState    string
-	Hlc          int64
-	LastSyncedAt pgtype.Timestamptz
 	CreatedAt    time.Time
+	OriginPeerID pgtype.UUID
+	Version      int64
 }
 
 type Resource struct {
 	ID           uuid.UUID
-	HomePeerID   uuid.UUID
 	DepartmentID string
 	Code         string
 	Name         string
@@ -305,11 +314,10 @@ type Resource struct {
 	OccupantID   pgtype.UUID
 	Lot          *string
 	ExpiresOn    pgtype.Date
-	Version      int32
-	Hlc          int64
-	LastSyncedAt pgtype.Timestamptz
+	Version      int64
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	OriginPeerID pgtype.UUID
 }
 
 type Role struct {
@@ -373,7 +381,7 @@ type Staff struct {
 	DepartmentID string
 	Shift        string
 	NetworkAdmin bool
-	HomePeerID   pgtype.UUID
+	OriginPeerID pgtype.UUID
 	GuestUntil   pgtype.Timestamptz
 	LastActiveAt pgtype.Timestamptz
 	CreatedAt    time.Time
@@ -401,8 +409,6 @@ type SurveillanceAlert struct {
 	ClosedAt       pgtype.Timestamptz
 	BroadcastAt    pgtype.Timestamptz
 	Version        int32
-	Hlc            int64
-	LastSyncedAt   pgtype.Timestamptz
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }
@@ -420,33 +426,32 @@ type Vital struct {
 }
 
 type Workflow struct {
-	ID              uuid.UUID
-	HomePeerID      uuid.UUID
-	Code            string
-	Title           string
-	Description     string
-	Danger          string
-	Resource        string
-	ResourceType    string
-	Targets         []uuid.UUID
-	NearestFirst    bool
-	MaxResponders   int32
-	Roles           []string
-	Fields          []byte
-	ResponseMinutes int32
-	Escalate        bool
-	EscalateTo      string
-	NotifySms       bool
-	Banner          bool
-	Nodes           []byte
-	Status          string
-	Version         int32
-	DefinedBy       string
-	PublishedAt     pgtype.Timestamptz
-	Hlc             int64
-	LastSyncedAt    pgtype.Timestamptz
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	ID               uuid.UUID
+	Code             string
+	Title            string
+	Description      string
+	Danger           string
+	Resource         string
+	ResourceType     string
+	Targets          []uuid.UUID
+	NearestFirst     bool
+	MaxResponders    int32
+	Roles            []string
+	Fields           []byte
+	ResponseMinutes  int32
+	Escalate         bool
+	EscalateTo       string
+	NotifySms        bool
+	Banner           bool
+	Nodes            []byte
+	Status           string
+	PublishedVersion int32
+	DefinedBy        string
+	PublishedAt      pgtype.Timestamptz
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	OriginPeerID     pgtype.UUID
+	Version          int64
 }
 
 type WorkflowRun struct {

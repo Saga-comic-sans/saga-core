@@ -1,6 +1,5 @@
 import type { Department, Hospital, Staff, CurrentUser } from "../types";
 
-/** The hospitals in the SAGA network. CHU Alger is this node (node-03). */
 export const hospitals: Hospital[] = [
   { id: "alger", node: "node-03", name: "CHU Alger", city: "Alger", wilaya: "Alger", lat: 36.75, lng: 3.06, status: "local", lastSyncMin: 0, beds: { free: 12, total: 64 }, oNegUnits: 8, ventilators: 3, sharedResources: 5, sharedWorkflows: 7, departments: 7 },
   { id: "oran", node: "node-07", name: "CHU Oran", city: "Oran", wilaya: "Oran", lat: 35.7, lng: -0.63, status: "online", latencyMs: 42, lastSyncMin: 1, beds: { free: 18, total: 88 }, oNegUnits: 12, ventilators: 4, sharedResources: 9, sharedWorkflows: 3, departments: 9 },

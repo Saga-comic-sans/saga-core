@@ -1,5 +1,4 @@
 # syntax=docker/dockerfile:1
-# Build context: backend/. Runs `goose up` against the hospital's Postgres, then exits.
 FROM golang:1.27-alpine AS build
 ARG GOOSE_VERSION=v3.30.2
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
@@ -7,8 +6,6 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     -tags='no_clickhouse no_libsql no_mssql no_mysql no_sqlite3 no_vertica no_ydb' \
     github.com/pressly/goose/v3/cmd/goose@${GOOSE_VERSION}
 
-# Alpine (not distroless) so the entrypoint can exit 0 when there are no
-# migrations yet: `goose up` fails with "no migration files found".
 FROM alpine:3.22
 COPY --from=build /go/bin/goose /usr/local/bin/goose
 COPY db/migrations /migrations

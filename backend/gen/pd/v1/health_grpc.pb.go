@@ -25,9 +25,6 @@ const (
 // PDServiceClient is the client API for PDService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
-//
-// Placeholder so `buf generate` has something to build. Membership and Raft
-// transport RPCs come later.
 type PDServiceClient interface {
 	Ping(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (*PingResponse, error)
 }
@@ -53,9 +50,6 @@ func (c *pDServiceClient) Ping(ctx context.Context, in *PingRequest, opts ...grp
 // PDServiceServer is the server API for PDService service.
 // All implementations must embed UnimplementedPDServiceServer
 // for forward compatibility.
-//
-// Placeholder so `buf generate` has something to build. Membership and Raft
-// transport RPCs come later.
 type PDServiceServer interface {
 	Ping(context.Context, *PingRequest) (*PingResponse, error)
 	mustEmbedUnimplementedPDServiceServer()

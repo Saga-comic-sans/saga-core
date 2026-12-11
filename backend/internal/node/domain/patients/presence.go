@@ -10,10 +10,8 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// PresenceTTL is how long a heartbeat keeps a member on a record.
 const PresenceTTL = 30 * time.Second
 
-// Presence is one member with a record open on this node.
 type Presence struct {
 	StaffID uuid.UUID
 	Name    string
@@ -22,16 +20,11 @@ type Presence struct {
 	seen    time.Time
 }
 
-// presence keeps who has which record open, in memory.
-// ponytail: node-local and lost on restart; presence is ephemeral and only
-// shown on the home node. Move to the events channel when live co-editing lands.
 type presence struct {
 	mu      sync.Mutex
 	records map[uuid.UUID]map[uuid.UUID]Presence
 }
 
-// Heartbeat marks the actor as having the record open and returns the others
-// still present, by name. It is not audited: it reads nothing and writes no row.
 func (s *Service) Heartbeat(ctx context.Context, patientID uuid.UUID, editing bool) ([]Presence, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {

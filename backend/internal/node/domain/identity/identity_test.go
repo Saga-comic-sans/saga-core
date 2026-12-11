@@ -12,8 +12,6 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// fakeRepo keeps identity data in memory. Methods a test does not need panic
-// through the embedded nil interface.
 type fakeRepo struct {
 	identity.Repo
 	staff    map[uuid.UUID]identity.Staff
@@ -117,7 +115,6 @@ func (f *fakeRepo) UpdateAssignment(_ context.Context, _ domain.Tx, s identity.S
 	return nil
 }
 
-// fakeTx runs fn and keeps the audit rows only when it commits.
 type fakeTx struct {
 	audit   []domain.AuditEntry
 	pending []domain.AuditEntry
@@ -224,7 +221,7 @@ func TestAuthenticateExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.clock.t = f.clock.t.Add(11 * time.Hour) // slides the expiry
+	f.clock.t = f.clock.t.Add(11 * time.Hour)
 	if _, err := f.svc.Authenticate(ctx, token); err != nil {
 		t.Fatalf("within the TTL: %v", err)
 	}
@@ -291,7 +288,7 @@ func TestUpdateStaffRules(t *testing.T) {
 
 func TestTOTP(t *testing.T) {
 	t.Parallel()
-	// RFC 6238 appendix B, SHA-1 secret, last 6 digits.
+
 	secret := []byte("12345678901234567890")
 	cases := map[int64]string{59: "287082", 1111111109: "081804", 1234567890: "005924", 2000000000: "279037"}
 	for unix, want := range cases {
@@ -322,7 +319,6 @@ func TestScrypt(t *testing.T) {
 	}
 }
 
-// factorRepo gives the admin one TOTP factor.
 type factorRepo struct {
 	*fakeRepo
 	staffID uuid.UUID

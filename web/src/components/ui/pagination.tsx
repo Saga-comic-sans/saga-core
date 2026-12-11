@@ -16,7 +16,6 @@ function pages(current: number, total: number): (number | "…")[] {
 
 const btn = "flex h-8 min-w-8 items-center justify-center gap-1 rounded-control px-2 text-body text-muted-foreground outline-none data-[hovered]:bg-subtle data-[disabled]:opacity-40 data-[focus-visible]:outline-2 data-[focus-visible]:outline-ring";
 
-/** Numbered pagination with ellipsis collapsing (Board UI pagination). */
 export function Pagination({ page, pageCount, onChange }: { page: number; pageCount: number; onChange: (p: number) => void }) {
   return (
     <nav aria-label="Pagination" className="flex items-center gap-1">

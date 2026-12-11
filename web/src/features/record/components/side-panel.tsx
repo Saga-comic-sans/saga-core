@@ -17,7 +17,6 @@ import { useAddComment, useResolveComment, useRestoreVersion } from "../api/muta
 import type { Patient, RecordComment } from "../types";
 import { TimelineList } from "./vitals";
 
-/** Activity · Comments · Versions (Figma: Patient record › right column). */
 export function SidePanel({ patient }: { patient: Patient }) {
   const t = useT();
   const [tab, setTab] = useState("activity");
@@ -111,7 +110,6 @@ export function SidePanel({ patient }: { patient: Patient }) {
   );
 }
 
-/** "Reply" opens a small box under the comment; a reply has the comment as parent. */
 function Reply({ patientId, comment }: { patientId: string; comment: RecordComment }) {
   const t = useT();
   const add = useAddComment(patientId);

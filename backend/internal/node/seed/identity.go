@@ -13,14 +13,10 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// DemoPassword signs in every demo account.
 const DemoPassword = "saga-demo-2026"
 
-// DemoTOTPSecret is the TOTP seed of every demo account's second factor; demo
-// staff get the current code from GET /dev/second-factor.
 const DemoTOTPSecret = "saga-demo-totp-secret-2026"
 
-// departments is web/src/mocks/seed/network.ts.
 var departments = []sqlc.InsertDepartmentParams{
 	{ID: "cardiology", Name: "Cardiology", Head: "Dr. Yacine Haddad", Beds: 64, Floor: "Building B · floor 2"},
 	{ID: "emergency", Name: "Emergency", Head: "Dr. Lamia Cherif", Beds: 40, Floor: "Building A · ground floor"},
@@ -37,7 +33,6 @@ type member struct {
 	admin                       bool
 }
 
-// staff is web/src/mocks/seed/network.ts; s-haddad is the mock's current user.
 var staff = []member{
 	{"s-haddad", "Dr. Yacine Haddad", "Attending physician", "cardiology", "on-shift", 0, true},
 	{"s-rahmani", "Dr. Sofiane Rahmani", "Attending physician", "cardiology", "on-shift", 4, true},
@@ -59,25 +54,20 @@ var staff = []member{
 	{"s-larbi", "Nesrine Larbi", "Nurse", "pediatrics", "off", 900, false},
 }
 
-// titles is the mock's currentUser.title.
 var titles = map[string]string{"s-haddad": "Head of Cardiology · Network admin"}
 
 var nonLetters = regexp.MustCompile(`[^a-z]+`)
 
-// Email ports the mock: "Dr. Yacine Haddad" -> yacine.haddad@chu-alger.dz.
 func Email(name string) string {
 	local := nonLetters.ReplaceAllString(strings.ToLower(strings.TrimPrefix(name, "Dr. ")), ".")
 	return strings.Trim(local, ".") + "@chu-alger.dz"
 }
 
-// Phone ports the mock's phone formula, which hashes the mock id.
 func Phone(id string) string {
 	c1, c2, n := int(id[1]), int(id[2]), len(id)
 	return fmt.Sprintf("+213 5%d%d %02d %02d %02d", c1*7919%10, n*13%10, c2*104729%100, c1*31%100, n*37%100)
 }
 
-// SeedIdentity inserts the departments, one role per staff role, the staff
-// with their password, demo TOTP factor and preferences.
 func SeedIdentity(ctx context.Context, q *sqlc.Queries, env *Env) error {
 	for _, d := range departments {
 		if err := q.InsertDepartment(ctx, d); err != nil {
@@ -94,7 +84,7 @@ func SeedIdentity(ctx context.Context, q *sqlc.Queries, env *Env) error {
 			return err
 		}
 	}
-	// ponytail: one hash for every demo account (same password); scrypt per account would add ~1 s per seed.
+
 	hash, err := identity.Scrypt{}.Hash(DemoPassword)
 	if err != nil {
 		return err

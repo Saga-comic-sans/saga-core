@@ -7,7 +7,6 @@ export function initials(name: string) {
   return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 }
 
-/** Initials avatar. `solid` is the green version (Ink initials); default sits on --subtle. */
 export function Avatar({
   name,
   size = "sm",

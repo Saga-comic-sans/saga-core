@@ -1,7 +1,3 @@
--- Patients module: patients, the per-department patient columns, MRNs.
--- Lists are paged or bounded by one department's size and backed by
--- patients_department, the primary keys or the (home_peer_id, mrn) key.
-
 -- name: GetDepartment :one
 SELECT * FROM departments WHERE id = $1;
 
@@ -32,21 +28,19 @@ WHERE department_id = $1 AND key = $2;
 DELETE FROM patient_columns WHERE department_id = $1 AND key = $2;
 
 -- name: AddCustomKey :exec
--- Existing patients of the department get null for a new column.
 UPDATE patients SET custom = custom || jsonb_build_object(sqlc.arg(key)::text, null)
 WHERE department_id = sqlc.arg(department_id) AND NOT custom ? sqlc.arg(key)::text;
 
 -- name: LockMRN :exec
--- Serialises MRN allocation: two admissions never take the same number.
 SELECT pg_advisory_xact_lock(7340043);
 
 -- name: NextMRNNumber :one
 SELECT (coalesce(max(substring(mrn FROM '-([0-9]+)$')::int), 7999) + 1)::int
 FROM patients
-WHERE home_peer_id = $1 AND mrn ~ ('^' || sqlc.arg(prefix)::text || '-[0-9]+$');
+WHERE origin_peer_id IS NULL AND mrn ~ ('^' || sqlc.arg(prefix)::text || '-[0-9]+$');
 
 -- name: InsertPatient :exec
-INSERT INTO patients (id, home_peer_id, mrn, first_name, last_name, sex, dob, blood_type, phone, wilaya, allergies,
+INSERT INTO patients (id, origin_peer_id, mrn, first_name, last_name, sex, dob, blood_type, phone, wilaya, allergies,
                       department_id, ward, bed, attending_id, status, admitted_at, reason, diagnosis_code, diagnosis_label,
                       custom, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23);
@@ -66,7 +60,6 @@ WHERE id = $1 AND version = $2;
 UPDATE patients SET updated_at = $2 WHERE id = $1;
 
 -- name: ListPatients :many
--- sort_key is chosen by the caller (name, mrn, dob, ward, status, attending, updated); ties go by id.
 SELECT sqlc.embed(p) FROM patients p
 LEFT JOIN staff s ON s.id = p.attending_id
 WHERE p.department_id = sqlc.arg(department_id)
@@ -102,7 +95,6 @@ ORDER BY
 LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset);
 
 -- name: CountPatientsByStatus :many
--- Counts per status with every filter but the tab.
 SELECT p.status, count(*)::int AS n FROM patients p
 WHERE p.department_id = sqlc.arg(department_id)
   AND (sqlc.narg(ward)::text IS NULL OR p.ward = sqlc.narg(ward))

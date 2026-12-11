@@ -15,10 +15,6 @@ import { useUpdatePatient } from "../api/mutations";
 import { STATUS, STATUS_ORDER } from "../lib/patients";
 import type { Column, PatientStatus, PatientSummary } from "../types";
 
-/**
- * Inline-editable data-grid cell. Click (or Enter) to edit, Enter to save, Esc to
- * cancel. Saves go to the local node first, so they feel instant.
- */
 export function EditableCell({ patient, field, column, display, value }: { patient: PatientSummary; field: "ward" | "custom"; column?: Column; display: ReactNode; value: string }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
@@ -134,7 +130,6 @@ export function RowActions({ patient }: { patient: PatientSummary }) {
           aria-label="Patient actions"
           onAction={(k) => {
             if (k === "open") navigate({ to: "/patients/$id", params: { id: patient.id } });
-            // Sharing needs a hospital, a purpose and an expiry (D-24): the record page asks for them.
             if (k === "share") navigate({ to: "/patients/$id", params: { id: patient.id }, search: { share: 1 } });
             if (k === "copy") {
               navigator.clipboard?.writeText(patient.mrn);

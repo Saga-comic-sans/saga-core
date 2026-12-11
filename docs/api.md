@@ -64,6 +64,7 @@ its sqlc queries in `backend/internal/database/queries/<module>.sql`.
 | GET | `/api/v1/audit/verify` | — | Walks the hash chain; returns `{valid, brokenAt}` |
 | GET | `/api/v1/events` | replaces `saga:sync` | Server-sent events: `notification`, `request`, `patient`, `resource`, `sync`. The web app invalidates queries on each |
 | POST | `/api/v1/dev/reset` | `resetDemoData` | Only when `SAGA_DEMO=1`: truncate and reseed |
+| POST | `/api/v1/dev/ping` | `pingPeer` | Only when `DEV_ENDPOINTS=true`; admins: emit a `ping` event to a peer through the outbox, 202 `{eventId, subjects}` |
 
 ### 2. Identity
 
@@ -116,7 +117,7 @@ its sqlc queries in `backend/internal/database/queries/<module>.sql`.
 | GET | `/api/v1/files/{id}` | — | Download; audited as a read |
 | POST | `/api/v1/patients/{id}/shares` | `shareRecord` | `{hospitalId, purpose, expiresAt}` (D-24; default 7 days) → `Patient`; outbox `share.granted` |
 | DELETE | `/api/v1/patients/{id}/shares/{shareId}` | — | Revoke; outbox `share.revoked` |
-| POST | `/api/v1/access-requests` | ⌘K "Request access" | `{hospitalId, patientRef, reason}`; `queued` when the peer is offline |
+| POST | `/api/v1/access-requests` | ⌘K "Request access" | `{hospitalId, patientRef, reason}` → `202` with `queued` when the peer is offline, else `pending`; writes an `access_requests` row, an `access.requested` outbox row and an audit row |
 
 ### 5. Resources
 
@@ -167,14 +168,14 @@ A background job escalates runs past `due_at` (`escalated`, notification to `esc
 
 | Method | Path | Front-end | Notes |
 |---|---|---|---|
-| GET | `/api/v1/search` | `search` | `q`, `dept` → `SearchHit[]`: patients (name, MRN, CNAS), records, network copies and hospitals, resources, workflows |
+| GET | `/api/v1/search` | `search` | `q` (2 characters or more, else `[]`), `dept` → `SearchHit[]`: patients (name, MRN, CNAS; at most 4, current department first), records (2), network copies and hospitals (3), resources (3), workflows (3). One `searched` audit row per query that found patients |
 
 ### 10. Analytics
 
 | Method | Path | Front-end | Notes |
 |---|---|---|---|
-| GET | `/api/v1/departments/{dept}/analytics` | `getAnalytics` | `period=week|month|year` → `Analytics` |
-| GET | `/api/v1/departments/{dept}/analytics.csv` | "Export report" | |
+| GET | `/api/v1/departments/{dept}/analytics` | `getAnalytics` | `period=week|month|year` (default `month`; windows of 7, 30 and 365 days against the window before) → `Analytics`; `422` on another period |
+| GET | `/api/v1/departments/{dept}/analytics.csv` | "Export report" | Same data, one section per widget; `Content-Disposition: attachment; filename=saga-<dept>-analytics-<period>.csv` |
 
 ### 11. Surveillance
 
@@ -191,7 +192,8 @@ syndrome and alerts on a clear rise. Design: [outbreak-surveillance.md](outbreak
 ## Between hospitals (outbox events)
 
 Published by the relay to NATS (`nats-architecture.md`), applied through the
-inbox. `data` is the row shape the receiving node stores as a replica.
+inbox. `data` is what the receiving node stores as its own, with `origin_peer_id`
+set to the sender (no replicas: [ADR-005](adr/005-no-replicas-targeted-sends.md)).
 
 | Type | When | Receivers |
 |---|---|---|

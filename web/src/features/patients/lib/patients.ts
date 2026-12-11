@@ -13,7 +13,6 @@ export const STATUS: Record<PatientStatus, { label: string; tone: StatusTone }> 
 export const STATUS_ORDER: PatientStatus[] = ["admitted", "critical", "observation", "outpatient", "transfer", "discharged"];
 export const BLOOD_TYPES = ["O−", "O+", "A−", "A+", "B−", "B+", "AB−", "AB+"];
 
-/** Wards offered on admission, per department slug. The node accepts any ward name. */
 export const WARDS: Record<string, string[]> = {
   cardiology: ["Cardio A", "Cardio B", "ICU", "Step-down"],
   emergency: ["ER bay", "Observation", "Resus"],
@@ -29,11 +28,9 @@ export const PAGE_SIZE = 10;
 
 const text = (v: unknown) => (typeof v === "string" && v.trim() ? v : undefined);
 
-/** Parse the list's search params; anything unknown falls back to the default instead of erroring. */
 export function parsePatientsSearch(s: Record<string, unknown>): PatientsSearch {
   const tab = PATIENT_TABS.includes(s.tab as (typeof PATIENT_TABS)[number]) ? (s.tab as PatientTab) : undefined;
   const sort = PATIENT_SORTS.includes(s.sort as PatientSort) ? (s.sort as PatientSort) : undefined;
-  // TanStack Router parses `?q=0042` as the number 42; keep what the user typed.
   const q = typeof s.q === "number" ? String(s.q) : text(s.q);
   const page = Number(s.page);
   return {
@@ -48,7 +45,6 @@ export function parsePatientsSearch(s: Record<string, unknown>): PatientsSearch 
   };
 }
 
-/** The list query for a department and the URL's view state (the page and the route loader). */
 export function toPatientQuery(dept: string, { new: _new, ...search }: PatientsSearch): PatientQuery {
   return { ...search, dept, pageSize: PAGE_SIZE };
 }

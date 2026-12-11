@@ -1,5 +1,3 @@
-// Package patients serves the patient list, admission, import, the patient
-// and the department columns. Handlers decode, call the domain and map.
 package patients
 
 import (
@@ -16,15 +14,12 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// Patients implements the patients part of gen.StrictServerInterface.
 type Patients struct {
 	svc *patients.Service
 }
 
-// New returns the patients handlers.
 func New(svc *patients.Service) *Patients { return &Patients{svc: svc} }
 
-// ListPatients implements gen.StrictServerInterface.
 func (h *Patients) ListPatients(ctx context.Context, req gen.ListPatientsRequestObject) (gen.ListPatientsResponseObject, error) {
 	p := req.Params
 	f, err := filter(req.Dept, p.Tab, p.Status, p.Ward, p.Attending, p.Q)
@@ -68,8 +63,6 @@ func (h *Patients) ListPatients(ctx context.Context, req gen.ListPatientsRequest
 	return out, nil
 }
 
-// ExportPatients implements gen.StrictServerInterface: the filtered list as
-// CSV with the department's custom columns.
 func (h *Patients) ExportPatients(ctx context.Context, req gen.ExportPatientsRequestObject) (gen.ExportPatientsResponseObject, error) {
 	p := req.Params
 	f, err := filter(req.Dept, p.Tab, p.Status, p.Ward, p.Attending, p.Q)
@@ -119,7 +112,6 @@ func (h *Patients) ExportPatients(ctx context.Context, req gen.ExportPatientsReq
 	return gen.ExportPatients200TextcsvResponse{Body: &buf, ContentLength: int64(buf.Len())}, nil
 }
 
-// CreatePatient implements gen.StrictServerInterface.
 func (h *Patients) CreatePatient(ctx context.Context, req gen.CreatePatientRequestObject) (gen.CreatePatientResponseObject, error) {
 	r, err := h.svc.Admit(ctx, toNew(*req.Body))
 	if err != nil {
@@ -128,7 +120,6 @@ func (h *Patients) CreatePatient(ctx context.Context, req gen.CreatePatientReque
 	return gen.CreatePatient201JSONResponse(ToPatient(r)), nil
 }
 
-// ImportPatients implements gen.StrictServerInterface.
 func (h *Patients) ImportPatients(ctx context.Context, req gen.ImportPatientsRequestObject) (gen.ImportPatientsResponseObject, error) {
 	rows := make([]patients.NewPatient, len(*req.Body))
 	for i, n := range *req.Body {
@@ -145,7 +136,6 @@ func (h *Patients) ImportPatients(ctx context.Context, req gen.ImportPatientsReq
 	return out, nil
 }
 
-// GetPatient implements gen.StrictServerInterface; the read is audited.
 func (h *Patients) GetPatient(ctx context.Context, req gen.GetPatientRequestObject) (gen.GetPatientResponseObject, error) {
 	id, err := ParseID(req.Id)
 	if err != nil {
@@ -158,7 +148,6 @@ func (h *Patients) GetPatient(ctx context.Context, req gen.GetPatientRequestObje
 	return gen.GetPatient200JSONResponse(ToPatient(r)), nil
 }
 
-// UpdatePatient implements gen.StrictServerInterface.
 func (h *Patients) UpdatePatient(ctx context.Context, req gen.UpdatePatientRequestObject) (gen.UpdatePatientResponseObject, error) {
 	id, err := ParseID(req.Id)
 	if err != nil {
@@ -181,7 +170,6 @@ func (h *Patients) UpdatePatient(ctx context.Context, req gen.UpdatePatientReque
 	return gen.UpdatePatient200JSONResponse(ToPatient(r)), nil
 }
 
-// ListColumns implements gen.StrictServerInterface.
 func (h *Patients) ListColumns(ctx context.Context, req gen.ListColumnsRequestObject) (gen.ListColumnsResponseObject, error) {
 	cols, err := h.svc.Columns(ctx, req.Dept)
 	if err != nil {
@@ -194,7 +182,6 @@ func (h *Patients) ListColumns(ctx context.Context, req gen.ListColumnsRequestOb
 	return out, nil
 }
 
-// AddColumn implements gen.StrictServerInterface.
 func (h *Patients) AddColumn(ctx context.Context, req gen.AddColumnRequestObject) (gen.AddColumnResponseObject, error) {
 	b := req.Body
 	in := patients.NewColumn{Label: b.Label, Type: string(b.Type), Format: b.Format, Required: b.Required != nil && *b.Required, Shared: b.Shared != nil && *b.Shared}
@@ -208,7 +195,6 @@ func (h *Patients) AddColumn(ctx context.Context, req gen.AddColumnRequestObject
 	return gen.AddColumn201JSONResponse(toColumn(c)), nil
 }
 
-// UpdateColumn implements gen.StrictServerInterface.
 func (h *Patients) UpdateColumn(ctx context.Context, req gen.UpdateColumnRequestObject) (gen.UpdateColumnResponseObject, error) {
 	b := req.Body
 	c, err := h.svc.UpdateColumn(ctx, req.Dept, req.Key, patients.ColumnPatch{
@@ -220,7 +206,6 @@ func (h *Patients) UpdateColumn(ctx context.Context, req gen.UpdateColumnRequest
 	return gen.UpdateColumn200JSONResponse(toColumn(c)), nil
 }
 
-// RemoveColumn implements gen.StrictServerInterface.
 func (h *Patients) RemoveColumn(ctx context.Context, req gen.RemoveColumnRequestObject) (gen.RemoveColumnResponseObject, error) {
 	if err := h.svc.RemoveColumn(ctx, req.Dept, req.Key); err != nil {
 		return nil, err
@@ -228,7 +213,6 @@ func (h *Patients) RemoveColumn(ctx context.Context, req gen.RemoveColumnRequest
 	return gen.RemoveColumn204Response{}, nil
 }
 
-// ParseID reads a path id; a malformed id cannot name a row, so it is not found.
 func ParseID(s string) (uuid.UUID, error) {
 	id, err := uuid.Parse(s)
 	if err != nil {
@@ -340,7 +324,6 @@ func sharedWith(p patients.Patient) []string {
 	return out
 }
 
-// ToSummary maps a patient to its list row.
 func ToSummary(p patients.Patient) gen.PatientSummary {
 	out := gen.PatientSummary{
 		Id: p.ID.String(), Mrn: p.MRN, FirstName: p.FirstName, LastName: p.LastName, Sex: gen.PatientSummarySex(p.Sex),
@@ -353,7 +336,6 @@ func ToSummary(p patients.Patient) gen.PatientSummary {
 	return out
 }
 
-// ToPatient maps a full record.
 func ToPatient(r patients.Record) gen.Patient {
 	p := r.Patient
 	out := gen.Patient{
@@ -377,7 +359,7 @@ func ToPatient(r patients.Record) gen.Patient {
 		out.Events = append(out.Events, gen.RecordEvent{Id: e.ID.String(), Kind: gen.RecordEventKind(e.Kind), Actor: e.Actor, Text: e.Text, Meta: e.Meta, At: e.At})
 	}
 	replies := map[uuid.UUID][]gen.CommentReply{}
-	for i := len(r.Comments) - 1; i >= 0; i-- { // oldest reply first
+	for i := len(r.Comments) - 1; i >= 0; i-- {
 		c := r.Comments[i]
 		if c.ParentID != nil {
 			replies[*c.ParentID] = append(replies[*c.ParentID], gen.CommentReply{Id: c.ID.String(), Author: c.AuthorName, Body: c.Body, At: c.At})
@@ -405,13 +387,11 @@ func ToPatient(r patients.Record) gen.Patient {
 	return out
 }
 
-// ToVersion maps a record version.
 func ToVersion(v patients.Version, label string) gen.RecordVersion {
 	signed := v.Signed()
 	return gen.RecordVersion{Id: v.ID.String(), Label: label, At: v.CreatedAt, Author: v.AuthorName, Summary: v.Summary, Signed: &signed}
 }
 
-// ToComment maps a comment without its replies.
 func ToComment(c patients.Comment) gen.RecordComment {
 	mentions := make([]string, len(c.Mentions))
 	for i, m := range c.Mentions {
@@ -422,7 +402,6 @@ func ToComment(c patients.Comment) gen.RecordComment {
 		Mentions: &mentions, Resolved: &resolved, Replies: []gen.CommentReply{}}
 }
 
-// ToMedication maps a medication; since is a date.
 func ToMedication(m patients.Medication) gen.Medication {
 	return gen.Medication{Name: m.Name, Dose: m.Dose, Frequency: m.Frequency, PrescribedBy: m.PrescribedBy, Since: m.Since.Format(time.DateOnly)}
 }
@@ -434,8 +413,6 @@ func nonNil(s []string) []string {
 	return s
 }
 
-// safeCells defuses spreadsheet formulas: a cell starting with =, +, -, @, tab
-// or carriage return gets a leading quote so a spreadsheet shows it as text.
 func safeCells(row []string) []string {
 	for i, c := range row {
 		if c != "" && strings.ContainsRune("=+-@\t\r", rune(c[0])) {

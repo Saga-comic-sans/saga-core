@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://saga.local/events/v1/envelope.schema.json",
+  "title": "saga event envelope",
+  "description": "Every message a node publishes. Subject: saga.<origin>.to.<target>.<type>. See docs/events.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "origin",
+    "to",
+    "type",
+    "aggregate",
+    "aggregate_id",
+    "hlc",
+    "schema_version",
+    "occurred_at",
+    "data"
+  ],
+  "properties": {
+    "event_id": {
+      "description": "UUIDv7 made by the origin node; also the message id (suffixed with :<target> when the event has several targets).",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "origin": {
+      "description": "Node id of the sender.",
+      "type": "string",
+      "pattern": "^node-[a-z0-9]+$"
+    },
+    "to": {
+      "description": "Receiving node ids, or \"all\" for every peer.",
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "all"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^node-[a-z0-9]+$"
+          }
+        }
+      ]
+    },
+    "type": {
+      "description": "Registered event type, e.g. ping or patient.transfer.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+    },
+    "aggregate": {
+      "description": "Kind of object the event is about.",
+      "type": "string",
+      "minLength": 1
+    },
+    "aggregate_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "hlc": {
+      "description": "Hybrid logical clock: 48 bits Unix milliseconds, 16 bits logical counter.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "schema_version": {
+      "description": "Version of the schema of data for this type.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "data": {
+      "description": "Type-specific payload.",
+      "type": "object"
+    }
+  }
+}

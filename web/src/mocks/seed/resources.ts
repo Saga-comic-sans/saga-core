@@ -4,7 +4,6 @@ import type { DepartmentId, Resource } from "../types";
 const DEPTS: DepartmentId[] = ["cardiology", "emergency", "icu", "pediatrics", "maternity", "surgery", "oncology"];
 const WARD: Record<DepartmentId, string> = { cardiology: "Cardio B", emergency: "ER", icu: "ICU", pediatrics: "Peds A", maternity: "Post-natal", surgery: "Surgery A", oncology: "Onco ward" };
 
-/** Beds, equipment, blood bank and pharmacy stock for every department. */
 export function seedResources(): Resource[] {
   const r = createRng(424242);
   const out: Resource[] = [];

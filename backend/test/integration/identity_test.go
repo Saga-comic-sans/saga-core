@@ -1,12 +1,5 @@
 //go:build integration
 
-// Integration tests of the identity and platform endpoints against a migrated
-// PostgreSQL (the compose database of hospital a by default). They reseed it.
-//
-//	make up   # or: docker compose -f deploy/compose/docker-compose.yml up -d --wait postgres-a migrate-a
-//	cd backend && go test -tags integration ./test/integration
-//
-// SAGA_TEST_DATABASE_URL overrides the database.
 package integration
 
 import (
@@ -18,7 +11,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -26,18 +18,33 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hikiuzrx/saga/internal/node/api"
+	analyticsapi "github.com/hikiuzrx/saga/internal/node/api/analytics"
+	eventsapi "github.com/hikiuzrx/saga/internal/node/api/events"
 	identityapi "github.com/hikiuzrx/saga/internal/node/api/identity"
+	notificationsapi "github.com/hikiuzrx/saga/internal/node/api/notifications"
 	patientsapi "github.com/hikiuzrx/saga/internal/node/api/patients"
 	platformapi "github.com/hikiuzrx/saga/internal/node/api/platform"
 	recordsapi "github.com/hikiuzrx/saga/internal/node/api/records"
+	resourcesapi "github.com/hikiuzrx/saga/internal/node/api/resources"
+	searchapi "github.com/hikiuzrx/saga/internal/node/api/search"
 	"github.com/hikiuzrx/saga/internal/node/domain"
+	"github.com/hikiuzrx/saga/internal/node/domain/analytics"
 	"github.com/hikiuzrx/saga/internal/node/domain/identity"
+	"github.com/hikiuzrx/saga/internal/node/domain/notifications"
 	"github.com/hikiuzrx/saga/internal/node/domain/patients"
 	"github.com/hikiuzrx/saga/internal/node/domain/platform"
+	"github.com/hikiuzrx/saga/internal/node/domain/resources"
+	"github.com/hikiuzrx/saga/internal/node/domain/search"
 	"github.com/hikiuzrx/saga/internal/node/seed"
 	"github.com/hikiuzrx/saga/internal/node/store"
+	"github.com/hikiuzrx/saga/internal/platform/config"
 	"github.com/hikiuzrx/saga/internal/platform/ids"
 )
+
+var testPeers = []config.Peer{
+	{NodeID: "node-b", GRPCAddr: "grpc.node-b.saga:9090", NATSURL: "nats://nats.node-b.saga:4222"},
+	{NodeID: "node-c", GRPCAddr: "grpc.node-c.saga:9090", NATSURL: "nats://nats.node-c.saga:4222"},
+}
 
 const (
 	admin    = "yacine.haddad@chu-alger.dz"
@@ -46,18 +53,17 @@ const (
 )
 
 type env struct {
-	t    *testing.T
-	pool *pgxpool.Pool
-	srv  *httptest.Server
-	seed func()
+	t      *testing.T
+	pool   *pgxpool.Pool
+	srv    *httptest.Server
+	seed   func()
+	db     *store.Store
+	notify *notifications.Service
 }
 
 func setup(t *testing.T) *env {
 	t.Helper()
-	url := os.Getenv("SAGA_TEST_DATABASE_URL")
-	if url == "" {
-		url = "postgres://saga:saga@localhost:5441/saga?sslmode=disable"
-	}
+	url := testDatabaseURL(t)
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, url)
 	if err != nil {
@@ -70,22 +76,38 @@ func setup(t *testing.T) *env {
 
 	db := store.New(pool, ids.UUIDv7{})
 	clock := domain.SystemClock{}
-	senv := seed.Env{Demo: true, Clock: clock, IDs: ids.UUIDv7{}, Hospital: "hospital_a"}
+	if err := db.SyncPeers(ctx, "node-a", testPeers, clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	senv := seed.Env{Demo: true, Clock: clock, IDs: ids.UUIDv7{}, Node: "node-a"}
 	idSvc := identity.NewService(db, db, db, clock, ids.UUIDv7{}, identity.Config{SessionTTL: time.Hour, Demo: true})
 	platSvc := platform.NewService(db, db, db, clock, platform.Config{
 		Demo: true, Reseed: func(ctx context.Context) error { return seed.Run(ctx, db, senv) },
 	})
-	patSvc := patients.NewService(db, db, db, clock, ids.UUIDv7{}, store.Files{Dir: t.TempDir(), IDs: ids.UUIDv7{}})
+	listenCtx, stopListening := context.WithCancel(ctx)
+	listener := store.NewListener(pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	go listener.Run(listenCtx)
+	notifySvc := notifications.NewService(db, db, db, db, clock, ids.UUIDv7{})
+	resSvc := resources.NewService(resources.Deps{
+		Tx: db, Repo: db, Audit: db, Outbox: db, Publish: db, Notifier: notifySvc, Clock: clock, IDs: ids.UUIDv7{},
+	})
+	patSvc := patients.NewService(db, db, db, clock, ids.UUIDv7{}, store.Files{Dir: t.TempDir(), IDs: ids.UUIDv7{}}, notifySvc)
 	server := &api.Server{
-		Identity: identityapi.New(idSvc, clock),
-		Platform: platformapi.New(platSvc, clock, func(ctx context.Context) error { return pool.Ping(ctx) }),
-		Patients: patientsapi.New(patSvc),
-		Records:  recordsapi.New(patSvc),
+		Identity:      identityapi.New(idSvc, clock),
+		Platform:      platformapi.New(platSvc, clock, func(ctx context.Context) error { return pool.Ping(ctx) }),
+		Patients:      patientsapi.New(patSvc),
+		Records:       recordsapi.New(patSvc),
+		Resources:     resourcesapi.New(resSvc),
+		Notifications: notificationsapi.New(notifySvc),
+		Events:        eventsapi.New(listener, time.Second),
+		Palette:       searchapi.New(search.NewService(db, db.SearchRepo(), db, clock, ids.UUIDv7{})),
+		Analytics:     analyticsapi.New(analytics.NewService(db.AnalyticsRepo(), clock), platSvc),
 	}
 	srv := httptest.NewServer(api.Handler(server, idSvc, slog.New(slog.NewTextHandler(io.Discard, nil))))
 	t.Cleanup(srv.Close)
+	t.Cleanup(stopListening)
 
-	e := &env{t: t, pool: pool, srv: srv}
+	e := &env{t: t, pool: pool, srv: srv, db: db, notify: notifySvc}
 	e.seed = func() {
 		if err := seed.Run(ctx, db, senv); err != nil {
 			t.Fatal(err)
@@ -95,7 +117,6 @@ func setup(t *testing.T) *env {
 	return e
 }
 
-// client is a browser: it keeps its cookies.
 type client struct {
 	t *testing.T
 	e *env
@@ -190,7 +211,7 @@ func TestIdentity(t *testing.T) {
 		want(t, st, b, 400, "invalid")
 		st, b = c.do("POST", "/auth/sign-in", map[string]string{"email": "", "password": ""})
 		want(t, st, b, 422, "validation")
-		const locked = "karim.meziane@chu-alger.dz" // nobody else signs in as him
+		const locked = "karim.meziane@chu-alger.dz"
 		for range 5 {
 			c.do("POST", "/auth/sign-in", map[string]string{"email": locked, "password": "nope"})
 		}
@@ -268,7 +289,7 @@ func TestIdentity(t *testing.T) {
 		st, b = n.do("GET", "/dev/second-factor", nil)
 		want(t, st, b, 404, "not_found")
 		st, b = n.do("POST", "/auth/second-factor", map[string]string{"code": "123456"})
-		want(t, st, b, 403, "forbidden") // no TOTP enrolled
+		want(t, st, b, 403, "forbidden")
 		st, b = c.do("POST", "/auth/second-factor", map[string]string{"code": "12"})
 		want(t, st, b, 422, "validation")
 		st, b = c.do("POST", "/auth/second-factor", "{")
@@ -278,7 +299,7 @@ func TestIdentity(t *testing.T) {
 	t.Run("lists", func(t *testing.T) {
 		e.seed()
 		c := e.signedIn(t, nurse)
-		for path, n := range map[string]int{"/departments": 7, "/roles": 8, "/hospitals": 8} {
+		for path, n := range map[string]int{"/departments": 7, "/roles": 8, "/hospitals": 3} {
 			st, b := c.do("GET", path, nil)
 			want(t, st, b, 200, "")
 			if got := len(b["list"].([]any)); got != n {
@@ -392,7 +413,7 @@ func TestIdentity(t *testing.T) {
 		want(t, st, b, 403, "forbidden")
 		st, b = n.do("PATCH", "/settings", map[string]any{"digest": "weekly"})
 		want(t, st, b, 200, "")
-		st, b = a.do("PATCH", "/settings", map[string]any{"syncIntervalSec": 0})
+		st, b = a.do("PATCH", "/settings", map[string]any{"digest": "hourly"})
 		want(t, st, b, 422, "validation")
 		st, b = a.do("PATCH", "/settings", "{")
 		want(t, st, b, 400, "invalid")
@@ -446,11 +467,11 @@ func TestIdentity(t *testing.T) {
 	t.Run("sign-out, reset and not implemented", func(t *testing.T) {
 		e.seed()
 		c := e.signedIn(t, admin)
-		st, b := c.do("GET", "/notifications", nil)
+		st, b := c.do("GET", "/assistant/threads", nil)
 		want(t, st, b, 501, "not_implemented")
 		st, b = c.do("POST", "/dev/reset", nil)
 		want(t, st, b, 204, "")
-		st, b = c.do("GET", "/me", nil) // reset truncates the sessions
+		st, b = c.do("GET", "/me", nil)
 		want(t, st, b, 401, "unauthenticated")
 		c = e.signedIn(t, admin)
 		st, b = c.do("POST", "/auth/sign-out", nil)

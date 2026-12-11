@@ -18,16 +18,15 @@ SELECT floor(extract(epoch FROM ($1::timestamptz - admitted_at)) / 86400)::int A
        diagnosis_code,
        count(*)::int AS admissions
 FROM patients
-WHERE home_peer_id = $2
-  AND admitted_at > $3::timestamptz
+WHERE origin_peer_id IS NULL
+  AND admitted_at > $2::timestamptz
   AND admitted_at <= $1::timestamptz
 GROUP BY 1, 2
 `
 
 type CountAdmissionsByWindowParams struct {
-	Until      time.Time
-	HomePeerID uuid.UUID
-	Since      time.Time
+	Until time.Time
+	Since time.Time
 }
 
 type CountAdmissionsByWindowRow struct {
@@ -39,7 +38,7 @@ type CountAdmissionsByWindowRow struct {
 // Admissions of this hospital's own patients per 24 h window ending at `until`
 // (window 0 = the last 24 h), by diagnosis code. Replicas are not counted.
 func (q *Queries) CountAdmissionsByWindow(ctx context.Context, arg CountAdmissionsByWindowParams) ([]CountAdmissionsByWindowRow, error) {
-	rows, err := q.db.Query(ctx, countAdmissionsByWindow, arg.Until, arg.HomePeerID, arg.Since)
+	rows, err := q.db.Query(ctx, countAdmissionsByWindow, arg.Until, arg.Since)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +58,7 @@ func (q *Queries) CountAdmissionsByWindow(ctx context.Context, arg CountAdmissio
 }
 
 const getSurveillanceAlert = `-- name: GetSurveillanceAlert :one
-SELECT a.id, a.home_peer_id, a.syndrome, a.status, a.severity, a.method, a.observed, a.expected, a.score, a.peak_observed, a.peak_score, a.window_end, a.detected_at, a.evaluated_at, a.acknowledged_by, a.acknowledged_at, a.closed_at, a.broadcast_at, a.version, a.hlc, a.last_synced_at, a.created_at, a.updated_at, p.node_id, p.name AS hospital_name, p.is_self
+SELECT a.id, a.home_peer_id, a.syndrome, a.status, a.severity, a.method, a.observed, a.expected, a.score, a.peak_observed, a.peak_score, a.window_end, a.detected_at, a.evaluated_at, a.acknowledged_by, a.acknowledged_at, a.closed_at, a.broadcast_at, a.version, a.created_at, a.updated_at, p.node_id, p.name AS hospital_name, p.is_self
 FROM surveillance_alerts a JOIN peers p ON p.id = a.home_peer_id
 WHERE a.id = $1
 `
@@ -94,8 +93,6 @@ func (q *Queries) GetSurveillanceAlert(ctx context.Context, id uuid.UUID) (GetSu
 		&i.SurveillanceAlert.ClosedAt,
 		&i.SurveillanceAlert.BroadcastAt,
 		&i.SurveillanceAlert.Version,
-		&i.SurveillanceAlert.Hlc,
-		&i.SurveillanceAlert.LastSyncedAt,
 		&i.SurveillanceAlert.CreatedAt,
 		&i.SurveillanceAlert.UpdatedAt,
 		&i.NodeID,
@@ -153,7 +150,7 @@ func (q *Queries) InsertSurveillanceAlert(ctx context.Context, arg InsertSurveil
 }
 
 const listLiveAlertsOf = `-- name: ListLiveAlertsOf :many
-SELECT id, home_peer_id, syndrome, status, severity, method, observed, expected, score, peak_observed, peak_score, window_end, detected_at, evaluated_at, acknowledged_by, acknowledged_at, closed_at, broadcast_at, version, hlc, last_synced_at, created_at, updated_at FROM surveillance_alerts
+SELECT id, home_peer_id, syndrome, status, severity, method, observed, expected, score, peak_observed, peak_score, window_end, detected_at, evaluated_at, acknowledged_by, acknowledged_at, closed_at, broadcast_at, version, created_at, updated_at FROM surveillance_alerts
 WHERE home_peer_id = $1 AND status IN ('open', 'acknowledged')
 LIMIT 20
 `
@@ -187,8 +184,6 @@ func (q *Queries) ListLiveAlertsOf(ctx context.Context, homePeerID uuid.UUID) ([
 			&i.ClosedAt,
 			&i.BroadcastAt,
 			&i.Version,
-			&i.Hlc,
-			&i.LastSyncedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -203,7 +198,7 @@ func (q *Queries) ListLiveAlertsOf(ctx context.Context, homePeerID uuid.UUID) ([
 }
 
 const listSurveillanceAlerts = `-- name: ListSurveillanceAlerts :many
-SELECT a.id, a.home_peer_id, a.syndrome, a.status, a.severity, a.method, a.observed, a.expected, a.score, a.peak_observed, a.peak_score, a.window_end, a.detected_at, a.evaluated_at, a.acknowledged_by, a.acknowledged_at, a.closed_at, a.broadcast_at, a.version, a.hlc, a.last_synced_at, a.created_at, a.updated_at, p.node_id, p.name AS hospital_name, p.is_self
+SELECT a.id, a.home_peer_id, a.syndrome, a.status, a.severity, a.method, a.observed, a.expected, a.score, a.peak_observed, a.peak_score, a.window_end, a.detected_at, a.evaluated_at, a.acknowledged_by, a.acknowledged_at, a.closed_at, a.broadcast_at, a.version, a.created_at, a.updated_at, p.node_id, p.name AS hospital_name, p.is_self
 FROM surveillance_alerts a JOIN peers p ON p.id = a.home_peer_id
 WHERE (NOT $1::bool OR a.status IN ('open', 'acknowledged'))
 ORDER BY (a.status IN ('open', 'acknowledged')) DESC, a.detected_at DESC
@@ -252,8 +247,6 @@ func (q *Queries) ListSurveillanceAlerts(ctx context.Context, arg ListSurveillan
 			&i.SurveillanceAlert.ClosedAt,
 			&i.SurveillanceAlert.BroadcastAt,
 			&i.SurveillanceAlert.Version,
-			&i.SurveillanceAlert.Hlc,
-			&i.SurveillanceAlert.LastSyncedAt,
 			&i.SurveillanceAlert.CreatedAt,
 			&i.SurveillanceAlert.UpdatedAt,
 			&i.NodeID,

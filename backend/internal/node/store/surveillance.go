@@ -34,8 +34,8 @@ func (s *Store) SelfHospital(ctx context.Context, tx domain.Tx) (surveillance.Ho
 }
 
 // CountAdmissions implements surveillance.Repo.
-func (s *Store) CountAdmissions(ctx context.Context, tx domain.Tx, home uuid.UUID, since, until time.Time) ([]surveillance.WindowCount, error) {
-	rows, err := s.Q(tx).CountAdmissionsByWindow(ctx, sqlc.CountAdmissionsByWindowParams{Until: until, HomePeerID: home, Since: since})
+func (s *Store) CountAdmissions(ctx context.Context, tx domain.Tx, _ uuid.UUID, since, until time.Time) ([]surveillance.WindowCount, error) {
+	rows, err := s.Q(tx).CountAdmissionsByWindow(ctx, sqlc.CountAdmissionsByWindowParams{Until: until, Since: since})
 	out := make([]surveillance.WindowCount, len(rows))
 	for i, r := range rows {
 		out[i] = surveillance.WindowCount{Window: int(r.WindowIndex), Code: r.DiagnosisCode, Admissions: int(r.Admissions)}

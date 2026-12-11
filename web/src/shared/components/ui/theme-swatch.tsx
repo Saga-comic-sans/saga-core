@@ -1,6 +1,5 @@
 import { cx } from "@/lib/cx";
 
-/** A miniature of the app in one theme, for the appearance picker. Fixed colours: it previews a theme, not the current one. */
 export function ThemeSwatch({ theme }: { theme: "light" | "dark" | "system" }) {
   const dark = theme === "dark";
   return (

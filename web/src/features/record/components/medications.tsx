@@ -11,9 +11,8 @@ import { useAddMedication } from "../api/mutations";
 import { useMe } from "../api/queries";
 import type { Medication } from "../types";
 
-const today = () => new Date().toLocaleDateString("en-CA"); // yyyy-mm-dd, local time
+const today = () => new Date().toLocaleDateString("en-CA");
 
-/** Current treatment: the medications not stopped. A new dose of the same drug replaces the old row. */
 export function Medications({ patientId, medications, canEdit }: { patientId: string; medications: Medication[]; canEdit: boolean }) {
   const t = useT();
   const [editing, setEditing] = useState<Medication | null>(null);

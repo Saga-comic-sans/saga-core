@@ -12,14 +12,12 @@ import { SidePanel } from "./side-panel";
 
 const route = getRouteApi("/_app/patients/$id");
 
-/** One patient's medical record: identity, the live dossier, activity, comments and versions. */
 export function RecordPage() {
   const { id } = route.useParams();
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const { data: patient, isLoading, isError, refetch } = usePatient(id);
   const { data: staff = [] } = useStaff();
-  // Last keystroke in the editor; the heartbeat says "editing" when it is under 30 s old.
   const typedAt = useRef(0);
   const presence = usePresence(id, () => Date.now() - typedAt.current < 30_000);
 

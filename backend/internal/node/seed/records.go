@@ -11,29 +11,20 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// sinceDays turns the mock's medication dates into days before the seeding
-// day. The mock's "today" is 11 Dec 2026, so "2 Dec" is 9 days ago.
 var sinceDays = map[string]int{"Today": 0, "Yesterday": 1, "2 Dec": 9, "3 Dec": 8, "Cycle 3": 0}
 
 func pgID(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: true} }
 
-// SeedRecords inserts, for every mock patient, its record versions (the live
-// one is the mock's recordHtml), activity, comments, vitals, medications and
-// the mock's shares (purpose "Second opinion", 7 days). It runs after
-// SeedPatients; a share with this node itself is skipped.
 func SeedRecords(ctx context.Context, q *sqlc.Queries, env *Env, self string) error {
 	var people []patients.Person
 	for _, s := range staff {
 		people = append(people, patients.Person{ID: env.id(s.id), Name: s.name})
 	}
 	names := map[string]string{}
-	var node string
 	for _, h := range hospitals {
 		names[h.id] = h.name
-		if h.id == self {
-			node = h.node
-		}
 	}
+	node := env.Node
 	saidi := env.id("s-saidi")
 	y, m, d := env.now.Date()
 	today := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
@@ -56,7 +47,7 @@ func SeedRecords(ctx context.Context, q *sqlc.Queries, env *Env, self string) er
 		}
 		for _, v := range versions {
 			err := q.InsertRecordVersion(ctx, sqlc.InsertRecordVersionParams{
-				ID: env.IDs.New(), PatientID: pid, HomePeerID: env.id(self), Number: v.n, Html: html, Summary: v.summary,
+				ID: env.IDs.New(), PatientID: pid, Number: v.n, Html: html, Summary: v.summary,
 				AuthorID: pgID(v.author), AuthorName: v.name, CreatedAt: v.at,
 			})
 			if err != nil {
@@ -120,10 +111,12 @@ func SeedRecords(ctx context.Context, q *sqlc.Queries, env *Env, self string) er
 				return err
 			}
 		}
-		if p.sharedWith != "" && p.sharedWith != self {
+
+		peer, isPeer := env.peerID(p.sharedWith)
+		if p.sharedWith != "" && p.sharedWith != self && isPeer {
 			granted := env.daysAgo(1, 16)
 			err := q.InsertShare(ctx, sqlc.InsertShareParams{
-				ID: env.IDs.New(), PatientID: pid, PeerID: env.id(p.sharedWith), Purpose: "Second opinion", GrantedBy: pgID(docID),
+				ID: env.IDs.New(), PatientID: pid, PeerID: peer, Purpose: "Second opinion", GrantedBy: pgID(docID),
 				GrantedAt: granted, ExpiresAt: granted.Add(patients.DefaultShareTTL),
 			})
 			if err != nil {

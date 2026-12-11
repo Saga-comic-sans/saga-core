@@ -1,5 +1,3 @@
-// Package store implements the domain's repositories, transaction runner and
-// auditor on PostgreSQL through sqlc.
 package store
 
 import (
@@ -18,24 +16,19 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// Store is the node's PostgreSQL. It implements domain.TxRunner,
-// domain.Auditor, identity.Repo and platform.Repo.
 type Store struct {
 	pool *pgxpool.Pool
 	ids  domain.IDs
 }
 
-// New returns a Store on pool; ids makes the audit row ids.
 func New(pool *pgxpool.Pool, ids domain.IDs) *Store {
 	return &Store{pool: pool, ids: ids}
 }
 
-// InTx runs fn in one transaction.
 func (s *Store) InTx(ctx context.Context, fn func(ctx context.Context, tx domain.Tx) error) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return fn(ctx, tx) })
 }
 
-// Q returns the queries bound to tx, or to the pool when tx is nil.
 func (s *Store) Q(tx domain.Tx) *sqlc.Queries {
 	if t, ok := tx.(pgx.Tx); ok {
 		return sqlc.New(t)
@@ -43,8 +36,6 @@ func (s *Store) Q(tx domain.Tx) *sqlc.Queries {
 	return sqlc.New(s.pool)
 }
 
-// Record appends e to the audit chain. Writers take turns on an advisory lock,
-// and the id is made after the lock so append order and id order agree.
 func (s *Store) Record(ctx context.Context, tx domain.Tx, e domain.AuditEntry) error {
 	if _, ok := tx.(pgx.Tx); !ok {
 		return errors.New("audit: Record needs the caller's transaction")
@@ -75,13 +66,12 @@ func (s *Store) Record(ctx context.Context, tx domain.Tx, e domain.AuditEntry) e
 	})
 }
 
-// mapErr turns driver errors into domain errors.
 func mapErr(err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.ErrNotFound
 	}
 	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "23505" { // unique_violation
+	if errors.As(err, &pg) && pg.Code == "23505" {
 		return fmt.Errorf("%w: %s", domain.ErrConflict, pg.ConstraintName)
 	}
 	return err

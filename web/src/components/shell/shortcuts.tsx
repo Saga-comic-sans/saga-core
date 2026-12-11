@@ -39,7 +39,6 @@ const GROUPS: { title: string; rows: [string, string[]][] }[] = [
   },
 ];
 
-/** "?" opens the shortcuts sheet, ignored while typing. */
 export function useShortcutsKey() {
   const setOpen = useShortcuts((s) => s.setOpen);
   useEffect(() => {

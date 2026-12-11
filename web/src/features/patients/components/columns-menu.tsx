@@ -11,7 +11,6 @@ import { DisabledReason } from "@/shared/components/common/disabled-reason";
 import { useColumns } from "../api/queries";
 import { useRemoveColumn, useUpdateColumn } from "../api/mutations";
 
-/** Show, hide or remove columns. Built-in clinical columns can be hidden but not removed. */
 export function ColumnsMenu() {
   const t = useT();
   const { dept } = useDepartment();

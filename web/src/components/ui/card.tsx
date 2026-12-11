@@ -1,7 +1,6 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import { cx } from "@/lib/cx";
 
-/** 30 px card: same curve as the nav capsule (DESIGN.md §4). */
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return <div {...props} className={cx("rounded-card border border-border bg-card shadow-island", className)} />;
 }
@@ -28,7 +27,6 @@ export function CardHeader({
   );
 }
 
-/** Small uppercase label used inside documents and panels. */
 export function SectionLabel({ children, className }: { children: ReactNode; className?: string }) {
   return <h3 className={cx("text-label text-faint-foreground", className)}>{children}</h3>;
 }

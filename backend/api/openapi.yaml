@@ -1,7 +1,3 @@
-# The HTTP contract between the saga node and the web app. This file is the source:
-# Go types and the server interface are generated from it (make gen-openapi),
-# and so are the web TypeScript types (make gen-openapi-ts). Rules: guides/contracts.md.
-# Every operation here is in docs/api.md and the other way round; shapes follow web/src/mocks/types.ts.
 openapi: 3.0.3
 info:
   title: saga node API
@@ -199,6 +195,37 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /dev/ping:
+    post:
+      operationId: pingPeer
+      summary: Emit a ping event to a peer through the outbox (only when DEV_ENDPOINTS=true)
+      tags:
+      - platform
+      description: Developer aid to exercise the outbox and relay end to end. Admins only. 404 when the node does not run with
+        DEV_ENDPOINTS=true; 422 when the target is not a known peer or is this node.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PingRequest'
+      responses:
+        '202':
+          description: Event written to the outbox
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PingAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
   /dev/second-factor:
     get:
       operationId: getDemoSecondFactorCode
@@ -2096,6 +2123,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
   /departments/{dept}/analytics.csv:
     get:
       operationId: exportAnalytics
@@ -2116,6 +2145,12 @@ paths:
       responses:
         '200':
           description: OK
+          headers:
+            Content-Disposition:
+              description: attachment; filename=saga-<dept>-analytics-<period>.csv
+              required: true
+              schema:
+                type: string
           content:
             text/csv:
               schema:
@@ -2124,6 +2159,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
   /surveillance/alerts:
     get:
       operationId: listSurveillanceAlerts
@@ -2493,8 +2530,26 @@ components:
         status:
           type: string
           example: ok
+        outbox:
+          $ref: '#/components/schemas/OutboxHealth'
       required:
       - status
+    OutboxHealth:
+      type: object
+      description: Backlog of events not yet published to other nodes. Field names follow issue
+        #24 (snake_case), unlike the rest of the API.
+      properties:
+        unpublished:
+          type: integer
+          format: int64
+          example: 0
+        oldest_age_seconds:
+          type: number
+          format: double
+          example: 0
+      required:
+      - unpublished
+      - oldest_age_seconds
     Error:
       type: object
       properties:
@@ -2593,8 +2648,6 @@ components:
           type: string
         node:
           type: string
-        syncIntervalSec:
-          type: integer
         shareByDefault:
           type: boolean
         offlineMode:
@@ -2614,7 +2667,6 @@ components:
       required:
       - hospitalName
       - node
-      - syncIntervalSec
       - shareByDefault
       - offlineMode
       - notifyCritical
@@ -2628,8 +2680,6 @@ components:
           type: string
         node:
           type: string
-        syncIntervalSec:
-          type: integer
         shareByDefault:
           type: boolean
         offlineMode:
@@ -2646,7 +2696,7 @@ components:
           - 'off'
           - daily
           - weekly
-      description: Any subset. Node fields (hospitalName, node, syncIntervalSec, shareByDefault, offlineMode) are admin-only; notification fields
+      description: Any subset. Node fields (hospitalName, node, shareByDefault, offlineMode) are admin-only; notification fields
         are stored as the user's preferences.
     AuditEntry:
       type: object
@@ -3289,6 +3339,30 @@ components:
       - name
       - editing
       - since
+    PingRequest:
+      type: object
+      properties:
+        to:
+          type: string
+          description: Node id of the target peer
+          example: node-b
+      required:
+      - to
+    PingAccepted:
+      type: object
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        subjects:
+          type: array
+          items:
+            type: string
+          example:
+          - saga.node-a.to.node-b.ping
+      required:
+      - eventId
+      - subjects
     DemoSecondFactorCode:
       type: object
       properties:
@@ -3592,8 +3666,8 @@ components:
         status:
           type: string
           enum:
+          - pending
           - queued
-          - sent
           - granted
           - denied
         createdAt:

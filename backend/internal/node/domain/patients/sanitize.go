@@ -8,22 +8,16 @@ import (
 	xhtml "golang.org/x/net/html"
 )
 
-// allowedTags are the record editor's tags.
 var allowedTags = map[string]bool{"h3": true, "p": true, "strong": true, "em": true, "ul": true, "ol": true, "li": true, "br": true, "a": true}
 
-// dropContent are elements whose text is not kept either.
 var dropContent = map[string]bool{"script": true, "style": true, "iframe": true, "object": true, "embed": true, "template": true, "noscript": true, "textarea": true, "title": true}
 
 var linkSchemes = map[string]bool{"http": true, "https": true, "mailto": true}
 
-// Sanitize keeps only h3, p, strong, em, ul, ol, li, br and a[href] (http,
-// https and mailto links). Other tags are removed with their attributes; their
-// text stays, except inside script, style and similar elements. Text is
-// re-escaped, so the output never carries markup the editor cannot make.
 func Sanitize(in string) string {
 	z := xhtml.NewTokenizer(strings.NewReader(in))
 	var b strings.Builder
-	skip := 0 // depth inside a dropContent element
+	skip := 0
 	for {
 		tt := z.Next()
 		if tt == xhtml.ErrorToken {

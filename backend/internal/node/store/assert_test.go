@@ -7,7 +7,6 @@ import (
 	"github.com/hikiuzrx/saga/internal/node/domain/platform"
 )
 
-// Store must keep satisfying every domain interface it implements.
 var (
 	_ domain.TxRunner = (*Store)(nil)
 	_ domain.Auditor  = (*Store)(nil)

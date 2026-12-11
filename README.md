@@ -1,8 +1,10 @@
 # saga
 
 Distributed, local-first hospital management system. Each hospital runs its own
-stack (Go node, Vite + React web, PostgreSQL, NATS JetStream leaf, PD) and syncs with
-the others through a shared NATS hub over mTLS.
+stack (Go node, Vite + React web, PostgreSQL, NATS JetStream, PD). Nodes talk
+directly to each other over mTLS: live reads over gRPC, targeted sends over
+NATS JetStream. No node stores another node's records. See
+[docs/nats-architecture.md](docs/nats-architecture.md).
 
 > **Status: scaffolding.** Containers, networking, PKI and tooling are in
 > place. Business logic (outbox/inbox, consumers, gRPC services, Raft) comes
@@ -24,13 +26,13 @@ migrate image: nothing else to install.
 ```sh
 make certs   # DEV-ONLY per-node PKI (root, node-a/b/c intermediates, service certs) into deploy/pki/out/
 make gen     # sqlc + buf code generation
-make up      # build and start hub + hospitals a, b, c; waits until healthy
+make up      # build and start nodes a, b, c (NATS linked directly); waits until healthy
 make status  # each node's /healthz
 ```
 
 Then open http://localhost:3001, :3002 and :3003 (one web console per hospital).
 
-Hub leaf connections: `curl -s localhost:8222/leafz`.
+Each node's `/healthz` shows its NATS, its `OUT_` stream and every peer (reachable, pending messages).
 
 ## Makefile targets
 
@@ -40,15 +42,14 @@ Hub leaf connections: `curl -s localhost:8222/leafz`.
 | `make certs` | Dev-only per-node PKI: root, an intermediate for each node in `NODES` (default `node-a node-b node-c`), service certs |
 | `make certs-node NODE=node-d` | Admit one more node and issue its certs |
 | `make certs-renew` / `make certs-list` / `make certs-clean` | Reissue service certs / show expiries / delete `deploy/pki/out` |
-| `make certs-legacy` | Old flat dev CA for the current hub-and-leaf NATS stack (run by `make up`) |
 | `make build` | `go build ./...` in `backend/` and build all Docker images |
 | `make up` / `make down` | Start (and wait for healthy) / stop the stack, keeping volumes |
 | `make clean` | Stop and **delete all volumes** |
 | `make logs [S=node-a]` | Follow logs, optionally for one service |
 | `make status` | `curl` each node's `/healthz` |
 | `make test` | `go vet ./...` and `go test ./...` in `backend/` |
-| `make partition H=a` / `make heal H=a` | Disconnect / reconnect hospital a's nats, node and pd from the `saga-wan` network |
-| `make hub-stop` / `make hub-start` | Stop / start the shared NATS hub |
+| `make partition H=a` / `make heal H=a` | Disconnect / reconnect node a's nats and node from all its pair networks |
+| `make cut A=a B=b` / `make link A=a B=b` | Cut / restore the link between two nodes (`saga-wan-ab`) |
 | `make migrate-new NAME=create_x` | New goose SQL migration in `backend/db/migrations/` |
 
 ## Ports (host)
@@ -62,8 +63,8 @@ Hub leaf connections: `curl -s localhost:8222/leafz`.
 | nats client | 4231 | 4232 | 4233 |
 | nats monitoring | 8231 | 8232 | 8233 |
 
-NATS hub monitoring: **8222**. The hub's client (4222) and leafnode (7422)
-ports are only reachable on the `saga-wan` network.
+NATS client ports require TLS 1.3 and a client certificate from the dev PKI.
+Mesh tests against the running stack: `cd backend && go test -tags chaos -count=1 ./test/chaos/`.
 
 Postgres credentials (dev): `saga` / `saga`, database `saga`.
 

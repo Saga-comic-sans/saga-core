@@ -1,5 +1,3 @@
-// Package identity is the identity module: departments, roles, staff,
-// credentials, second factors, sessions, invites and preferences.
 package identity
 
 import (
@@ -10,19 +8,16 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// Department of this hospital; its id is a slug (cardiology).
 type Department struct {
 	ID, Name, Head, Floor string
 	Beds                  int
 }
 
-// Role is a configurable staff role (D-23).
 type Role struct {
 	ID   uuid.UUID
 	Name string
 }
 
-// Staff is a member of this node. Pending staff are live invites.
 type Staff struct {
 	ID           uuid.UUID
 	Name         string
@@ -30,15 +25,14 @@ type Staff struct {
 	Email        string
 	Phone        string
 	RoleID       uuid.UUID
-	Role         string // role name
+	Role         string
 	DepartmentID string
-	Shift        string // on-shift, on-call, off
+	Shift        string
 	Admin        bool
 	LastActiveAt *time.Time
 	Pending      bool
 }
 
-// LastActiveMin is the number of minutes since the member was last active.
 func (s Staff) LastActiveMin(now time.Time) int {
 	if s.LastActiveAt == nil {
 		return 0
@@ -46,27 +40,23 @@ func (s Staff) LastActiveMin(now time.Time) int {
 	return int(now.Sub(*s.LastActiveAt).Minutes())
 }
 
-// CurrentUser is the signed-in member with their locale.
 type CurrentUser struct {
 	Staff
 	Locale string
 }
 
-// Preferences of one member. Critical alerts are always on.
 type Preferences struct {
 	StaffID        uuid.UUID
-	Locale         string // en, fr, ar
+	Locale         string
 	NotifyRequests bool
 	NotifyRecords  bool
-	Digest         string // off, daily, weekly
+	Digest         string
 }
 
-// DefaultPreferences are given to a new member.
 func DefaultPreferences(staffID uuid.UUID) Preferences {
 	return Preferences{StaffID: staffID, Locale: "en", NotifyRequests: true, NotifyRecords: true, Digest: "daily"}
 }
 
-// Session is one signed-in device.
 type Session struct {
 	ID           uuid.UUID
 	StaffID      uuid.UUID
@@ -78,7 +68,6 @@ type Session struct {
 	ExpiresAt    time.Time
 }
 
-// Invite lets someone join this node with a 6-digit code.
 type Invite struct {
 	ID           uuid.UUID
 	Email        string
@@ -92,14 +81,11 @@ type Invite struct {
 	CreatedAt    time.Time
 }
 
-// SecondFactor is a TOTP seed or WebAuthn credential of a member.
 type SecondFactor struct {
 	ID     uuid.UUID
 	Secret []byte
 }
 
-// Repo is what the identity module needs from storage. tx may be nil for a
-// read outside a transaction. Missing rows are domain.ErrNotFound.
 type Repo interface {
 	ListDepartments(ctx context.Context, tx domain.Tx) ([]Department, error)
 	DepartmentExists(ctx context.Context, tx domain.Tx, id string) (bool, error)
@@ -141,13 +127,11 @@ type Repo interface {
 	SetPreferences(ctx context.Context, tx domain.Tx, p Preferences, at time.Time) error
 }
 
-// Config tunes the module.
 type Config struct {
-	SessionTTL time.Duration // sliding expiry
-	Demo       bool          // SAGA_DEMO=1: invite codes are returned in the response
+	SessionTTL time.Duration
+	Demo       bool
 }
 
-// Service runs the identity use cases.
 type Service struct {
 	txr     domain.TxRunner
 	repo    Repo
@@ -159,7 +143,6 @@ type Service struct {
 	hasher  Hasher
 }
 
-// NewService wires the identity module.
 func NewService(txr domain.TxRunner, repo Repo, audit domain.Auditor, clock domain.Clock, ids domain.IDs, cfg Config) *Service {
 	return &Service{
 		txr: txr, repo: repo, audit: audit, clock: clock, ids: ids, cfg: cfg,
@@ -168,7 +151,6 @@ func NewService(txr domain.TxRunner, repo Repo, audit domain.Auditor, clock doma
 	}
 }
 
-// Client describes where a request comes from.
 type Client struct {
 	IP        string
 	UserAgent string

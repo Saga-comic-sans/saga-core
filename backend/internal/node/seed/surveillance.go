@@ -212,7 +212,7 @@ func SeedAdmissionHistory(ctx context.Context, q *sqlc.Queries, env *Env, self s
 			bed = &p.bed
 		}
 		err = q.InsertPatient(ctx, sqlc.InsertPatientParams{
-			ID: env.IDs.New(), HomePeerID: env.id(self), Mrn: p.mrn, FirstName: p.first, LastName: p.last, Sex: p.sex,
+			ID: env.IDs.New(), Mrn: p.mrn, FirstName: p.first, LastName: p.last, Sex: p.sex,
 			Dob:       time.Date(env.now.Year()-p.age, time.Month(p.dobMonth+1), p.dobDay, 0, 0, 0, 0, time.UTC),
 			BloodType: p.blood, Phone: p.phone, Wilaya: p.wilaya, Allergies: []string{}, DepartmentID: p.dept,
 			Ward: p.ward, Bed: bed, AttendingID: pgtype.UUID{Bytes: env.id(p.attending), Valid: true}, Status: p.status,

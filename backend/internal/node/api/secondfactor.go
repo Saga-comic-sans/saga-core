@@ -8,8 +8,6 @@ import (
 	"github.com/hikiuzrx/saga/internal/node/domain"
 )
 
-// RequireSecondFactor refuses the given operations with 403
-// second_factor_required unless the session passed the second factor.
 func RequireSecondFactor(operations map[string]bool) gen.StrictMiddlewareFunc {
 	return func(f gen.StrictHandlerFunc, operationID string) gen.StrictHandlerFunc {
 		if !operations[operationID] {
@@ -28,8 +26,6 @@ func RequireSecondFactor(operations map[string]bool) gen.StrictMiddlewareFunc {
 	}
 }
 
-// SecondFactorOperations need a session that passed the second factor: every
-// operation whose spec description says so.
 var SecondFactorOperations = map[string]bool{
 	"ListPatients": true, "CreatePatient": true, "ImportPatients": true, "GetPatient": true, "UpdatePatient": true,
 	"ExportPatients": true, "SaveRecord": true, "SignRecord": true, "RestoreRecordVersion": true, "AddComment": true, "HeartbeatPresence": true,

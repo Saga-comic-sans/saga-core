@@ -2,7 +2,6 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { DepartmentId } from "@/mocks/types";
 
-/** The department the user is working in. Every page scopes its data to it. */
 export const useDepartment = create<{ dept: DepartmentId; setDept: (d: DepartmentId) => void }>()(
   persist((set) => ({ dept: "cardiology", setDept: (dept) => set({ dept }) }), { name: "saga.department" }),
 );

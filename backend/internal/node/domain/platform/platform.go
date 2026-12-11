@@ -1,5 +1,3 @@
-// Package platform is the platform module: the hospitals of the network
-// (peers), this node's settings and the audit log.
 package platform
 
 import (
@@ -14,7 +12,6 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// Hospital is a peer of the network; this node has status local.
 type Hospital struct {
 	ID                                            uuid.UUID
 	Node, Name, City, Wilaya, Status              string
@@ -26,7 +23,6 @@ type Hospital struct {
 	SharedResources, SharedWorkflows, Departments int
 }
 
-// LastSyncMin is the number of minutes since the last sync (0 for this node).
 func (h Hospital) LastSyncMin(now time.Time) int {
 	if h.LastSyncAt == nil {
 		return 0
@@ -34,22 +30,18 @@ func (h Hospital) LastSyncMin(now time.Time) int {
 	return int(now.Sub(*h.LastSyncAt).Minutes())
 }
 
-// NodeSettings is this node's single settings row.
 type NodeSettings struct {
-	HospitalName    string
-	Node            string
-	SyncIntervalSec int
-	ShareByDefault  bool
-	OfflineMode     bool // demo flag: simulate an outage
+	HospitalName   string
+	Node           string
+	ShareByDefault bool
+	OfflineMode    bool
 }
 
-// Settings is the node settings merged with the member's preferences.
 type Settings struct {
 	NodeSettings
 	identity.Preferences
 }
 
-// AuditRow is a stored audit entry.
 type AuditRow struct {
 	ID        uuid.UUID
 	ActorID   *uuid.UUID
@@ -62,7 +54,6 @@ type AuditRow struct {
 	Hash      []byte
 }
 
-// Repo is what the platform module needs from storage.
 type Repo interface {
 	ListPeers(ctx context.Context, tx domain.Tx) ([]Hospital, error)
 	Peer(ctx context.Context, tx domain.Tx, id uuid.UUID) (Hospital, error)
@@ -74,13 +65,13 @@ type Repo interface {
 	AuditChain(ctx context.Context, tx domain.Tx, after uuid.UUID, limit int) ([]AuditRow, error)
 }
 
-// Config tunes the module.
 type Config struct {
-	Demo   bool                            // SAGA_DEMO=1
-	Reseed func(ctx context.Context) error // truncates and reseeds the demo data
+	Demo         bool
+	Reseed       func(ctx context.Context) error
+	DevEndpoints bool
+	Events       domain.Emitter
 }
 
-// Service runs the platform use cases.
 type Service struct {
 	txr   domain.TxRunner
 	repo  Repo
@@ -89,12 +80,10 @@ type Service struct {
 	cfg   Config
 }
 
-// NewService wires the platform module.
 func NewService(txr domain.TxRunner, repo Repo, audit domain.Auditor, clock domain.Clock, cfg Config) *Service {
 	return &Service{txr: txr, repo: repo, audit: audit, clock: clock, cfg: cfg}
 }
 
-// ListHospitals returns the network. With offline mode every other peer reads offline.
 func (s *Service) ListHospitals(ctx context.Context) ([]Hospital, error) {
 	list, err := s.repo.ListPeers(ctx, nil)
 	if err != nil {
@@ -110,7 +99,6 @@ func (s *Service) ListHospitals(ctx context.Context) ([]Hospital, error) {
 	return list, nil
 }
 
-// GetHospital returns one peer.
 func (s *Service) GetHospital(ctx context.Context, id uuid.UUID) (Hospital, error) {
 	h, err := s.repo.Peer(ctx, nil, id)
 	if err != nil {
@@ -130,7 +118,6 @@ func offline(h Hospital, on bool) Hospital {
 	return h
 }
 
-// GetSettings returns the node settings and the member's preferences.
 func (s *Service) GetSettings(ctx context.Context) (Settings, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -153,22 +140,19 @@ func (s *Service) settings(ctx context.Context, tx domain.Tx, staffID uuid.UUID)
 	return Settings{NodeSettings: ns, Preferences: p}, nil
 }
 
-// SettingsPatch changes settings; nil fields stay. Node fields are admin only.
 type SettingsPatch struct {
 	HospitalName, Node            *string
-	SyncIntervalSec               *int
 	ShareByDefault, OfflineMode   *bool
 	NotifyRequests, NotifyRecords *bool
 	Digest                        *string
 }
 
 func (p SettingsPatch) touchesNode() bool {
-	return p.HospitalName != nil || p.Node != nil || p.SyncIntervalSec != nil || p.ShareByDefault != nil || p.OfflineMode != nil
+	return p.HospitalName != nil || p.Node != nil || p.ShareByDefault != nil || p.OfflineMode != nil
 }
 
 var digests = map[string]bool{"off": true, "daily": true, "weekly": true}
 
-// UpdateSettings applies p in one transaction with one audit row.
 func (s *Service) UpdateSettings(ctx context.Context, p SettingsPatch) (Settings, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -186,9 +170,6 @@ func (s *Service) UpdateSettings(ctx context.Context, p SettingsPatch) (Settings
 	if p.Node != nil && strings.TrimSpace(*p.Node) == "" {
 		fields["node"] = "Required"
 	}
-	if p.SyncIntervalSec != nil && *p.SyncIntervalSec < 1 {
-		fields["syncIntervalSec"] = "Use at least 1 second"
-	}
 	if p.Digest != nil && !digests[*p.Digest] {
 		fields["digest"] = "Use off, daily or weekly"
 	}
@@ -204,7 +185,6 @@ func (s *Service) UpdateSettings(ctx context.Context, p SettingsPatch) (Settings
 		}
 		set(&cur.HospitalName, p.HospitalName)
 		set(&cur.Node, p.Node)
-		set(&cur.SyncIntervalSec, p.SyncIntervalSec)
 		set(&cur.ShareByDefault, p.ShareByDefault)
 		set(&cur.OfflineMode, p.OfflineMode)
 		set(&cur.NotifyRequests, p.NotifyRequests)
@@ -228,7 +208,6 @@ func (s *Service) UpdateSettings(ctx context.Context, p SettingsPatch) (Settings
 	return out, err
 }
 
-// ListAudit returns one page of the audit log, newest first (admin only).
 func (s *Service) ListAudit(ctx context.Context, page, pageSize int) ([]AuditRow, int, error) {
 	if _, err := domain.RequireAdmin(ctx, s.txr, s.audit, s.clock, "read the audit log"); err != nil {
 		return nil, 0, err
@@ -237,11 +216,8 @@ func (s *Service) ListAudit(ctx context.Context, page, pageSize int) ([]AuditRow
 	return s.repo.ListAudit(ctx, nil, pageSize, (page-1)*pageSize)
 }
 
-// chainPage is how many audit rows VerifyAudit reads at a time.
 const chainPage = 500
 
-// VerifyAudit walks the hash chain in append order and returns the id of the
-// first row whose hash or link does not match, or nil when the chain is intact.
 func (s *Service) VerifyAudit(ctx context.Context) (*uuid.UUID, error) {
 	if _, err := domain.RequireAdmin(ctx, s.txr, s.audit, s.clock, "verify the audit log"); err != nil {
 		return nil, err
@@ -249,7 +225,6 @@ func (s *Service) VerifyAudit(ctx context.Context) (*uuid.UUID, error) {
 	return VerifyChain(ctx, s.repo)
 }
 
-// VerifyChain walks the audit chain of repo; see VerifyAudit.
 func VerifyChain(ctx context.Context, repo Repo) (*uuid.UUID, error) {
 	var prev []byte
 	after := uuid.Nil
@@ -272,7 +247,6 @@ func VerifyChain(ctx context.Context, repo Repo) (*uuid.UUID, error) {
 	}
 }
 
-// Reset truncates and reseeds the demo data; it does not exist outside demo mode.
 func (s *Service) Reset(ctx context.Context) error {
 	if _, err := domain.ActorFrom(ctx); err != nil {
 		return err
@@ -281,6 +255,38 @@ func (s *Service) Reset(ctx context.Context) error {
 		return domain.ErrNotFound
 	}
 	return s.cfg.Reseed(ctx)
+}
+
+func (s *Service) Ping(ctx context.Context, to string) (domain.EmittedEvent, error) {
+	if _, err := domain.ActorFrom(ctx); err != nil {
+		return domain.EmittedEvent{}, err
+	}
+	if !s.cfg.DevEndpoints || s.cfg.Events == nil {
+		return domain.EmittedEvent{}, domain.ErrNotFound
+	}
+	a, err := domain.RequireAdmin(ctx, s.txr, s.audit, s.clock, "ping a peer")
+	if err != nil {
+		return domain.EmittedEvent{}, err
+	}
+	to = strings.TrimSpace(to)
+	if to == "" {
+		return domain.EmittedEvent{}, domain.Invalid("to", "required")
+	}
+	var out domain.EmittedEvent
+	err = s.txr.InTx(ctx, func(ctx context.Context, tx domain.Tx) error {
+		ev, err := s.cfg.Events.Emit(ctx, tx, domain.PeerEvent{
+			Type: domain.EventTypePing, Aggregate: "node", To: []string{to}, Data: map[string]string{"message": "ping"},
+		})
+		if err != nil {
+			return err
+		}
+		out = ev
+		return s.audit.Record(ctx, tx, a.Entry(s.clock.Now(), "pinged", to))
+	})
+	if err != nil {
+		return domain.EmittedEvent{}, err
+	}
+	return out, nil
 }
 
 func set[T any](dst *T, v *T) {

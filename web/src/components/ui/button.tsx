@@ -12,7 +12,6 @@ const base =
   "data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-ring";
 
 const variants: Record<ButtonVariant, string> = {
-  // One green: hover lifts with a shadow instead of introducing a darker green.
   primary: "bg-primary text-primary-foreground data-[hovered]:shadow-island",
   outline: "border border-border bg-card text-foreground shadow-field data-[hovered]:bg-muted",
   ghost: "text-foreground data-[hovered]:bg-subtle",

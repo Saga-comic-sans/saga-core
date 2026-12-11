@@ -9,7 +9,6 @@ export interface TabItem {
   count?: number | string;
 }
 
-/** Underline tabs with count pills. Selected count turns green with Ink text. */
 export function Tabs({
   items,
   selectedKey,
@@ -46,7 +45,6 @@ export function Tabs({
   );
 }
 
-/** Snow track with a white thumb (Board UI segmented control). */
 export function SegmentedControl({
   items,
   value,

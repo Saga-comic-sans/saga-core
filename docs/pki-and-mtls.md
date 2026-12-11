@@ -307,20 +307,19 @@ Adding a node changes nothing for the others: `make certs-node NODE=node-d`
 leaves the fingerprint of `out/node-a/ca.crt` unchanged, and node-d is trusted
 by every node through the root alone.
 
-### Legacy certificates
+### Certificates in the dev stack
 
-The running compose stack still uses the old flat dev CA
-(`deploy/pki/gen-dev-certs.sh`, `make certs-legacy`, run by `make up`) for its
-hub-and-leaf NATS links until the services are wired to the new certificates.
+Each NATS container mounts only its own `nats.chain.crt`, `nats.key` and
+`root.crt`, read-only. The node backend runs as a non-root user, so a one-shot
+`certs-<h>` container copies its `grpc.chain.crt`, `grpc.key` (mode 600) and
+`root.crt` into a volume owned by that user, which the backend mounts
+read-only. The backend presents its `grpc` identity to its own NATS server and
+to its peers' servers (`TLS_CERT_FILE`, `TLS_KEY_FILE`, `TLS_ROOT_FILE`).
 
 ## Open questions
 
-1. **Legacy certificates still in use.** The compose stack mounts the flat
-   dev CA's `nats-hub` and `nats-<h>` certificates (825 days, SANs
-   `<name>`, `saga-<name>`, `localhost`, `127.0.0.1`). They go away when NATS,
-   gRPC, PD and the backup agent are wired to `pki.sh` certificates.
-2. **Automatic renewal.** `pki.sh renew` reissues service certificates on
+1. **Automatic renewal.** `pki.sh renew` reissues service certificates on
    demand; nothing renews them before the 30 days run out yet.
-3. **Where the revocation check runs.** Standard TLS libraries check CRLs or
+2. **Where the revocation check runs.** Standard TLS libraries check CRLs or
    OCSP, not a list stored in PD. Each service (gRPC, NATS, PD) needs a way to
    apply PD's list during the handshake; for NATS this is not solved yet.

@@ -13,7 +13,6 @@ import { countdown, time } from "@/lib/format";
 import { cx } from "@/lib/cx";
 import type { NetworkRequest, Workflow } from "@/mocks/types";
 
-/** Launch a workflow: fill its required data and pick the target hospitals. */
 export function ExecuteDialog({ workflow, preselect, onClose }: { workflow: Workflow; preselect?: string; onClose: () => void }) {
   const { data: hospitals = [] } = useHospitals();
   const exec = useExecuteWorkflow();
@@ -90,7 +89,6 @@ export function ExecuteDialog({ workflow, preselect, onClose }: { workflow: Work
   );
 }
 
-/** Review an incoming request from another hospital and accept or decline it. */
 export function ReviewDialog({ request, workflow, onClose }: { request: NetworkRequest; workflow?: Workflow; onClose: () => void }) {
   const { data: hospitals = [] } = useHospitals();
   const respond = useRespondRequest();

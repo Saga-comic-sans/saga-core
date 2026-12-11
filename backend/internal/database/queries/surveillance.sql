@@ -12,7 +12,7 @@ SELECT floor(extract(epoch FROM (sqlc.arg(until)::timestamptz - admitted_at)) / 
        diagnosis_code,
        count(*)::int AS admissions
 FROM patients
-WHERE home_peer_id = sqlc.arg(home_peer_id)
+WHERE origin_peer_id IS NULL
   AND admitted_at > sqlc.arg(since)::timestamptz
   AND admitted_at <= sqlc.arg(until)::timestamptz
 GROUP BY 1, 2;

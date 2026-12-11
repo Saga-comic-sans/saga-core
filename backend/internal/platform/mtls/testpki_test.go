@@ -15,7 +15,6 @@ import (
 	"time"
 )
 
-// testCA is an in-memory CA for tests (root or node intermediate).
 type testCA struct {
 	cert *x509.Certificate
 	key  *ecdsa.PrivateKey
@@ -55,7 +54,6 @@ func sign(t *testing.T, tmpl *x509.Certificate, parent *testCA, pub, signer *ecd
 	return c
 }
 
-// newRoot mirrors the root profile of deploy/pki/pki.sh.
 func newRoot(t *testing.T) *testCA {
 	t.Helper()
 	k := newKey(t)
@@ -72,7 +70,6 @@ func newRoot(t *testing.T) *testCA {
 	return &testCA{cert: sign(t, tmpl, nil, k, k), key: k}
 }
 
-// newIntermediate mirrors the node intermediate profile (pathlen 0, permitted <node>.saga).
 func newIntermediate(t *testing.T, root *testCA, node string) *testCA {
 	t.Helper()
 	k := newKey(t)
@@ -92,15 +89,12 @@ func newIntermediate(t *testing.T, root *testCA, node string) *testCA {
 	return &testCA{cert: sign(t, tmpl, root, k, nil), key: k}
 }
 
-// leafSpec describes a service certificate; dns and uri default to the
-// service's own names.
 type leafSpec struct {
 	node, service string
 	dns           []string
 	uris          []string
 }
 
-// newLeaf mirrors the service cert profile and returns the cert and key.
 func newLeaf(t *testing.T, ca *testCA, s leafSpec) (*x509.Certificate, *ecdsa.PrivateKey) {
 	t.Helper()
 	if s.dns == nil {
@@ -132,7 +126,6 @@ func newLeaf(t *testing.T, ca *testCA, s leafSpec) (*x509.Certificate, *ecdsa.Pr
 	return sign(t, tmpl, ca, k, nil), k
 }
 
-// files are the paths a service is configured with.
 type files struct{ chain, key, root string }
 
 func pemCert(c *x509.Certificate) []byte {
@@ -146,8 +139,6 @@ func writeFile(t *testing.T, path string, data []byte) {
 	}
 }
 
-// writeService writes a chain file (leaf, then the intermediates given), a
-// key file and the root file into dir.
 func writeService(t *testing.T, dir string, root *testCA, leaf *x509.Certificate, key *ecdsa.PrivateKey, intermediates ...*testCA) files {
 	t.Helper()
 	f := files{
@@ -169,7 +160,6 @@ func writeService(t *testing.T, dir string, root *testCA, leaf *x509.Certificate
 	return f
 }
 
-// service issues a cert for node/service under ca and writes its files.
 func service(t *testing.T, root, ca *testCA, node, svc string) files {
 	t.Helper()
 	leaf, key := newLeaf(t, ca, leafSpec{node: node, service: svc})

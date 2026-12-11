@@ -17,7 +17,6 @@ import type { NewPatient } from "../types";
 
 type Field = "firstName" | "lastName" | "sex" | "dob" | "bloodType" | "ward" | "bed" | "reason" | "allergies" | "cnas";
 
-// Header aliases (en/fr). First name is matched before last name because "prénom" contains "nom".
 const ALIASES: [Field, RegExp][] = [
   ["firstName", /first|pr[ée]nom|given/i],
   ["lastName", /last|^nom|surname|family/i],
@@ -75,7 +74,6 @@ function readRows(table: string[][]): { rows: Row[]; mapped: Field[] } {
   return { rows, mapped: cols.filter((c): c is Field => !!c) };
 }
 
-/** CSV admission import (ports the old "upload" flow): file → review → import. */
 export function ImportDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpenChange: (o: boolean) => void }) {
   const dept = useDepartment((s) => s.dept);
   const { data: me } = useMe();
@@ -84,7 +82,6 @@ export function ImportDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpen
   const [error, setError] = useState<string | null>(null);
   const parsed = useMemo(() => (file ? readRows(file.table) : null), [file]);
   const valid = parsed?.rows.filter((r) => !r.errors.length) ?? [];
-  // The node checks every row and refuses the whole file (422 `rows.<i>.<field>`, i = index of the sent row).
   const refused = isApiError(run.error, 422) ? (run.error.fields ?? {}) : {};
   const nodeErrors = (line: number) => {
     const i = valid.findIndex((r) => r.line === line);

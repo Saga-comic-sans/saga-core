@@ -12,12 +12,10 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// inviteTTL is how long a join code stays valid.
 const inviteTTL = 7 * 24 * time.Hour
 
 var locales = map[string]bool{"en": true, "fr": true, "ar": true}
 
-// Me returns the signed-in member.
 func (s *Service) Me(ctx context.Context) (CurrentUser, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -40,12 +38,10 @@ func (s *Service) currentUser(ctx context.Context, st Staff) (CurrentUser, error
 	return CurrentUser{Staff: st, Locale: p.Locale}, nil
 }
 
-// MePatch changes the signed-in member's profile; nil fields stay.
 type MePatch struct {
 	Name, Title, Email, Phone, Locale *string
 }
 
-// UpdateMe changes the signed-in member's profile.
 func (s *Service) UpdateMe(ctx context.Context, p MePatch) (CurrentUser, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -108,8 +104,6 @@ func (s *Service) prefs(ctx context.Context, tx domain.Tx, staffID uuid.UUID) (P
 	return p, err
 }
 
-// ChangePassword checks the current password, sets the next one and signs out
-// every other session. A wrong current password is ErrForbidden.
 func (s *Service) ChangePassword(ctx context.Context, current, next string) error {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -141,7 +135,6 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) erro
 	})
 }
 
-// ListSessions returns the signed-in member's active sessions.
 func (s *Service) ListSessions(ctx context.Context) ([]Session, uuid.UUID, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -151,7 +144,6 @@ func (s *Service) ListSessions(ctx context.Context) ([]Session, uuid.UUID, error
 	return list, a.SessionID, err
 }
 
-// RevokeSession signs out one of the member's own sessions.
 func (s *Service) RevokeSession(ctx context.Context, id uuid.UUID) error {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -170,17 +162,14 @@ func (s *Service) RevokeSession(ctx context.Context, id uuid.UUID) error {
 	})
 }
 
-// ListDepartments returns the departments of this hospital.
 func (s *Service) ListDepartments(ctx context.Context) ([]Department, error) {
 	return s.repo.ListDepartments(ctx, nil)
 }
 
-// ListRoles returns the configurable roles.
 func (s *Service) ListRoles(ctx context.Context) ([]Role, error) {
 	return s.repo.ListRoles(ctx, nil)
 }
 
-// ListStaff returns the members of this node and the pending invites, by name.
 func (s *Service) ListStaff(ctx context.Context) ([]Staff, error) {
 	list, err := s.repo.ListStaff(ctx, nil)
 	if err != nil {
@@ -204,13 +193,10 @@ func pendingStaff(inv Invite) Staff {
 	}
 }
 
-// InviteInput is the invite form.
 type InviteInput struct {
 	Name, Email, Role, DepartmentID string
 }
 
-// Invite creates a join code for a new member (admin only). The code is
-// returned only in demo mode, since e-mail delivery is not built.
 func (s *Service) Invite(ctx context.Context, in InviteInput) (Staff, string, error) {
 	a, err := domain.RequireAdmin(ctx, s.txr, s.audit, s.clock, "invite staff")
 	if err != nil {
@@ -267,7 +253,6 @@ func (s *Service) Invite(ctx context.Context, in InviteInput) (Staff, string, er
 	return pendingStaff(inv), code, nil
 }
 
-// freeCode returns a code no live invite uses, so a code names one invite.
 func (s *Service) freeCode(ctx context.Context, tx domain.Tx, now time.Time) (string, error) {
 	for {
 		code, err := NewInviteCode()
@@ -281,7 +266,6 @@ func (s *Service) freeCode(ctx context.Context, tx domain.Tx, now time.Time) (st
 	}
 }
 
-// assignment resolves a role name and checks a department id.
 func (s *Service) assignment(ctx context.Context, tx domain.Tx, roleName, dept string) (Role, string, error) {
 	role, err := s.repo.RoleByName(ctx, tx, roleName)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -299,14 +283,11 @@ func (s *Service) assignment(ctx context.Context, tx domain.Tx, roleName, dept s
 	return role, dept, nil
 }
 
-// StaffPatch changes a member's role, department or admin flag; nil fields stay.
 type StaffPatch struct {
 	Role, DepartmentID *string
 	Admin              *bool
 }
 
-// UpdateStaff changes a member's assignment (admin only). An admin cannot
-// remove their own admin rights.
 func (s *Service) UpdateStaff(ctx context.Context, id uuid.UUID, p StaffPatch) (Staff, error) {
 	a, err := domain.RequireAdmin(ctx, s.txr, s.audit, s.clock, "update staff "+id.String())
 	if err != nil {
@@ -340,8 +321,6 @@ func (s *Service) UpdateStaff(ctx context.Context, id uuid.UUID, p StaffPatch) (
 	return st, err
 }
 
-// RemoveStaff soft-deletes a member and revokes their sessions (admin only).
-// Nobody can remove themselves.
 func (s *Service) RemoveStaff(ctx context.Context, id uuid.UUID) error {
 	a, err := domain.RequireAdmin(ctx, s.txr, s.audit, s.clock, "remove staff "+id.String())
 	if err != nil {

@@ -1,5 +1,3 @@
-// Package request carries per-request facts (id, client, cookie policy) from
-// the HTTP middleware to the module handlers.
 package request
 
 import (
@@ -9,29 +7,24 @@ import (
 	"strings"
 )
 
-// CookieName is the session cookie.
 const CookieName = "saga_session"
 
-// Info describes one request.
 type Info struct {
 	ID        string
 	IP        string
 	UserAgent string
-	Localhost bool // served from localhost: the session cookie may skip Secure
+	Localhost bool
 }
 
 type key struct{}
 
-// With returns ctx carrying i.
 func With(ctx context.Context, i Info) context.Context { return context.WithValue(ctx, key{}, i) }
 
-// From returns the request info of ctx (zero when absent).
 func From(ctx context.Context) Info {
 	i, _ := ctx.Value(key{}).(Info)
 	return i
 }
 
-// Describe reads the client facts of r.
 func Describe(r *http.Request, id string) Info {
 	ip, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
@@ -47,8 +40,6 @@ func Describe(r *http.Request, id string) Info {
 	}
 }
 
-// SessionCookie returns the Set-Cookie value for token; an empty token
-// expires the cookie.
 func SessionCookie(ctx context.Context, token string) string {
 	c := http.Cookie{
 		Name: CookieName, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,

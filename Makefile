@@ -16,8 +16,8 @@ PKI_OUT     := deploy/pki/out
 
 .DEFAULT_GOAL := help
 .PHONY: help gen gen-sqlc gen-buf gen-openapi gen-openapi-ts gen-check certs certs-node certs-renew \
-        certs-list certs-clean certs-legacy build up down clean logs status test \
-        partition heal hub-stop hub-start migrate-new check-h seed \
+        certs-list certs-clean build up down clean logs status test test-chaos \
+        partition heal cut link migrate-new check-h check-pair seed \
         check check-ai check-arch fmt-check web-check hooks new-feature
 
 help: ## Show this help
@@ -98,17 +98,14 @@ certs-renew: ## Reissue the service certs of every node that has an intermediate
 certs-list: ## Show the expiry of the root, each intermediate and each service cert
 	@$(PKI) list
 
-certs-clean: ## Delete deploy/pki/out (all dev keys and certs, including the legacy ones)
+certs-clean: ## Delete deploy/pki/out (all dev keys and certs)
 	rm -rf $(PKI_OUT)
-
-certs-legacy: ## DEV-ONLY certs for the current hub-and-leaf NATS stack (used by make up)
-	deploy/pki/gen-dev-certs.sh
 
 build: ## Compile Go and build all Docker images
 	cd $(BACKEND) && go build ./...
 	$(COMPOSE) build
 
-up: certs-legacy ## Start the full stack (hub + hospitals a, b, c) and wait until healthy
+up: certs ## Start the full stack (nodes a, b, c, NATS linked directly) and wait until healthy
 	$(COMPOSE) up -d --build --wait
 
 down: ## Stop the stack (keeps volumes)
@@ -130,6 +127,9 @@ status: ## Show each hospital node's /healthz
 test: ## go vet + unit tests
 	cd $(BACKEND) && go vet ./... && go test ./...
 
+test-chaos: ## Mesh tests (permissions, cut links, restarts) against the running stack (make up)
+	cd $(BACKEND) && go test -tags chaos -count=1 ./test/chaos/
+
 seed: check-h ## Reset hospital H to the demo data (SAGA_DEMO=1 only), e.g. H=a
 	$(COMPOSE) exec node-$(H) /node seed
 
@@ -137,21 +137,33 @@ seed: check-h ## Reset hospital H to the demo data (SAGA_DEMO=1 only), e.g. H=a
 check-h:
 	@case "$(H)" in a|b|c) ;; *) echo "usage: make $(MAKECMDGOALS) H=a|b|c"; exit 1;; esac
 
-partition: check-h ## Cut hospital H off the WAN (nats leaf, node, pd), e.g. H=a
-	@for s in nats node pd; do \
-		docker network disconnect saga-wan saga-$$s-$(H) && echo "disconnected saga-$$s-$(H)"; \
+check-pair:
+	@case "$(A)$(B)" in ab|ba|ac|ca|bc|cb) ;; *) echo "usage: make $(MAKECMDGOALS) A=a|b|c B=a|b|c (two different nodes)"; exit 1;; esac
+
+# pair network of two nodes: saga-wan-ab, saga-wan-ac, saga-wan-bc
+pair = saga-wan-$(firstword $(sort $(1) $(2)))$(lastword $(sort $(1) $(2)))
+
+partition: check-h ## Cut node H off every other node (all its pair networks), e.g. H=a
+	@for o in $(filter-out $(H),$(HOSPITALS)); do \
+		$(MAKE) -s cut A=$(H) B=$$o; \
 	done
 
-heal: check-h ## Reconnect hospital H to the WAN, e.g. H=a
-	@for s in nats node pd; do \
-		docker network connect --alias $$s-$(H) saga-wan saga-$$s-$(H) && echo "reconnected saga-$$s-$(H)"; \
+heal: check-h ## Reconnect node H to every other node, e.g. H=a
+	@for o in $(filter-out $(H),$(HOSPITALS)); do \
+		$(MAKE) -s link A=$(H) B=$$o; \
 	done
 
-hub-stop: ## Stop the shared NATS hub
-	$(COMPOSE) stop nats-hub
+cut: check-pair ## Cut the link between two nodes, e.g. A=a B=b
+	@for h in $(A) $(B); do for s in nats node; do \
+		docker network disconnect $(call pair,$(A),$(B)) saga-$$s-$$h && echo "disconnected saga-$$s-$$h from $(call pair,$(A),$(B))"; \
+	done; done
 
-hub-start: ## Start the shared NATS hub
-	$(COMPOSE) start nats-hub
+link: check-pair ## Restore the link between two nodes, e.g. A=a B=b
+	@for h in $(A) $(B); do \
+		docker network connect --alias nats.node-$$h.saga $(call pair,$(A),$(B)) saga-nats-$$h && \
+		docker network connect --alias grpc.node-$$h.saga $(call pair,$(A),$(B)) saga-node-$$h && \
+		echo "reconnected saga-nats-$$h and saga-node-$$h to $(call pair,$(A),$(B))"; \
+	done
 
 ## ---------------------------------------------------------------- db
 migrate-new: ## Create a goose SQL migration, e.g. NAME=create_patients

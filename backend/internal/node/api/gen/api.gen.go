@@ -22,8 +22,8 @@ import (
 const (
 	AccessRequestStatusDenied  AccessRequestStatus = "denied"
 	AccessRequestStatusGranted AccessRequestStatus = "granted"
+	AccessRequestStatusPending AccessRequestStatus = "pending"
 	AccessRequestStatusQueued  AccessRequestStatus = "queued"
-	AccessRequestStatusSent    AccessRequestStatus = "sent"
 )
 
 // Valid indicates whether the value is a known member of the AccessRequestStatus enum.
@@ -33,9 +33,9 @@ func (e AccessRequestStatus) Valid() bool {
 		return true
 	case AccessRequestStatusGranted:
 		return true
-	case AccessRequestStatusQueued:
+	case AccessRequestStatusPending:
 		return true
-	case AccessRequestStatusSent:
+	case AccessRequestStatusQueued:
 		return true
 	default:
 		return false
@@ -1260,6 +1260,9 @@ type FlowNodeKind string
 
 // Health defines model for Health.
 type Health struct {
+	// Outbox Backlog of events not yet published to other nodes. Field names follow issue
+	Outbox *OutboxHealth `json:"outbox,omitempty"`
+
 	// Status Example: ok
 	Status string `json:"status"`
 }
@@ -1451,6 +1454,15 @@ type Notification struct {
 // NotificationKind defines model for Notification.Kind.
 type NotificationKind string
 
+// OutboxHealth Backlog of events not yet published to other nodes. Field names follow issue
+type OutboxHealth struct {
+	// OldestAgeSeconds Example: 0
+	OldestAgeSeconds float64 `json:"oldest_age_seconds"`
+
+	// Unpublished Example: 0
+	Unpublished int64 `json:"unpublished"`
+}
+
 // PasswordChange defines model for PasswordChange.
 type PasswordChange struct {
 	Current string `json:"current"`
@@ -1592,6 +1604,22 @@ type PatientSummarySex string
 
 // PatientTab defines model for PatientTab.
 type PatientTab string
+
+// PingAccepted defines model for PingAccepted.
+type PingAccepted struct {
+	EventId string `json:"eventId"`
+
+	// Subjects Example: ["saga.node-a.to.node-b.ping"]
+	Subjects []string `json:"subjects"`
+}
+
+// PingRequest defines model for PingRequest.
+type PingRequest struct {
+	// To Node id of the target peer
+	//
+	// Example: node-b
+	To string `json:"to"`
+}
 
 // PresenceRequest defines model for PresenceRequest.
 type PresenceRequest struct {
@@ -1798,31 +1826,29 @@ type Session struct {
 
 // Settings defines model for Settings.
 type Settings struct {
-	Digest          SettingsDigest `json:"digest"`
-	HospitalName    string         `json:"hospitalName"`
-	Node            string         `json:"node"`
-	NotifyCritical  bool           `json:"notifyCritical"`
-	NotifyRecords   bool           `json:"notifyRecords"`
-	NotifyRequests  bool           `json:"notifyRequests"`
-	OfflineMode     bool           `json:"offlineMode"`
-	ShareByDefault  bool           `json:"shareByDefault"`
-	SyncIntervalSec int            `json:"syncIntervalSec"`
+	Digest         SettingsDigest `json:"digest"`
+	HospitalName   string         `json:"hospitalName"`
+	Node           string         `json:"node"`
+	NotifyCritical bool           `json:"notifyCritical"`
+	NotifyRecords  bool           `json:"notifyRecords"`
+	NotifyRequests bool           `json:"notifyRequests"`
+	OfflineMode    bool           `json:"offlineMode"`
+	ShareByDefault bool           `json:"shareByDefault"`
 }
 
 // SettingsDigest defines model for Settings.Digest.
 type SettingsDigest string
 
-// SettingsPatch Any subset. Node fields (hospitalName, node, syncIntervalSec, shareByDefault, offlineMode) are admin-only; notification fields are stored as the user's preferences.
+// SettingsPatch Any subset. Node fields (hospitalName, node, shareByDefault, offlineMode) are admin-only; notification fields are stored as the user's preferences.
 type SettingsPatch struct {
-	Digest          *SettingsPatchDigest `json:"digest,omitempty"`
-	HospitalName    *string              `json:"hospitalName,omitempty"`
-	Node            *string              `json:"node,omitempty"`
-	NotifyCritical  *bool                `json:"notifyCritical,omitempty"`
-	NotifyRecords   *bool                `json:"notifyRecords,omitempty"`
-	NotifyRequests  *bool                `json:"notifyRequests,omitempty"`
-	OfflineMode     *bool                `json:"offlineMode,omitempty"`
-	ShareByDefault  *bool                `json:"shareByDefault,omitempty"`
-	SyncIntervalSec *int                 `json:"syncIntervalSec,omitempty"`
+	Digest         *SettingsPatchDigest `json:"digest,omitempty"`
+	HospitalName   *string              `json:"hospitalName,omitempty"`
+	Node           *string              `json:"node,omitempty"`
+	NotifyCritical *bool                `json:"notifyCritical,omitempty"`
+	NotifyRecords  *bool                `json:"notifyRecords,omitempty"`
+	NotifyRequests *bool                `json:"notifyRequests,omitempty"`
+	OfflineMode    *bool                `json:"offlineMode,omitempty"`
+	ShareByDefault *bool                `json:"shareByDefault,omitempty"`
 }
 
 // SettingsPatchDigest defines model for SettingsPatch.Digest.
@@ -2225,6 +2251,9 @@ type AddColumnJSONRequestBody = NewColumn
 // UpdateColumnJSONRequestBody defines body for UpdateColumn for application/json ContentType.
 type UpdateColumnJSONRequestBody = ColumnPatch
 
+// PingPeerJSONRequestBody defines body for PingPeer for application/json ContentType.
+type PingPeerJSONRequestBody = PingRequest
+
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = MePatch
 
@@ -2374,6 +2403,9 @@ type ServerInterface interface {
 	// ListResources Resources of a department with computed levels and KPIs
 	// (GET /departments/{dept}/resources)
 	ListResources(w http.ResponseWriter, r *http.Request, dept Dept)
+	// PingPeer Emit a ping event to a peer through the outbox (only when DEV_ENDPOINTS=true)
+	// (POST /dev/ping)
+	PingPeer(w http.ResponseWriter, r *http.Request)
 	// ResetDemoData Truncate and reseed (only when SAGA_DEMO=1)
 	// (POST /dev/reset)
 	ResetDemoData(w http.ResponseWriter, r *http.Request)
@@ -3283,6 +3315,20 @@ func (siw *ServerInterfaceWrapper) ListResources(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListResources(w, r, dept)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PingPeer operation middleware
+func (siw *ServerInterfaceWrapper) PingPeer(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PingPeer(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4867,6 +4913,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/audit/verify", wrapper.VerifyAudit)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/events", wrapper.StreamEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/dev/reset", wrapper.ResetDemoData)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/dev/ping", wrapper.PingPeer)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/dev/second-factor", wrapper.GetDemoSecondFactorCode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/sign-in", wrapper.SignIn)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/sign-out", wrapper.SignOut)
@@ -5880,6 +5927,20 @@ func (response GetAnalytics404JSONResponse) VisitGetAnalyticsResponse(w http.Res
 	return err
 }
 
+type GetAnalytics422JSONResponse struct{ ValidationJSONResponse }
+
+func (response GetAnalytics422JSONResponse) VisitGetAnalyticsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ExportAnalyticsRequestObject struct {
 	Dept   Dept `json:"dept"`
 	Params ExportAnalyticsParams
@@ -5889,8 +5950,13 @@ type ExportAnalyticsResponseObject interface {
 	VisitExportAnalyticsResponse(w http.ResponseWriter) error
 }
 
+type ExportAnalytics200ResponseHeaders struct {
+	ContentDisposition string
+}
+
 type ExportAnalytics200TextcsvResponse struct {
 	Body          io.Reader
+	Headers       ExportAnalytics200ResponseHeaders
 	ContentLength int64
 }
 
@@ -5899,6 +5965,13 @@ func (response ExportAnalytics200TextcsvResponse) VisitExportAnalyticsResponse(w
 	w.Header().Set("Content-Type", "text/csv")
 	if response.ContentLength != 0 {
 		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+		}
+		w.Header().Set("Content-Disposition", v)
 	}
 	w.WriteHeader(200)
 
@@ -5933,6 +6006,20 @@ func (response ExportAnalytics404JSONResponse) VisitExportAnalyticsResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAnalytics422JSONResponse struct{ ValidationJSONResponse }
+
+func (response ExportAnalytics422JSONResponse) VisitExportAnalyticsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -6429,6 +6516,98 @@ func (response ListResources404JSONResponse) VisitListResourcesResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PingPeerRequestObject struct {
+	Body *PingPeerJSONRequestBody
+}
+
+type PingPeerResponseObject interface {
+	VisitPingPeerResponse(w http.ResponseWriter) error
+}
+
+type PingPeer202JSONResponse PingAccepted
+
+func (response PingPeer202JSONResponse) VisitPingPeerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PingPeer400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PingPeer400JSONResponse) VisitPingPeerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PingPeer401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PingPeer401JSONResponse) VisitPingPeerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PingPeer403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PingPeer403JSONResponse) VisitPingPeerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PingPeer404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PingPeer404JSONResponse) VisitPingPeerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PingPeer422JSONResponse struct{ ValidationJSONResponse }
+
+func (response PingPeer422JSONResponse) VisitPingPeerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10430,6 +10609,9 @@ type StrictServerInterface interface {
 	// ListResources Resources of a department with computed levels and KPIs
 	// (GET /departments/{dept}/resources)
 	ListResources(ctx context.Context, request ListResourcesRequestObject) (ListResourcesResponseObject, error)
+	// PingPeer Emit a ping event to a peer through the outbox (only when DEV_ENDPOINTS=true)
+	// (POST /dev/ping)
+	PingPeer(ctx context.Context, request PingPeerRequestObject) (PingPeerResponseObject, error)
 	// ResetDemoData Truncate and reseed (only when SAGA_DEMO=1)
 	// (POST /dev/reset)
 	ResetDemoData(ctx context.Context, request ResetDemoDataRequestObject) (ResetDemoDataResponseObject, error)
@@ -11285,6 +11467,37 @@ func (sh *strictHandler) ListResources(w http.ResponseWriter, r *http.Request, d
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListResourcesResponseObject); ok {
 		if err := validResponse.VisitListResourcesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PingPeer operation middleware
+func (sh *strictHandler) PingPeer(w http.ResponseWriter, r *http.Request) {
+	var request PingPeerRequestObject
+
+	var body PingPeerJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PingPeer(ctx, request.(PingPeerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PingPeer")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PingPeerResponseObject); ok {
+		if err := validResponse.VisitPingPeerResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

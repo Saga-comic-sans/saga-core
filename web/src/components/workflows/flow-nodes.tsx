@@ -22,7 +22,6 @@ export type FlowData = { kind: FlowNode["kind"]; wf: Workflow };
 
 const handle = "!size-2.5 !border-[1.5px] !border-faint-foreground !bg-card";
 
-/** A workflow-builder node (Figma: Workflow builder › nodes). */
 export function FlowCard({ data, selected }: NodeProps & { data: FlowData }) {
   const { kind, wf } = data;
   const m = NODE_META[kind];

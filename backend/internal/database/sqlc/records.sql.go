@@ -87,7 +87,7 @@ func (q *Queries) GetFile(ctx context.Context, id uuid.UUID) (File, error) {
 }
 
 const getLiveVersion = `-- name: GetLiveVersion :one
-SELECT id, patient_id, home_peer_id, number, html, summary, author_id, author_name, signed_by_id, signed_at, restored_from, sync_state, hlc, last_synced_at, created_at FROM record_versions WHERE patient_id = $1 ORDER BY number DESC LIMIT 1
+SELECT id, patient_id, number, html, summary, author_id, author_name, signed_by_id, signed_at, restored_from, created_at, origin_peer_id, version FROM record_versions WHERE patient_id = $1 ORDER BY number DESC LIMIT 1
 `
 
 func (q *Queries) GetLiveVersion(ctx context.Context, patientID uuid.UUID) (RecordVersion, error) {
@@ -96,7 +96,6 @@ func (q *Queries) GetLiveVersion(ctx context.Context, patientID uuid.UUID) (Reco
 	err := row.Scan(
 		&i.ID,
 		&i.PatientID,
-		&i.HomePeerID,
 		&i.Number,
 		&i.Html,
 		&i.Summary,
@@ -105,16 +104,15 @@ func (q *Queries) GetLiveVersion(ctx context.Context, patientID uuid.UUID) (Reco
 		&i.SignedByID,
 		&i.SignedAt,
 		&i.RestoredFrom,
-		&i.SyncState,
-		&i.Hlc,
-		&i.LastSyncedAt,
 		&i.CreatedAt,
+		&i.OriginPeerID,
+		&i.Version,
 	)
 	return i, err
 }
 
 const getRecordVersion = `-- name: GetRecordVersion :one
-SELECT id, patient_id, home_peer_id, number, html, summary, author_id, author_name, signed_by_id, signed_at, restored_from, sync_state, hlc, last_synced_at, created_at FROM record_versions WHERE id = $1 AND patient_id = $2
+SELECT id, patient_id, number, html, summary, author_id, author_name, signed_by_id, signed_at, restored_from, created_at, origin_peer_id, version FROM record_versions WHERE id = $1 AND patient_id = $2
 `
 
 type GetRecordVersionParams struct {
@@ -128,7 +126,6 @@ func (q *Queries) GetRecordVersion(ctx context.Context, arg GetRecordVersionPara
 	err := row.Scan(
 		&i.ID,
 		&i.PatientID,
-		&i.HomePeerID,
 		&i.Number,
 		&i.Html,
 		&i.Summary,
@@ -137,10 +134,9 @@ func (q *Queries) GetRecordVersion(ctx context.Context, arg GetRecordVersionPara
 		&i.SignedByID,
 		&i.SignedAt,
 		&i.RestoredFrom,
-		&i.SyncState,
-		&i.Hlc,
-		&i.LastSyncedAt,
 		&i.CreatedAt,
+		&i.OriginPeerID,
+		&i.Version,
 	)
 	return i, err
 }
@@ -262,33 +258,6 @@ func (q *Queries) InsertMedication(ctx context.Context, arg InsertMedicationPara
 	return err
 }
 
-const insertNotification = `-- name: InsertNotification :exec
-INSERT INTO notifications (id, staff_id, kind, title, body, href, at) VALUES ($1, $2, $3, $4, $5, $6, $7)
-`
-
-type InsertNotificationParams struct {
-	ID      uuid.UUID
-	StaffID pgtype.UUID
-	Kind    string
-	Title   string
-	Body    string
-	Href    *string
-	At      time.Time
-}
-
-func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotificationParams) error {
-	_, err := q.db.Exec(ctx, insertNotification,
-		arg.ID,
-		arg.StaffID,
-		arg.Kind,
-		arg.Title,
-		arg.Body,
-		arg.Href,
-		arg.At,
-	)
-	return err
-}
-
 const insertOutbox = `-- name: InsertOutbox :exec
 INSERT INTO outbox (event_id, aggregate, aggregate_id, version, hlc, type, schema_version, data, to_peer_ids, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -351,14 +320,14 @@ func (q *Queries) InsertRecordEvent(ctx context.Context, arg InsertRecordEventPa
 }
 
 const insertRecordVersion = `-- name: InsertRecordVersion :exec
-INSERT INTO record_versions (id, patient_id, home_peer_id, number, html, summary, author_id, author_name, restored_from, created_at)
+INSERT INTO record_versions (id, patient_id, origin_peer_id, number, html, summary, author_id, author_name, restored_from, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 `
 
 type InsertRecordVersionParams struct {
 	ID           uuid.UUID
 	PatientID    uuid.UUID
-	HomePeerID   uuid.UUID
+	OriginPeerID pgtype.UUID
 	Number       int32
 	Html         string
 	Summary      string
@@ -372,7 +341,7 @@ func (q *Queries) InsertRecordVersion(ctx context.Context, arg InsertRecordVersi
 	_, err := q.db.Exec(ctx, insertRecordVersion,
 		arg.ID,
 		arg.PatientID,
-		arg.HomePeerID,
+		arg.OriginPeerID,
 		arg.Number,
 		arg.Html,
 		arg.Summary,
@@ -598,7 +567,6 @@ ORDER BY v.first_id
 LIMIT 50
 `
 
-// The latest reading per label, in the order the labels were first recorded.
 func (q *Queries) ListLatestVitals(ctx context.Context, patientID uuid.UUID) ([]Vital, error) {
 	rows, err := q.db.Query(ctx, listLatestVitals, patientID)
 	if err != nil {
@@ -662,13 +630,9 @@ func (q *Queries) ListRecordEvents(ctx context.Context, patientID uuid.UUID) ([]
 }
 
 const listRecordVersions = `-- name: ListRecordVersions :many
-
-SELECT id, patient_id, home_peer_id, number, html, summary, author_id, author_name, signed_by_id, signed_at, restored_from, sync_state, hlc, last_synced_at, created_at FROM record_versions WHERE patient_id = $1 ORDER BY number DESC LIMIT 100
+SELECT id, patient_id, number, html, summary, author_id, author_name, signed_by_id, signed_at, restored_from, created_at, origin_peer_id, version FROM record_versions WHERE patient_id = $1 ORDER BY number DESC LIMIT 100
 `
 
-// Records module: versions, activity, comments, vitals, medications, files,
-// shares, plus the notification and outbox rows their writes leave. Every list
-// is per patient, bounded, and backed by a patient index or unique key.
 func (q *Queries) ListRecordVersions(ctx context.Context, patientID uuid.UUID) ([]RecordVersion, error) {
 	rows, err := q.db.Query(ctx, listRecordVersions, patientID)
 	if err != nil {
@@ -681,7 +645,6 @@ func (q *Queries) ListRecordVersions(ctx context.Context, patientID uuid.UUID) (
 		if err := rows.Scan(
 			&i.ID,
 			&i.PatientID,
-			&i.HomePeerID,
 			&i.Number,
 			&i.Html,
 			&i.Summary,
@@ -690,10 +653,9 @@ func (q *Queries) ListRecordVersions(ctx context.Context, patientID uuid.UUID) (
 			&i.SignedByID,
 			&i.SignedAt,
 			&i.RestoredFrom,
-			&i.SyncState,
-			&i.Hlc,
-			&i.LastSyncedAt,
 			&i.CreatedAt,
+			&i.OriginPeerID,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -733,19 +695,28 @@ func (q *Queries) SetCommentResolved(ctx context.Context, arg SetCommentResolved
 	return err
 }
 
-const signRecordVersion = `-- name: SignRecordVersion :exec
-UPDATE record_versions SET signed_by_id = $2, signed_at = $3 WHERE id = $1
+const signRecordVersion = `-- name: SignRecordVersion :execrows
+UPDATE record_versions SET signed_by_id = $2, signed_at = $3, version = version + 1 WHERE id = $1 AND version = $4
 `
 
 type SignRecordVersionParams struct {
 	ID         uuid.UUID
 	SignedByID pgtype.UUID
 	SignedAt   pgtype.Timestamptz
+	Version    int64
 }
 
-func (q *Queries) SignRecordVersion(ctx context.Context, arg SignRecordVersionParams) error {
-	_, err := q.db.Exec(ctx, signRecordVersion, arg.ID, arg.SignedByID, arg.SignedAt)
-	return err
+func (q *Queries) SignRecordVersion(ctx context.Context, arg SignRecordVersionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, signRecordVersion,
+		arg.ID,
+		arg.SignedByID,
+		arg.SignedAt,
+		arg.Version,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const stopMedication = `-- name: StopMedication :exec
