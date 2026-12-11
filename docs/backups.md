@@ -1,0 +1,173 @@
+# Backups
+
+Each node's Postgres WAL and base backups are encrypted, signed and stored on
+`RF` other nodes chosen by deterministic placement. The nodes holding them
+cannot read them. PD stores placement metadata only, never backup data.
+Identities are in [pki-and-mtls.md](pki-and-mtls.md), membership in
+[service-discovery.md](service-discovery.md).
+
+> **Status.** Implemented (#31): archiving, base backups, encryption and
+> signatures, rendezvous placement, the `backup/v1` service with its receiver
+> checks, W-based safety, re-replication, retention, quotas and PD metadata.
+> **Planned:** restore and point-in-time recovery (recovery issue), S3/RustFS
+> storage.
+
+## Pieces
+
+```mermaid
+flowchart LR
+    PG["postgres<br/>archive_command =<br/>saga-backup push %p %f"] -->|"copy + fsync<br/>(no network)"| Q[("outgoing/incoming")]
+    BB["pg_basebackup<br/>(daily, on demand)"] --> Q
+    Q --> P["encrypt (age) + sign (sigs)"]
+    P --> R[("outgoing/ready<br/>.age + .sig.json")]
+    R -->|"backup/v1 over mTLS<br/>one queue per replica"| R1["replica 1<br/>peers/&lt;owner&gt;/"]
+    R -->|""| R2["replica 2<br/>peers/&lt;owner&gt;/"]
+    A["agent"] -.->|"batched report"| PD["local PD"]
+```
+
+| Piece | Where |
+|---|---|
+| `saga-backup push <path> <name>` | Runs inside the Postgres container as `archive_command`. Copies the file into `BACKUP_DIR/outgoing/incoming`, fsyncs it and its directory, and exits 0. It never touches the network, so archiving keeps working with every replica unreachable |
+| `saga-backup run` | The backup agent, one container per node (`backup-<h>`), with the node's `backup` certificate, `root.crt` and `backup.pub`. It never has the age private key |
+| Image | `backend/docker/backup.Dockerfile`: `postgres:16-alpine` plus `saga-backup`, used by both the Postgres and the agent container (it needs `pg_basebackup`) |
+| Postgres settings | `wal_level=replica`, `archive_mode=on`, `archive_command='saga-backup push %p %f'`, `archive_timeout=60`, `hba_file=deploy/postgres/pg_hba.conf` (allows replication connections for `pg_basebackup`) |
+
+Postgres archives WAL segments, `.backup` labels, `.history` timeline files
+and `.partial` segments; all are protected and replicated like segments.
+
+## Protection layers
+
+For every file, before it leaves the node:
+
+1. SHA-256 of the plaintext;
+2. encryption with the node's age public key (`backup.pub`, X25519 or the
+   post-quantum hybrid type that `age-keygen` 1.4 generates); only the offline
+   key `backup-<node>.key` decrypts;
+3. a sidecar `<file>.sig.json` signed with the `backup` service key
+   (`internal/platform/sigs`, ECDSA P-256): owner, file name, plaintext and
+   ciphertext SHA-256, size, signing time and the signing chain.
+
+`sigs.Verify(sidecar, cipherSHA256, roots, wantNode=owner, revoked)` checks the
+chain to the root at signing time, the leaf `spiffe://saga/<owner>/backup`, the
+revocation list and the signature. Replicas verify on receipt and on every
+`ListBackups` (a tampered file is listed with `valid: false`).
+
+## Placement
+
+```
+replicas(owner) = top rf(owner) members by sha256(owner, member), owner excluded
+```
+
+- Candidates: approved PD members that are up, or down for less than
+  `backup.down_grace`.
+- Rendezvous hashing, so every node computes the same replicas from the same
+  member list, and adding or removing one member moves few placements.
+- Diversity (`backup.diverse`, default on): avoid two replicas in the same
+  `city` of the PD profile while enough other members exist.
+- `rf` above the candidates − 1: all candidates are used and the health
+  reports `under_replicated`.
+
+| Setting (PD config, admin `PUT /config/{key}`) | Default | Env fallback before PD config exists |
+|---|---|---|
+| `backup.default_rf` | 2 | `BACKUP_RF` (must be equal on all nodes) |
+| `backup.rf.<node>` | | |
+| `backup.write_quorum` (W ≤ rf) | 1 | `BACKUP_WRITE_QUORUM` |
+| `backup.keep_base` | 3 | `BACKUP_KEEP_BASE` |
+| `backup.down_grace` | 24h | `BACKUP_DOWN_GRACE` |
+| `backup.diverse` | true | `BACKUP_DIVERSE` |
+
+The agent reads these from its local PD every 30 s (local reads) and keeps the
+last values while PD is unreachable.
+
+## Transfer: `backup/v1`
+
+`PushWAL`, `PushBaseBackup` (client streams of 256 KiB chunks, sidecar in the
+first), `ListBackups(owner)`, `Fetch(owner, file)`, `Delete(owner, files)`.
+Only `backup` identities connect (`RequireService("backup")`, revocation
+checked). A push is accepted only if every check passes:
+
+| Check | Refusal |
+|---|---|
+| Caller is the owner, or the owner is offline (re-replication by a holder) | `PermissionDenied` |
+| This node is a current replica of the owner | `PermissionDenied` |
+| Received bytes match the sidecar's size and ciphertext SHA-256 | `DataLoss` |
+| `sigs.Verify` with `wantNode = owner` | `PermissionDenied` |
+| WAL contiguity per timeline: the previous segment is present (unless this replica has no earlier segment) | `FailedPrecondition "wal gap: missing <seg>"`; the sender re-pushes from the gap |
+| Owner quota (`BACKUP_QUOTA_BYTES`) | `ResourceExhausted`, reported in health |
+
+The file and sidecar are fsynced before the ack. `Delete` is accepted from the
+owner only.
+
+The sender keeps one worker per replica with its own capped backoff (1 s to
+30 s), so a slow or absent replica never blocks the others. Acks are persisted
+(`state/acks.json`); on (re)connect a worker lists what the replica already
+holds and resumes in order. A new replica receives the latest base backup and
+all later files.
+
+## Durability
+
+A file is **safe** once `W` replicas have acked it.
+
+`GET :9080/healthz` (agent):
+
+| Field | Meaning |
+|---|---|
+| `backup.queue_size` | Files not yet safe (plus files still being encrypted) |
+| `backup.oldest_unsafe_age_seconds` | Age of the oldest unsafe file |
+| `backup.last_base_backup_at` | Newest base backup in the queue |
+| `backup.replicas.<node>.lag`, `.last_error` | Files that replica still lacks, and why |
+| `backup.under_replicated`, `rf`, `write_quorum` | Placement health |
+| `backup.rejections.<owner>` | Pushes this node refused (e.g. quota) |
+| `placement`, `cluster` | Current replicas, membership source |
+
+## Re-replication
+
+On every PD snapshot and every 2 s tick:
+
+- **Owner online:** the owner pushes to its current replicas. A replica that
+  left the placement keeps each file until the current replicas hold at least
+  `min(rf, replicas)` valid copies of it; the owner then deletes those files on
+  the old replica. Files the new replicas never received (older than the latest
+  base) stay on the old replica until retention removes them, so no file ever
+  drops below RF valid copies.
+- **Owner offline** (removed, revoked, or down longer than `down_grace`): every
+  holder pushes its latest base and later files to the current replicas that
+  lack them; a holder that is no longer a replica deletes its copy only after
+  the current replicas confirm valid copies.
+
+## Retention
+
+The owner keeps the last `backup.keep_base` base backups and all WAL from the
+start segment of the oldest kept one. Older files that are safe are deleted on
+every replica that holds them, then from the owner's queue.
+
+## Storage layout
+
+```
+/var/lib/saga/backups/
+  outgoing/incoming/<file>                 plaintext, from push / pg_basebackup
+  outgoing/ready/<file>.age, .sig.json     protected, waiting for or past W acks
+  peers/<owner>/wal/<file>.age, .sig.json  other nodes' backups held here
+  peers/<owner>/base/<file>.age, .sig.json
+  state/acks.json, members.json
+```
+
+`backup.Storage` (`Put`, `Get`, `List`, `Delete`, `Stat`) has one filesystem
+implementation (`backup.FS`); an S3 or RustFS implementation with object lock
+can be added behind the same interface.
+
+## PD metadata
+
+The agent reports to its local PD (`PDService.ReportBackup`, only its own
+node's `backup` identity), at most every 30 s and only when something changed:
+replicas, latest base backup and time, latest safe WAL segment per replica.
+PD stores it in the FSM (`backup_report`) and serves it at `GET /backups`.
+
+## Admin
+
+- `POST https://<backup>:9444/base-backup` (admin certificate,
+  `pki.sh new-admin`): take a base backup now.
+- `pki.sh backup-key <node>`: create the age key pair of a node admitted
+  before backups existed; the public key goes to the node, the private key
+  stays offline. Without the `age-keygen` CLI, `pki.sh` runs the pinned
+  `filippo.io/age/cmd/age-keygen` with `go run`.

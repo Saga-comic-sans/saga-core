@@ -124,7 +124,7 @@ this section wins.
 | Item | Status | Evidence |
 |---|---|---|
 | Ownership enforcement + transfer, decommission, sagas | **Missing** | `home_peer_id` columns exist; no enforcement code. `internal/node/workflow/doc.go` only. `workflows`/`workflow_runs` tables are for clinical workflows (UI feature), not sagas. |
-| Backups | **Missing** | `deploy/backup/` empty. |
+| Backups | **Done** (#31) | `cmd/backup` (`saga-backup push` as `archive_command`, agent), `internal/backup` (queue, age encryption, `sigs` signatures, rendezvous placement, `backup/v1` with receiver checks, W safety, re-replication, retention, quotas), PD `ReportBackup` and `backup.*` settings. Unit and in-process tests in `internal/backup`, chaos tests `backend/test/chaos/backup_test.go`. Restore: recovery issue. See [backups.md](backups.md). |
 | Anti-entropy, PD quorum-loss runbook | **Missing** | Not found. |
 
 ## 3. Build and test results

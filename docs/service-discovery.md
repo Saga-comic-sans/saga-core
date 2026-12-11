@@ -278,6 +278,25 @@ when the new owner is this node) on `patients`, `record_versions`,
 `ownership_transfers` by its PD index and audit-logged. A replayed snapshot
 finds the record and changes nothing.
 
+## Backup metadata
+
+PD holds placement metadata for backups, never backup data
+([backups.md](backups.md)):
+
+- `backup.*` settings in the config store (`backup.default_rf`,
+  `backup.rf.<node>`, `backup.write_quorum`, `backup.keep_base`,
+  `backup.down_grace`, `backup.diverse`), changed with the admin endpoint
+  `PUT /config/{key}` (admin certificate, `backup.*` keys only, values
+  validated);
+- one `backup_report` per owner (replicas, latest base backup and time, latest
+  safe WAL per replica), written by that owner's `backup` identity through
+  `PDService.ReportBackup`, batched, and served at `GET /backups`;
+- each member's `backup_addr`, refreshed by the member's own PD after a restart
+  (`update_addresses`), so placement can dial it.
+
+The `backup` identity may watch its own node's membership (`Watch`) and read
+the config, like the node backend.
+
 ## PD without quorum
 
 If PD loses quorum (for example, a network partition leaves fewer than a

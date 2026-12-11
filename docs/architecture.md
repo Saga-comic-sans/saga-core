@@ -126,21 +126,22 @@ full flow, permissions, failure behavior and alternatives are in
 **Security.**
 
 - Private CA, mutual TLS on all inter-hospital traffic: NATS (in place,
-  `verify_and_map` permissions), gRPC, PD and backups (Planned).
+  `verify_and_map` permissions), PD and backups (in place), gRPC (Planned).
 - `deploy/pki/pki.sh` (`make certs`) builds the **dev-only** per-node PKI: an
   offline root, one name-constrained intermediate per node, and 30-day
   `grpc`, `nats`, `pd` and `backup` certificates per node.
   `internal/platform/mtls` builds the TLS 1.3 configs from them. NATS and the
-  node backend use them; gRPC, PD and the backup agent do not yet. See
+  node backend, PD and the backup agent use them; gRPC does not yet. See
   [pki-and-mtls.md](pki-and-mtls.md#development).
 - Audit log for cross-hospital reads (Planned).
 - Encryption at rest (Planned).
 
-**Backups (Planned).** Per hospital, pgBackRest or WAL-G takes base backups and
-archives WAL. Backups are pushed to 1–2 peer nodes over gRPC streams (not
-NATS), encrypted with the owner's key, so peers store them but cannot read
-them. Backup locations are recorded in PD. `deploy/backup/` is
-reserved for this and is empty today.
+**Backups.** Per hospital, Postgres archives WAL through `saga-backup push`
+into a local queue and `pg_basebackup` takes base backups; the backup agent
+encrypts every file with the owner's age key, signs it, and pushes it over
+gRPC streams (not NATS) to RF peer nodes chosen by rendezvous placement over
+PD members, so peers store them but cannot read them. PD keeps placement
+metadata only. Restore is Planned. See [backups.md](backups.md).
 
 ## Security and membership (Planned)
 
@@ -260,7 +261,8 @@ contracts. They are not internal details of either binary.
 │   ├── docker/                web Dockerfile (build context web/)
 │   ├── nats/                  entrypoint.sh: per-node NATS config; peer users written by the backend from PD, reloaded
 │   ├── pki/                   pki.sh (per-node dev PKI); output in pki/out, gitignored
-│   └── backup/                backup tooling (empty)
+│   ├── postgres/              pg_hba.conf (replication for pg_basebackup)
+│   └── backup/                reserved (the agent is backend/cmd/backup)
 ├── docs/                      this document, nats-architecture.md, adr/000-template.md
 └── Makefile                   developer workflow for the whole stack
 ```
