@@ -16,7 +16,8 @@ import {
 import { Kbd } from "@/components/ui/badges";
 import { Menu, MenuItem, Popover } from "@/components/ui/overlays";
 import { Skeleton } from "@/components/ui/feedback";
-import { DEPT_ICON, departments, deptName } from "@/lib/departments";
+import { deptIcon } from "@/lib/departments";
+import { useDepartments } from "@/features/auth";
 import { ago } from "@/lib/format";
 import { useMarkRead, useNotifications } from "@/hooks/queries";
 import { useDepartment, usePalette } from "@/stores/ui";
@@ -59,7 +60,9 @@ function CommandTrigger() {
 function DepartmentSwitcher() {
   const t = useT();
   const { dept, setDept } = useDepartment();
-  const Icon = DEPT_ICON[dept];
+  const { data: departments = [] } = useDepartments();
+  const deptName = (id: string) => departments.find((d) => d.id === id)?.name ?? id;
+  const Icon = deptIcon(dept);
   return (
     <MenuTrigger>
       <AriaButton
@@ -84,7 +87,7 @@ function DepartmentSwitcher() {
           }}
         >
           {departments.map((d) => {
-            const I = DEPT_ICON[d.id];
+            const I = deptIcon(d.id);
             return (
               <MenuItem key={d.id} id={d.id} textValue={d.name}>
                 <span className="flex items-center gap-2.5">

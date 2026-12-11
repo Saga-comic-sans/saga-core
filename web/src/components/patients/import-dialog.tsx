@@ -4,7 +4,8 @@ import { CheckCircleIcon, DownloadSimpleIcon, FileCsvIcon, WarningCircleIcon } f
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { MarkSpinner } from "@/components/brand/loader";
-import { useImportPatients, useMe } from "@/hooks/queries";
+import { useImportPatients } from "@/hooks/queries";
+import { useMe } from "@/features/auth";
 import { useDepartment } from "@/stores/ui";
 import { deptName } from "@/lib/departments";
 import { downloadCsv, parseCsv } from "@/lib/csv";

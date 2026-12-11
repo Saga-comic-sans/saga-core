@@ -18,8 +18,8 @@ import { LogoMark } from "@/components/brand/logo";
 import { Avatar } from "@/components/ui/avatar";
 import { Tooltip } from "@/components/ui/overlays";
 import { Kbd } from "@/components/ui/badges";
-import { signOut } from "@/api/auth";
-import { useMe, useRequests } from "@/hooks/queries";
+import { useRequests } from "@/hooks/queries";
+import { useMe, useSignOut } from "@/features/auth";
 import { useTheme } from "@/stores/ui";
 import { cx } from "@/lib/cx";
 import { useT, type MessageKey } from "@/i18n";
@@ -70,6 +70,7 @@ export function NavRail() {
   const navigate = useNavigate();
   const { theme, setTheme } = useTheme();
   const { data: me } = useMe();
+  const signOut = useSignOut();
   const { data: requests } = useRequests();
   const pending = requests?.filter((r) => r.direction === "incoming" && r.status === "pending").length ?? 0;
   const dark = theme === "dark" || (theme === "system" && typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches);
@@ -110,10 +111,8 @@ export function NavRail() {
         <Tooltip placement="end" content={t("nav.signOut")}>
           <AriaButton
             aria-label={t("nav.signOut")}
-            onPress={async () => {
-              await signOut();
-              navigate({ to: "/login" });
-            }}
+            isDisabled={signOut.isPending}
+            onPress={() => signOut.mutate(undefined, { onSettled: () => navigate({ to: "/login" }) })}
             className={item}
           >
             <SignOutIcon size={22} />

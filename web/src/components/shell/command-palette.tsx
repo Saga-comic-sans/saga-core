@@ -24,7 +24,9 @@ import { Avatar } from "@/components/ui/avatar";
 import { Kbd } from "@/components/ui/badges";
 import { Spinner } from "@/components/ui/feedback";
 import { useHospitals, useSearch } from "@/hooks/queries";
-import { DEPT_ICON, departments } from "@/lib/departments";
+import { deptIcon } from "@/lib/departments";
+import { useDepartments } from "@/features/auth";
+import type { DepartmentId } from "@/mocks/types";
 import { useDepartment, usePalette, useTheme } from "@/stores/ui";
 import { cx } from "@/lib/cx";
 import { useShortcuts } from "./shortcuts";
@@ -54,6 +56,7 @@ export function CommandPalette() {
   const navigate = useNavigate();
   const { data: hits, isFetching } = useSearch(q, dept);
   const { data: hospitals } = useHospitals();
+  const { data: departments = [] } = useDepartments();
   const listRef = useRef<HTMLDivElement>(null);
   const reachable = hospitals ? hospitals.filter((h) => h.status !== "offline").length : 7;
 
@@ -87,10 +90,10 @@ export function CommandPalette() {
         group: "Switch department",
         title: d.name,
         detail: `${d.beds} beds · ${d.head}`,
-        icon: DEPT_ICON[d.id],
+        icon: deptIcon(d.id),
         shortcut: d.id === dept ? "current" : undefined,
         run: () => {
-          setDept(d.id);
+          setDept(d.id as DepartmentId);
           setOpen(false);
         },
       }));
@@ -125,7 +128,7 @@ export function CommandPalette() {
     const filter = (xs: Item[]) => (s ? xs.filter((x) => x.title.toLowerCase().includes(s)) : xs);
     return [...(s ? fromSearch : []), ...filter(actions), ...filter(pages), ...(s.length > 2 ? [askItem] : [])];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hits, q, mode, dept, theme]);
+  }, [hits, q, mode, dept, theme, departments]);
 
   useEffect(() => setActive(0), [q, mode, hits]);
   useEffect(() => {

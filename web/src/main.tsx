@@ -6,10 +6,12 @@ import { routeTree } from "./routeTree.gen";
 import { PageLoader } from "@/components/brand/loader";
 import { applyTheme, useTheme } from "@/stores/ui";
 import { applyLocale, useLocale } from "@/i18n";
+import { isApiError } from "@/shared/api/errors";
 import "./styles.css";
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 20_000, retry: 1, refetchOnWindowFocus: false } },
+  // A 4xx answer will not change on retry (and a retried 403 writes a second audit "deny" row).
+  defaultOptions: { queries: { staleTime: 20_000, retry: (n, e) => n < 1 && !(isApiError(e) && e.status < 500), refetchOnWindowFocus: false } },
 });
 
 const router = createRouter({
