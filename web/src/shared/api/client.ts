@@ -1,21 +1,10 @@
 import createClient, { type Middleware } from "openapi-fetch";
 import type { components, paths } from "./schema.gen";
+import { ApiError, isApiError } from "./errors";
 
 type ErrorEnvelope = components["schemas"]["Error"];
 
-/** Every non-2xx response, parsed from the shared error envelope (guides/contracts.md). */
-export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-    /** Field name to message; present on 422 validation errors. */
-    readonly fields?: Record<string, string>,
-  ) {
-    super(message);
-    this.name = "ApiError";
-  }
-}
+export { ApiError, isApiError };
 
 /** The one place a 401 sends the user to sign-in, keeping the current page as `next`. */
 export function redirectToSignIn() {
@@ -25,10 +14,13 @@ export function redirectToSignIn() {
 }
 
 export const errorMiddleware: Middleware = {
-  async onResponse({ response }) {
+  async onResponse({ request, response }) {
     if (response.ok) return;
     const body = (await response.clone().json().catch(() => null)) as Partial<ErrorEnvelope> | null;
-    if (response.status === 401) redirectToSignIn();
+    // GET /me is the session probe (the _app guard redirects on its own) and /auth/* answers 401 for a
+    // wrong password: neither may send the user away.
+    const { pathname } = new URL(request.url);
+    if (response.status === 401 && !(request.method === "GET" && pathname.endsWith("/me")) && !pathname.includes("/auth/")) redirectToSignIn();
     throw new ApiError(
       response.status,
       body?.error ?? "unknown",

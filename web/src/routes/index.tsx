@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRightIcon, ChartLineUpIcon, CloudCheckIcon, FileTextIcon, FirstAidKitIcon, FlowArrowIcon, HardDrivesIcon, MapTrifoldIcon, ShareNetworkIcon, ShieldCheckIcon, WifiSlashIcon, type Icon } from "@phosphor-icons/react";
 import { LogoAnimation, MarkSpinner } from "@/components/brand/loader";
 import { Logo, LogoMark } from "@/components/brand/logo";
-import { isSignedIn } from "@/api/auth";
+import { useMe } from "@/features/auth";
 
 export const Route = createFileRoute("/")({ component: Landing });
 
@@ -23,7 +23,7 @@ const STEPS: [Icon, string, string][] = [
 
 /** Public landing (replaces the old marketing page). */
 function Landing() {
-  const signedIn = isSignedIn();
+  const signedIn = !!useMe().data;
   const primary = signedIn ? { to: "/patients" as const, label: "Open SAGA" } : { to: "/login" as const, label: "Sign in" };
   const cta = "flex items-center gap-2 rounded-control bg-primary text-body-strong text-primary-foreground transition-shadow hover:shadow-island";
   return (

@@ -130,6 +130,8 @@ services:
       HOSPITAL_ID: hospital_a
       DATABASE_URL: "postgres://saga:saga@postgres-a:5432/saga?sslmode=disable"
       NATS_URL: "nats://nats-a:4222"
+      SAGA_DEMO: "1"
+      SESSION_TTL: 12h
     depends_on:
       postgres-a: { condition: service_healthy }
       migrate-a: { condition: service_completed_successfully }
@@ -152,6 +154,10 @@ services:
   web-a:
     <<: *web
     container_name: saga-web-a
+    environment:
+      NODE_UPSTREAM: node-a:8080
+    depends_on:
+      node-a: { condition: service_healthy }
     ports: ["3001:3000"]
     networks: [hospital-a]
 
@@ -190,6 +196,8 @@ services:
       HOSPITAL_ID: hospital_b
       DATABASE_URL: "postgres://saga:saga@postgres-b:5432/saga?sslmode=disable"
       NATS_URL: "nats://nats-b:4222"
+      SAGA_DEMO: "1"
+      SESSION_TTL: 12h
     depends_on:
       postgres-b: { condition: service_healthy }
       migrate-b: { condition: service_completed_successfully }
@@ -212,6 +220,10 @@ services:
   web-b:
     <<: *web
     container_name: saga-web-b
+    environment:
+      NODE_UPSTREAM: node-b:8080
+    depends_on:
+      node-b: { condition: service_healthy }
     ports: ["3002:3000"]
     networks: [hospital-b]
 
@@ -250,6 +262,8 @@ services:
       HOSPITAL_ID: hospital_c
       DATABASE_URL: "postgres://saga:saga@postgres-c:5432/saga?sslmode=disable"
       NATS_URL: "nats://nats-c:4222"
+      SAGA_DEMO: "1"
+      SESSION_TTL: 12h
     depends_on:
       postgres-c: { condition: service_healthy }
       migrate-c: { condition: service_completed_successfully }
@@ -272,6 +286,10 @@ services:
   web-c:
     <<: *web
     container_name: saga-web-c
+    environment:
+      NODE_UPSTREAM: node-c:8080
+    depends_on:
+      node-c: { condition: service_healthy }
     ports: ["3003:3000"]
     networks: [hospital-c]
 

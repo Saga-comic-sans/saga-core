@@ -1,6 +1,6 @@
 import { commit, db } from "@/mocks/db";
 import { analyticsFor, type Analytics } from "@/mocks/seed/insights";
-import type { AuditEntry, DepartmentId, Notification } from "@/mocks/types";
+import type { DepartmentId, Notification } from "@/mocks/types";
 import { respond } from "./util";
 
 export type { Analytics };
@@ -20,6 +20,3 @@ export function markNotificationsRead(ids?: string[]): Promise<void> {
   }, 100, 200);
 }
 
-export function listAudit(): Promise<AuditEntry[]> {
-  return respond(() => db.audit, 300, 600);
-}
