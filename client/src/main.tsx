@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { routeTree } from "./routeTree.gen";
 import { PageLoader } from "@/components/brand/loader";
 import { applyTheme, useTheme } from "@/stores/ui";
+import { applyLocale, useLocale } from "@/i18n";
 import "./styles.css";
 
 const queryClient = new QueryClient({
@@ -28,6 +29,8 @@ declare module "@tanstack/react-router" {
 
 applyTheme(useTheme.getState().theme);
 useTheme.subscribe((s) => applyTheme(s.theme));
+applyLocale(useLocale.getState().locale);
+useLocale.subscribe((s) => applyLocale(s.locale));
 // Mock "sync" events (a partner answering, a node coming back) refresh live data.
 window.addEventListener("saga:sync", () => queryClient.invalidateQueries());
 

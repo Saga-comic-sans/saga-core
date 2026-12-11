@@ -7,6 +7,7 @@ import { SegmentedControl } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/feedback";
 import { useMe, useSettings, useUpdateMe, useUpdateSettings } from "@/hooks/queries";
 import { useTheme, type ThemePref } from "@/stores/ui";
+import { useLocale, type Locale } from "@/i18n";
 import { deptName } from "@/lib/departments";
 import { cx } from "@/lib/cx";
 import { SettingRow, SettingsCard } from "./settings-ui";
@@ -14,14 +15,16 @@ import { SettingRow, SettingsCard } from "./settings-ui";
 export function ProfileSettings() {
   const { data: me } = useMe();
   const update = useUpdateMe();
-  const [form, setForm] = useState({ name: "", title: "", email: "", phone: "", locale: "en" as "en" | "fr" | "ar" });
+  const { locale, setLocale } = useLocale();
+  const [form, setForm] = useState({ name: "", title: "", email: "", phone: "", locale: "en" as Locale });
   useEffect(() => {
-    if (me) setForm({ name: me.name, title: me.title, email: me.email, phone: me.phone, locale: me.locale });
-  }, [me]);
+    // The interface language lives on this device (it can be picked before sign-in).
+    if (me) setForm({ name: me.name, title: me.title, email: me.email, phone: me.phone, locale });
+  }, [me, locale]);
   if (!me) return <Skeleton className="h-96 w-full rounded-card" />;
-  const dirty = form.name !== me.name || form.title !== me.title || form.email !== me.email || form.phone !== me.phone || form.locale !== me.locale;
+  const dirty = form.name !== me.name || form.title !== me.title || form.email !== me.email || form.phone !== me.phone || form.locale !== locale;
   return (
-    <SettingsCard title="Profile" description="How colleagues see you across the network." action={<Button variant="primary" isDisabled={!dirty || update.isPending} onPress={() => update.mutate(form)}>{update.isPending ? "Saving…" : "Save changes"}</Button>}>
+    <SettingsCard title="Profile" description="How colleagues see you across the network." action={<Button variant="primary" isDisabled={!dirty || update.isPending} onPress={() => update.mutate(form, { onSuccess: () => setLocale(form.locale) })}>{update.isPending ? "Saving…" : "Save changes"}</Button>}>
       <div className="flex items-center gap-4 px-6 py-5">
         <Avatar name={form.name || me.name} size="xl" solid />
         <div className="flex flex-col">
@@ -34,7 +37,7 @@ export function ProfileSettings() {
         <TextField label="Title" value={form.title} onChange={(title) => setForm((f) => ({ ...f, title }))} />
         <TextField label="Work e-mail" type="email" value={form.email} onChange={(email) => setForm((f) => ({ ...f, email }))} />
         <TextField label="Phone" type="tel" value={form.phone} onChange={(phone) => setForm((f) => ({ ...f, phone }))} inputClassName="font-mono" />
-        <Select label="Language" selectedKey={form.locale} onSelectionChange={(k) => setForm((f) => ({ ...f, locale: k as "en" | "fr" | "ar" }))} options={[{ id: "en", label: "English" }, { id: "fr", label: "Français" }, { id: "ar", label: "العربية" }]} />
+        <Select label="Language" selectedKey={form.locale} onSelectionChange={(k) => setForm((f) => ({ ...f, locale: k as Locale }))} options={[{ id: "en", label: "English" }, { id: "fr", label: "Français" }, { id: "ar", label: "العربية" }]} />
       </div>
     </SettingsCard>
   );
