@@ -21,6 +21,7 @@ const GROUPS: { title: string; rows: [string, string[]][] }[] = [
       ["Resources", ["G", "R"]],
       ["Analytics", ["G", "A"]],
       ["Network", ["G", "N"]],
+      ["Surveillance", ["G", "O"]],
       ["Workflows", ["G", "W"]],
       ["Assistant", ["G", "I"]],
       ["Settings", ["G", "S"]],

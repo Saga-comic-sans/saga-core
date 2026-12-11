@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	analyticsapi "github.com/hikiuzrx/saga/internal/node/api/analytics"
+	assistantapi "github.com/hikiuzrx/saga/internal/node/api/assistant"
 	eventsapi "github.com/hikiuzrx/saga/internal/node/api/events"
 	"github.com/hikiuzrx/saga/internal/node/api/gen"
 	identityapi "github.com/hikiuzrx/saga/internal/node/api/identity"
@@ -14,12 +15,14 @@ import (
 	recordsapi "github.com/hikiuzrx/saga/internal/node/api/records"
 	resourcesapi "github.com/hikiuzrx/saga/internal/node/api/resources"
 	searchapi "github.com/hikiuzrx/saga/internal/node/api/search"
+	surveillanceapi "github.com/hikiuzrx/saga/internal/node/api/surveillance"
 	"github.com/hikiuzrx/saga/internal/node/domain"
 )
 
 const BasePath = "/api/v1"
 
 type Server struct {
+	*assistantapi.Assistant
 	*identityapi.Identity
 	*platformapi.Platform
 	*resourcesapi.Resources
@@ -27,6 +30,7 @@ type Server struct {
 	*eventsapi.Events
 	*patientsapi.Patients
 	*recordsapi.Records
+	*surveillanceapi.Surveillance
 	*searchapi.Palette
 	*analyticsapi.Analytics
 	fallback

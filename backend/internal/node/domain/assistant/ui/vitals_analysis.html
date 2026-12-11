@@ -1,0 +1,63 @@
+{{define "body"}}
+<style>
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.stat { background: var(--muted); border-radius: var(--radius-panel); padding: 8px 10px; }
+.stat b { display: block; font-size: 18px; font-weight: 600; }
+.vital { border: 1px solid var(--separator); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.vital .value { font-size: 20px; font-weight: 600; }
+.vital svg { width: 100%; height: 72px; display: block; }
+.vital .l0 { stroke: var(--foreground); }
+.vital .l1 { stroke: var(--faint-foreground); stroke-dasharray: 3 3; }
+.vital .base { stroke: var(--separator); }
+.vital .critical { fill: var(--alert); }
+.vital .watch { fill: var(--watch); }
+.vital dl { display: grid; grid-template-columns: repeat(4, auto); gap: 2px 10px; margin: 0; font-size: 12px; }
+.vital dt { color: var(--faint-foreground); }
+.vital dd { margin: 0; }
+.vital.is-critical { border-color: var(--alert); }
+</style>
+<section class="card" aria-label="Vitals analysis">
+  <div class="head">
+    <div>
+      <p class="title">Vitals analysis</p>
+      <div class="meta">{{.Patient.FirstName}} {{.Patient.LastName}} · {{.Age}} {{.Patient.Sex}} · MRN <span class="mono">{{.Patient.MRN}}</span> · {{date .From}} – {{date .To}} ({{.Days}} days)</div>
+    </div>
+    {{if .Critical}}<span class="chip critical">{{.Critical}} critical</span>{{end}}
+  </div>
+  {{if not .Series}}
+    <p class="faint">No vital signs recorded in the last {{.Days}} days.</p>
+  {{else}}
+  <div class="stats">
+    <div class="stat"><span class="meta">Readings</span><b>{{.Readings}}</b></div>
+    <div class="stat"><span class="meta">Outside range</span><b>{{.Abnormal}}</b></div>
+    <div class="stat"><span class="meta">Vital signs</span><b>{{len .Series}}</b></div>
+  </div>
+  <div class="grid">
+    {{range .Series}}
+    <article class="vital{{if eq .State "critical"}} is-critical{{end}}">
+      <div class="row">
+        <span>{{.Label}}</span><span class="spacer"></span>
+        <span class="chip {{.State}}">{{.State}}</span>
+      </div>
+      <div class="row">
+        <span class="value">{{.Latest}}</span><span class="faint">{{.Unit}}</span><span class="spacer"></span>
+        {{if .Trend}}<span class="faint" title="Last third against first third of the readings">{{if eq .Trend "rising"}}↗ rising{{else if eq .Trend "falling"}}↘ falling{{else}}→ stable{{end}}</span>{{end}}
+      </div>
+      {{if .Lines}}
+      <svg viewBox="0 0 300 72" preserveAspectRatio="none" role="img" aria-label="{{.Label}} trend, {{.Readings}} readings">
+        <line class="base" x1="0" y1="66" x2="300" y2="66" stroke-width="1"></line>
+        {{range $i, $l := .Lines}}<path class="l{{$i}}" d="{{$l.Path}}" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"></path>{{end}}
+        {{range .Dots}}<circle class="{{.State}}" cx="{{.X}}" cy="{{.Y}}" r="3"></circle>{{end}}
+      </svg>
+      {{end}}
+      <dl>
+        {{if .Min}}<dt>Min</dt><dd>{{.Min}}</dd><dt>Max</dt><dd>{{.Max}}</dd><dt>Mean</dt><dd>{{.Mean}}</dd>{{end}}
+        <dt>Range</dt><dd>{{if .Range}}{{.Range}}{{else}}–{{end}}</dd>
+      </dl>
+      <span class="faint">{{.Readings}} readings · {{.Abnormal}} outside range · last {{datetime .LatestAt}}</span>
+    </article>
+    {{end}}
+  </div>
+  {{end}}
+</section>
+{{end}}

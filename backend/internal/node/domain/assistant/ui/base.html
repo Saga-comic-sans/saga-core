@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Self-contained: no network. The web app shows this in a sandboxed iframe (allow-scripts only). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'">
+<title>{{.Title}}</title>
+<style>
+/* Mirrors web/src/styles/tokens.css. The page adds class="dark" on <html> in dark mode. */
+:root {
+  --background: #ffffff; --foreground: #16181f; --card: #ffffff; --muted: #f8f8f8; --subtle: #f3f4f4;
+  --muted-foreground: #2f3032; --faint-foreground: #707072; --border: #e4e4e4; --separator: #eeefef;
+  --input: #d8d8d8; --ring: #16181f; --primary: #00d084; --primary-foreground: #16181f;
+  --alert: #c10007; --alert-soft: #fff4f4; --watch: #b54708; --watch-soft: #fffaeb;
+  --radius-control: 6px; --radius-panel: 10px;
+  color-scheme: light;
+}
+.dark {
+  --background: #16181f; --foreground: #f8f8f8; --card: #1e2028; --muted: #23252d; --subtle: #2f3032;
+  --muted-foreground: #d8d8d8; --faint-foreground: #a3a3a5; --border: #2f3032; --separator: #2f3032;
+  --input: #3a3c44; --ring: #f8f8f8; --alert: #ff6b6b; --alert-soft: #3a1f22; --watch: #fdb022; --watch-soft: #3a2f1a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body { font: 14px/1.45 "Geist Variable", ui-sans-serif, system-ui, sans-serif; color: var(--foreground); }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 16px; }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.title { font-weight: 600; font-size: 15px; margin: 0; }
+.meta, .faint { color: var(--faint-foreground); font-size: 12px; }
+.mono { font-family: "Geist Mono Variable", ui-monospace, monospace; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: var(--subtle); color: var(--muted-foreground); }
+.chip.critical { background: var(--alert-soft); color: var(--alert); }
+.chip.watch { background: var(--watch-soft); color: var(--watch); }
+.chip.normal { background: var(--subtle); }
+.grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted-foreground); }
+input, select, textarea { font: inherit; color: var(--foreground); background: var(--card); border: 1px solid var(--input); border-radius: var(--radius-control); padding: 7px 9px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+textarea { min-height: 72px; resize: vertical; }
+button { font: inherit; cursor: pointer; border-radius: 999px; padding: 7px 16px; border: 1px solid var(--border); background: var(--card); color: var(--foreground); }
+button.primary { background: var(--primary); color: var(--primary-foreground); border-color: transparent; font-weight: 500; }
+button:disabled, input:disabled, select:disabled, textarea:disabled { opacity: .55; cursor: default; }
+.row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.spacer { flex: 1; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body data-component-id="{{.ID}}" data-component-type="{{.Type}}">
+<main>{{template "body" .Data}}</main>
+<script>
+// Bridge to the page: the only channel out of the sandbox is postMessage.
+//   saga:resize {height}           the page sizes the iframe to its content
+//   saga:submit {form, values}     a form was submitted (the page turns it into a chat message)
+(function () {
+  var id = document.body.getAttribute("data-component-id");
+  function post(msg) { msg.component = id; parent.postMessage(msg, "*"); }
+  function size() { post({ type: "saga:resize", height: Math.ceil(document.documentElement.scrollHeight) }); }
+  if (window.ResizeObserver) new ResizeObserver(size).observe(document.body);
+  window.addEventListener("load", size);
+  size();
+
+  // Forms: sandboxed without allow-forms, so a submit button never submits; it posts the values.
+  Array.prototype.forEach.call(document.querySelectorAll("form[data-saga-form]"), function (f) {
+    f.addEventListener("submit", function (e) { e.preventDefault(); });
+    var btn = f.querySelector("[data-saga-submit]");
+    if (!btn) return;
+    btn.addEventListener("click", function () {
+      if (!f.reportValidity()) return;
+      var values = {};
+      Array.prototype.forEach.call(f.elements, function (el) {
+        if (el.name && el.value !== "") values[el.name] = String(el.value);
+      });
+      post({ type: "saga:submit", form: f.getAttribute("data-saga-form"), values: values });
+      Array.prototype.forEach.call(f.elements, function (el) { el.disabled = true; });
+      var done = f.querySelector("[data-saga-status]");
+      if (done) done.hidden = false;
+    });
+  });
+
+  // Zoom: any [data-saga-zoom] opens its image in the lightbox, Escape or a click closes it.
+  var box = document.querySelector("[data-saga-lightbox]");
+  if (box) {
+    var img = box.querySelector("img"), cap = box.querySelector("[data-saga-caption]");
+    Array.prototype.forEach.call(document.querySelectorAll("[data-saga-zoom]"), function (b) {
+      b.addEventListener("click", function () {
+        var src = b.querySelector("img");
+        img.src = src.src; img.alt = src.alt; cap.textContent = b.getAttribute("data-caption") || src.alt;
+        box.hidden = false; box.focus(); size();
+      });
+    });
+    function close() { box.hidden = true; size(); }
+    box.addEventListener("click", close);
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
+  }
+})();
+</script>
+</body>
+</html>

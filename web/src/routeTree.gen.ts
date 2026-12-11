@@ -18,6 +18,7 @@ import { Route as AppAssistantRouteImport } from './routes/_app/assistant'
 import { Route as AppNetworkRouteImport } from './routes/_app/network'
 import { Route as AppResourcesRouteImport } from './routes/_app/resources'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppSurveillanceRouteImport } from './routes/_app/surveillance'
 import { Route as AppPatientsIndexRouteImport } from './routes/_app/patients.index'
 import { Route as AppPatientsIdRouteImport } from './routes/_app/patients.$id'
 import { Route as AppWorkflowsIndexRouteImport } from './routes/_app/workflows.index'
@@ -67,6 +68,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSurveillanceRoute = AppSurveillanceRouteImport.update({
+  id: '/surveillance',
+  path: '/surveillance',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPatientsIndexRoute = AppPatientsIndexRouteImport.update({
   id: '/patients/',
   path: '/patients/',
@@ -97,6 +103,7 @@ export interface FileRoutesByFullPath {
   '/network': typeof AppNetworkRoute
   '/resources': typeof AppResourcesRoute
   '/settings': typeof AppSettingsRoute
+  '/surveillance': typeof AppSurveillanceRoute
   '/patients/$id': typeof AppPatientsIdRoute
   '/workflows/$id': typeof AppWorkflowsIdRoute
   '/patients/': typeof AppPatientsIndexRoute
@@ -111,6 +118,7 @@ export interface FileRoutesByTo {
   '/network': typeof AppNetworkRoute
   '/resources': typeof AppResourcesRoute
   '/settings': typeof AppSettingsRoute
+  '/surveillance': typeof AppSurveillanceRoute
   '/patients/$id': typeof AppPatientsIdRoute
   '/workflows/$id': typeof AppWorkflowsIdRoute
   '/patients': typeof AppPatientsIndexRoute
@@ -127,6 +135,7 @@ export interface FileRoutesById {
   '/_app/network': typeof AppNetworkRoute
   '/_app/resources': typeof AppResourcesRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/_app/surveillance': typeof AppSurveillanceRoute
   '/_app/patients/$id': typeof AppPatientsIdRoute
   '/_app/workflows/$id': typeof AppWorkflowsIdRoute
   '/_app/patients/': typeof AppPatientsIndexRoute
@@ -143,6 +152,7 @@ export interface FileRouteTypes {
     | '/network'
     | '/resources'
     | '/settings'
+    | '/surveillance'
     | '/patients/$id'
     | '/workflows/$id'
     | '/patients/'
@@ -157,6 +167,7 @@ export interface FileRouteTypes {
     | '/network'
     | '/resources'
     | '/settings'
+    | '/surveillance'
     | '/patients/$id'
     | '/workflows/$id'
     | '/patients'
@@ -172,6 +183,7 @@ export interface FileRouteTypes {
     | '/_app/network'
     | '/_app/resources'
     | '/_app/settings'
+    | '/_app/surveillance'
     | '/_app/patients/$id'
     | '/_app/workflows/$id'
     | '/_app/patients/'
@@ -250,6 +262,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/surveillance': {
+      id: '/_app/surveillance'
+      path: '/surveillance'
+      fullPath: '/surveillance'
+      preLoaderRoute: typeof AppSurveillanceRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/patients/': {
       id: '/_app/patients/'
       path: '/patients'
@@ -287,6 +306,7 @@ interface AppRouteChildren {
   AppNetworkRoute: typeof AppNetworkRoute
   AppResourcesRoute: typeof AppResourcesRoute
   AppSettingsRoute: typeof AppSettingsRoute
+  AppSurveillanceRoute: typeof AppSurveillanceRoute
   AppPatientsIdRoute: typeof AppPatientsIdRoute
   AppWorkflowsIdRoute: typeof AppWorkflowsIdRoute
   AppPatientsIndexRoute: typeof AppPatientsIndexRoute
@@ -299,6 +319,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppNetworkRoute: AppNetworkRoute,
   AppResourcesRoute: AppResourcesRoute,
   AppSettingsRoute: AppSettingsRoute,
+  AppSurveillanceRoute: AppSurveillanceRoute,
   AppPatientsIdRoute: AppPatientsIdRoute,
   AppWorkflowsIdRoute: AppWorkflowsIdRoute,
   AppPatientsIndexRoute: AppPatientsIndexRoute,

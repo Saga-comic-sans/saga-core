@@ -72,6 +72,7 @@ func Run(ctx context.Context, st *store.Store, env Env) error {
 			{"platform", func() error { return SeedPlatform(ctx, q, &env, self) }},
 			{"identity", func() error { return SeedIdentity(ctx, q, &env) }},
 			{"patients", func() error { return SeedPatients(ctx, q, &env, self) }},
+			{"admission history", func() error { return SeedAdmissionHistory(ctx, q, &env, self) }},
 			{"records", func() error { return SeedRecords(ctx, q, &env, self) }},
 			{"audit", func() error { return SeedAudit(ctx, st, tx, &env) }},
 			{"resources", func() error { return SeedResources(ctx, q, &env) }},

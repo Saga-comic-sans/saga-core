@@ -690,6 +690,114 @@ func (e StaffShift) Valid() bool {
 	}
 }
 
+// Defines values for SurveillanceAlertSeverity.
+const (
+	SurveillanceAlertSeverityHigh     SurveillanceAlertSeverity = "high"
+	SurveillanceAlertSeverityModerate SurveillanceAlertSeverity = "moderate"
+)
+
+// Valid indicates whether the value is a known member of the SurveillanceAlertSeverity enum.
+func (e SurveillanceAlertSeverity) Valid() bool {
+	switch e {
+	case SurveillanceAlertSeverityHigh:
+		return true
+	case SurveillanceAlertSeverityModerate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SurveillanceAlertStatus.
+const (
+	SurveillanceAlertStatusAcknowledged SurveillanceAlertStatus = "acknowledged"
+	SurveillanceAlertStatusDismissed    SurveillanceAlertStatus = "dismissed"
+	SurveillanceAlertStatusOpen         SurveillanceAlertStatus = "open"
+	SurveillanceAlertStatusResolved     SurveillanceAlertStatus = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the SurveillanceAlertStatus enum.
+func (e SurveillanceAlertStatus) Valid() bool {
+	switch e {
+	case SurveillanceAlertStatusAcknowledged:
+		return true
+	case SurveillanceAlertStatusDismissed:
+		return true
+	case SurveillanceAlertStatusOpen:
+		return true
+	case SurveillanceAlertStatusResolved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SurveillanceAlertPatchStatus.
+const (
+	SurveillanceAlertPatchStatusAcknowledged SurveillanceAlertPatchStatus = "acknowledged"
+	SurveillanceAlertPatchStatusDismissed    SurveillanceAlertPatchStatus = "dismissed"
+)
+
+// Valid indicates whether the value is a known member of the SurveillanceAlertPatchStatus enum.
+func (e SurveillanceAlertPatchStatus) Valid() bool {
+	switch e {
+	case SurveillanceAlertPatchStatusAcknowledged:
+		return true
+	case SurveillanceAlertPatchStatusDismissed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SurveillanceSignalLevel.
+const (
+	SurveillanceSignalLevelAlert  SurveillanceSignalLevel = "alert"
+	SurveillanceSignalLevelNormal SurveillanceSignalLevel = "normal"
+	SurveillanceSignalLevelWatch  SurveillanceSignalLevel = "watch"
+)
+
+// Valid indicates whether the value is a known member of the SurveillanceSignalLevel enum.
+func (e SurveillanceSignalLevel) Valid() bool {
+	switch e {
+	case SurveillanceSignalLevelAlert:
+		return true
+	case SurveillanceSignalLevelNormal:
+		return true
+	case SurveillanceSignalLevelWatch:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Syndrome.
+const (
+	FeverSepsis      Syndrome = "fever_sepsis"
+	Gastrointestinal Syndrome = "gastrointestinal"
+	Neurological     Syndrome = "neurological"
+	Rash             Syndrome = "rash"
+	Respiratory      Syndrome = "respiratory"
+)
+
+// Valid indicates whether the value is a known member of the Syndrome enum.
+func (e Syndrome) Valid() bool {
+	switch e {
+	case FeverSepsis:
+		return true
+	case Gastrointestinal:
+		return true
+	case Neurological:
+		return true
+	case Rash:
+		return true
+	case Respiratory:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for VitalState.
 const (
 	VitalStateCritical VitalState = "critical"
@@ -894,6 +1002,24 @@ func (e ListPatientsParamsDir) Valid() bool {
 	}
 }
 
+// Defines values for ListSurveillanceAlertsParamsState.
+const (
+	ListSurveillanceAlertsParamsStateAll  ListSurveillanceAlertsParamsState = "all"
+	ListSurveillanceAlertsParamsStateLive ListSurveillanceAlertsParamsState = "live"
+)
+
+// Valid indicates whether the value is a known member of the ListSurveillanceAlertsParamsState enum.
+func (e ListSurveillanceAlertsParamsState) Valid() bool {
+	switch e {
+	case ListSurveillanceAlertsParamsStateAll:
+		return true
+	case ListSurveillanceAlertsParamsStateLive:
+		return true
+	default:
+		return false
+	}
+}
+
 // AccessRequest defines model for AccessRequest.
 type AccessRequest struct {
 	CreatedAt time.Time           `json:"createdAt"`
@@ -959,13 +1085,27 @@ type AskRequest struct {
 	ThreadId  *string `json:"threadId,omitempty"`
 }
 
+// AssistantComponent One UI component of an answer: a self-contained HTML document rendered by the node (inline styles and scripts, no network access). The web app shows it in a sandboxed iframe; the component talks to the page only through postMessage (`saga:resize`, `saga:submit`). New types are added on the node without a spec change.
+type AssistantComponent struct {
+	// Html Full HTML document for the iframe's srcdoc.
+	Html  string `json:"html"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+
+	// Type Component type, e.g. patient_form, vitals_analysis, patient_images.
+	Type string `json:"type"`
+}
+
 // AssistantMessage defines model for AssistantMessage.
 type AssistantMessage struct {
-	At      time.Time            `json:"at"`
-	Id      string               `json:"id"`
-	Role    AssistantMessageRole `json:"role"`
-	Sources *[]AssistantSource   `json:"sources,omitempty"`
-	Text    string               `json:"text"`
+	At time.Time `json:"at"`
+
+	// Components UI components the answer shows below its text (assistant messages only).
+	Components *[]AssistantComponent `json:"components,omitempty"`
+	Id         string                `json:"id"`
+	Role       AssistantMessageRole  `json:"role"`
+	Sources    *[]AssistantSource    `json:"sources,omitempty"`
+	Text       string                `json:"text"`
 }
 
 // AssistantMessageRole defines model for AssistantMessage.Role.
@@ -1775,6 +1915,98 @@ type StaffPatch struct {
 	Role         *string `json:"role,omitempty"`
 }
 
+// SurveillanceAlert A rise of one syndrome at one hospital. Counts only, never patient rows. Only the home hospital writes it.
+type SurveillanceAlert struct {
+	AcknowledgedAt *time.Time `json:"acknowledgedAt,omitempty"`
+	ClosedAt       *time.Time `json:"closedAt,omitempty"`
+	DetectedAt     time.Time  `json:"detectedAt"`
+	EvaluatedAt    time.Time  `json:"evaluatedAt"`
+
+	// Expected Baseline mean of the 7 windows before a 2-window guard.
+	Expected float32 `json:"expected"`
+	Hospital struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+		Node string `json:"node"`
+	} `json:"hospital"`
+	Id string `json:"id"`
+
+	// IsLocal Raised by this hospital's detector (false for a replica from another hospital).
+	IsLocal bool `json:"isLocal"`
+
+	// Method Example: ears_c2
+	Method string `json:"method"`
+
+	// Observed Admissions in the last evaluated 24 h window.
+	Observed     int     `json:"observed"`
+	PeakObserved int     `json:"peakObserved"`
+	PeakScore    float32 `json:"peakScore"`
+
+	// Score (observed - expected) / spread; 3 opens an alert, below 2 resolves it.
+	Score    float32                   `json:"score"`
+	Severity SurveillanceAlertSeverity `json:"severity"`
+
+	// SharedAt When the alert was sent to the other hospitals. Absent while messaging between hospitals is not built.
+	SharedAt *time.Time              `json:"sharedAt,omitempty"`
+	Status   SurveillanceAlertStatus `json:"status"`
+
+	// Syndrome Group of ICD-10 codes watched for outbreaks (acute respiratory infection J00-J22 and U07, gastroenteritis A00-A09, sepsis and fever A40-A41 and R50, fever with rash B01 B05-B06 B09, meningitis A39 A87 G00-G03).
+	Syndrome  Syndrome  `json:"syndrome"`
+	Version   int       `json:"version"`
+	WindowEnd time.Time `json:"windowEnd"`
+}
+
+// SurveillanceAlertSeverity defines model for SurveillanceAlert.Severity.
+type SurveillanceAlertSeverity string
+
+// SurveillanceAlertStatus defines model for SurveillanceAlert.Status.
+type SurveillanceAlertStatus string
+
+// SurveillanceAlertPatch defines model for SurveillanceAlertPatch.
+type SurveillanceAlertPatch struct {
+	Status SurveillanceAlertPatchStatus `json:"status"`
+}
+
+// SurveillanceAlertPatchStatus defines model for SurveillanceAlertPatch.Status.
+type SurveillanceAlertPatchStatus string
+
+// SurveillanceScan defines model for SurveillanceScan.
+type SurveillanceScan struct {
+	Opened    int       `json:"opened"`
+	Resolved  int       `json:"resolved"`
+	ScannedAt time.Time `json:"scannedAt"`
+	Updated   int       `json:"updated"`
+}
+
+// SurveillanceSignal defines model for SurveillanceSignal.
+type SurveillanceSignal struct {
+	Expected float32                 `json:"expected"`
+	Level    SurveillanceSignalLevel `json:"level"`
+	Observed int                     `json:"observed"`
+
+	// Points Oldest first; the last point is the 24 h window ending now.
+	Points []struct {
+		Admissions int       `json:"admissions"`
+		End        time.Time `json:"end"`
+
+		// Expected Absent until the series has a baseline.
+		Expected *float32 `json:"expected,omitempty"`
+
+		// Threshold Smallest count that reaches the alert score.
+		Threshold *float32 `json:"threshold,omitempty"`
+	} `json:"points"`
+	Score float32 `json:"score"`
+
+	// Syndrome Group of ICD-10 codes watched for outbreaks (acute respiratory infection J00-J22 and U07, gastroenteritis A00-A09, sepsis and fever A40-A41 and R50, fever with rash B01 B05-B06 B09, meningitis A39 A87 G00-G03).
+	Syndrome Syndrome `json:"syndrome"`
+}
+
+// SurveillanceSignalLevel defines model for SurveillanceSignal.Level.
+type SurveillanceSignalLevel string
+
+// Syndrome Group of ICD-10 codes watched for outbreaks (acute respiratory infection J00-J22 and U07, gastroenteritis A00-A09, sepsis and fever A40-A41 and R50, fever with rash B01 B05-B06 B09, meningitis A39 A87 G00-G03).
+type Syndrome string
+
 // Version Row version for optimistic concurrency; send it as If-Match on PATCH and PUT.
 type Version = int
 
@@ -1851,6 +2083,9 @@ type WorkflowStatusPatchStatus string
 
 // Dept Example: cardiology
 type Dept = string
+
+// Id defines model for Id.
+type Id = string
 
 // IfMatch defines model for IfMatch.
 type IfMatch = int
@@ -1982,6 +2217,21 @@ type UpdateStaffParams struct {
 	IfMatch *IfMatch `json:"If-Match,omitempty"`
 }
 
+// ListSurveillanceAlertsParams defines parameters for ListSurveillanceAlerts.
+type ListSurveillanceAlertsParams struct {
+	// State live keeps open and acknowledged alerts.
+	State *ListSurveillanceAlertsParamsState `form:"state,omitempty" json:"state,omitempty"`
+}
+
+// ListSurveillanceAlertsParamsState defines parameters for ListSurveillanceAlerts.
+type ListSurveillanceAlertsParamsState string
+
+// UpdateSurveillanceAlertParams defines parameters for UpdateSurveillanceAlert.
+type UpdateSurveillanceAlertParams struct {
+	// IfMatch Row version; 409 when it is stale.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
 // SaveWorkflowParams defines parameters for SaveWorkflow.
 type SaveWorkflowParams struct {
 	// IfMatch Row version; 409 when it is stale.
@@ -2083,6 +2333,9 @@ type InviteStaffJSONRequestBody = InviteRequest
 
 // UpdateStaffJSONRequestBody defines body for UpdateStaff for application/json ContentType.
 type UpdateStaffJSONRequestBody = StaffPatch
+
+// UpdateSurveillanceAlertJSONRequestBody defines body for UpdateSurveillanceAlert for application/json ContentType.
+type UpdateSurveillanceAlertJSONRequestBody = SurveillanceAlertPatch
 
 // SaveWorkflowJSONRequestBody defines body for SaveWorkflow for application/json ContentType.
 type SaveWorkflowJSONRequestBody = Workflow
@@ -2305,6 +2558,18 @@ type ServerInterface interface {
 	// UpdateStaff Change role, department or admin flag (admin only)
 	// (PATCH /staff/{id})
 	UpdateStaff(w http.ResponseWriter, r *http.Request, id string, params UpdateStaffParams)
+	// ListSurveillanceAlerts Outbreak alerts of this hospital and the replicas it holds, live first (at most 100)
+	// (GET /surveillance/alerts)
+	ListSurveillanceAlerts(w http.ResponseWriter, r *http.Request, params ListSurveillanceAlertsParams)
+	// UpdateSurveillanceAlert Acknowledge or dismiss a live alert of this hospital
+	// (PATCH /surveillance/alerts/{id})
+	UpdateSurveillanceAlert(w http.ResponseWriter, r *http.Request, id Id, params UpdateSurveillanceAlertParams)
+	// ScanSurveillance Run the outbreak detector now (it also runs on a timer)
+	// (POST /surveillance/scan)
+	ScanSurveillance(w http.ResponseWriter, r *http.Request)
+	// ListSurveillanceSignals Admissions per syndrome over the last 21 windows of 24 h, with the detector's expected band
+	// (GET /surveillance/signals)
+	ListSurveillanceSignals(w http.ResponseWriter, r *http.Request)
 	// ListWorkflows Own and peer-published workflows
 	// (GET /workflows)
 	ListWorkflows(w http.ResponseWriter, r *http.Request)
@@ -4240,6 +4505,117 @@ func (siw *ServerInterfaceWrapper) UpdateStaff(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ListSurveillanceAlerts operation middleware
+func (siw *ServerInterfaceWrapper) ListSurveillanceAlerts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSurveillanceAlertsParams
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSurveillanceAlerts(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateSurveillanceAlert operation middleware
+func (siw *ServerInterfaceWrapper) UpdateSurveillanceAlert(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateSurveillanceAlertParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateSurveillanceAlert(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScanSurveillance operation middleware
+func (siw *ServerInterfaceWrapper) ScanSurveillance(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScanSurveillance(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListSurveillanceSignals operation middleware
+func (siw *ServerInterfaceWrapper) ListSurveillanceSignals(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSurveillanceSignals(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListWorkflows operation middleware
 func (siw *ServerInterfaceWrapper) ListWorkflows(w http.ResponseWriter, r *http.Request) {
 
@@ -4619,6 +4995,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/search", wrapper.Search)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/departments/{dept}/analytics", wrapper.GetAnalytics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/departments/{dept}/analytics.csv", wrapper.ExportAnalytics)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/surveillance/alerts", wrapper.ListSurveillanceAlerts)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/surveillance/alerts/{id}", wrapper.UpdateSurveillanceAlert)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/surveillance/signals", wrapper.ListSurveillanceSignals)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/surveillance/scan", wrapper.ScanSurveillance)
 
 	return m
 }
@@ -9466,6 +9846,206 @@ func (response UpdateStaff422JSONResponse) VisitUpdateStaffResponse(w http.Respo
 	return err
 }
 
+type ListSurveillanceAlertsRequestObject struct {
+	Params ListSurveillanceAlertsParams
+}
+
+type ListSurveillanceAlertsResponseObject interface {
+	VisitListSurveillanceAlertsResponse(w http.ResponseWriter) error
+}
+
+type ListSurveillanceAlerts200JSONResponse []SurveillanceAlert
+
+func (response ListSurveillanceAlerts200JSONResponse) VisitListSurveillanceAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSurveillanceAlerts401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListSurveillanceAlerts401JSONResponse) VisitListSurveillanceAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSurveillanceAlertRequestObject struct {
+	Id     Id `json:"id"`
+	Params UpdateSurveillanceAlertParams
+	Body   *UpdateSurveillanceAlertJSONRequestBody
+}
+
+type UpdateSurveillanceAlertResponseObject interface {
+	VisitUpdateSurveillanceAlertResponse(w http.ResponseWriter) error
+}
+
+type UpdateSurveillanceAlert200JSONResponse SurveillanceAlert
+
+func (response UpdateSurveillanceAlert200JSONResponse) VisitUpdateSurveillanceAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSurveillanceAlert400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateSurveillanceAlert400JSONResponse) VisitUpdateSurveillanceAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSurveillanceAlert401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response UpdateSurveillanceAlert401JSONResponse) VisitUpdateSurveillanceAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSurveillanceAlert404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateSurveillanceAlert404JSONResponse) VisitUpdateSurveillanceAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSurveillanceAlert409JSONResponse struct{ ConflictJSONResponse }
+
+func (response UpdateSurveillanceAlert409JSONResponse) VisitUpdateSurveillanceAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSurveillanceAlert422JSONResponse struct{ ValidationJSONResponse }
+
+func (response UpdateSurveillanceAlert422JSONResponse) VisitUpdateSurveillanceAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScanSurveillanceRequestObject struct {
+}
+
+type ScanSurveillanceResponseObject interface {
+	VisitScanSurveillanceResponse(w http.ResponseWriter) error
+}
+
+type ScanSurveillance200JSONResponse SurveillanceScan
+
+func (response ScanSurveillance200JSONResponse) VisitScanSurveillanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScanSurveillance401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ScanSurveillance401JSONResponse) VisitScanSurveillanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSurveillanceSignalsRequestObject struct {
+}
+
+type ListSurveillanceSignalsResponseObject interface {
+	VisitListSurveillanceSignalsResponse(w http.ResponseWriter) error
+}
+
+type ListSurveillanceSignals200JSONResponse []SurveillanceSignal
+
+func (response ListSurveillanceSignals200JSONResponse) VisitListSurveillanceSignalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSurveillanceSignals401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListSurveillanceSignals401JSONResponse) VisitListSurveillanceSignalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListWorkflowsRequestObject struct {
 }
 
@@ -10184,6 +10764,18 @@ type StrictServerInterface interface {
 	// UpdateStaff Change role, department or admin flag (admin only)
 	// (PATCH /staff/{id})
 	UpdateStaff(ctx context.Context, request UpdateStaffRequestObject) (UpdateStaffResponseObject, error)
+	// ListSurveillanceAlerts Outbreak alerts of this hospital and the replicas it holds, live first (at most 100)
+	// (GET /surveillance/alerts)
+	ListSurveillanceAlerts(ctx context.Context, request ListSurveillanceAlertsRequestObject) (ListSurveillanceAlertsResponseObject, error)
+	// UpdateSurveillanceAlert Acknowledge or dismiss a live alert of this hospital
+	// (PATCH /surveillance/alerts/{id})
+	UpdateSurveillanceAlert(ctx context.Context, request UpdateSurveillanceAlertRequestObject) (UpdateSurveillanceAlertResponseObject, error)
+	// ScanSurveillance Run the outbreak detector now (it also runs on a timer)
+	// (POST /surveillance/scan)
+	ScanSurveillance(ctx context.Context, request ScanSurveillanceRequestObject) (ScanSurveillanceResponseObject, error)
+	// ListSurveillanceSignals Admissions per syndrome over the last 21 windows of 24 h, with the detector's expected band
+	// (GET /surveillance/signals)
+	ListSurveillanceSignals(ctx context.Context, request ListSurveillanceSignalsRequestObject) (ListSurveillanceSignalsResponseObject, error)
 	// ListWorkflows Own and peer-published workflows
 	// (GET /workflows)
 	ListWorkflows(ctx context.Context, request ListWorkflowsRequestObject) (ListWorkflowsResponseObject, error)
@@ -12241,6 +12833,114 @@ func (sh *strictHandler) UpdateStaff(w http.ResponseWriter, r *http.Request, id 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateStaffResponseObject); ok {
 		if err := validResponse.VisitUpdateStaffResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSurveillanceAlerts operation middleware
+func (sh *strictHandler) ListSurveillanceAlerts(w http.ResponseWriter, r *http.Request, params ListSurveillanceAlertsParams) {
+	var request ListSurveillanceAlertsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSurveillanceAlerts(ctx, request.(ListSurveillanceAlertsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSurveillanceAlerts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSurveillanceAlertsResponseObject); ok {
+		if err := validResponse.VisitListSurveillanceAlertsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateSurveillanceAlert operation middleware
+func (sh *strictHandler) UpdateSurveillanceAlert(w http.ResponseWriter, r *http.Request, id Id, params UpdateSurveillanceAlertParams) {
+	var request UpdateSurveillanceAlertRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body UpdateSurveillanceAlertJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateSurveillanceAlert(ctx, request.(UpdateSurveillanceAlertRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateSurveillanceAlert")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateSurveillanceAlertResponseObject); ok {
+		if err := validResponse.VisitUpdateSurveillanceAlertResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScanSurveillance operation middleware
+func (sh *strictHandler) ScanSurveillance(w http.ResponseWriter, r *http.Request) {
+	var request ScanSurveillanceRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScanSurveillance(ctx, request.(ScanSurveillanceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScanSurveillance")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScanSurveillanceResponseObject); ok {
+		if err := validResponse.VisitScanSurveillanceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSurveillanceSignals operation middleware
+func (sh *strictHandler) ListSurveillanceSignals(w http.ResponseWriter, r *http.Request) {
+	var request ListSurveillanceSignalsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSurveillanceSignals(ctx, request.(ListSurveillanceSignalsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSurveillanceSignals")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSurveillanceSignalsResponseObject); ok {
+		if err := validResponse.VisitListSurveillanceSignalsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

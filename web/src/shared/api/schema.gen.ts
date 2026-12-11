@@ -1203,10 +1203,159 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/surveillance/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Outbreak alerts of this hospital and the replicas it holds, live first (at most 100) */
+        get: operations["listSurveillanceAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/surveillance/alerts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Acknowledge or dismiss a live alert of this hospital
+         * @description Only the hospital that raised an alert changes it (400 invalid for a replica, a closed alert or a second acknowledgement). A dismissed syndrome does not reopen for 24 h.
+         */
+        patch: operations["updateSurveillanceAlert"];
+        trace?: never;
+    };
+    "/surveillance/signals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admissions per syndrome over the last 21 windows of 24 h, with the detector's expected band */
+        get: operations["listSurveillanceSignals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/surveillance/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run the outbreak detector now (it also runs on a timer) */
+        post: operations["scanSurveillance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description Group of ICD-10 codes watched for outbreaks (acute respiratory infection J00-J22 and U07, gastroenteritis A00-A09, sepsis and fever A40-A41 and R50, fever with rash B01 B05-B06 B09, meningitis A39 A87 G00-G03).
+         * @enum {string}
+         */
+        Syndrome: "respiratory" | "gastrointestinal" | "fever_sepsis" | "rash" | "neurological";
+        /** @description A rise of one syndrome at one hospital. Counts only, never patient rows. Only the home hospital writes it. */
+        SurveillanceAlert: {
+            /** Format: uuid */
+            id: string;
+            hospital: {
+                /** Format: uuid */
+                id: string;
+                node: string;
+                name: string;
+            };
+            /** @description Raised by this hospital's detector (false for a replica from another hospital). */
+            isLocal: boolean;
+            syndrome: components["schemas"]["Syndrome"];
+            /** @enum {string} */
+            status: "open" | "acknowledged" | "resolved" | "dismissed";
+            /** @enum {string} */
+            severity: "moderate" | "high";
+            /** @example ears_c2 */
+            method: string;
+            /** @description Admissions in the last evaluated 24 h window. */
+            observed: number;
+            /** @description Baseline mean of the 7 windows before a 2-window guard. */
+            expected: number;
+            /** @description (observed - expected) / spread; 3 opens an alert, below 2 resolves it. */
+            score: number;
+            peakObserved: number;
+            peakScore: number;
+            /** Format: date-time */
+            windowEnd: string;
+            /** Format: date-time */
+            detectedAt: string;
+            /** Format: date-time */
+            evaluatedAt: string;
+            /** Format: date-time */
+            acknowledgedAt?: string;
+            /** Format: date-time */
+            closedAt?: string;
+            /**
+             * Format: date-time
+             * @description When the alert was sent to the other hospitals. Absent while messaging between hospitals is not built.
+             */
+            sharedAt?: string;
+            version: number;
+        };
+        SurveillanceAlertPatch: {
+            /** @enum {string} */
+            status: "acknowledged" | "dismissed";
+        };
+        SurveillanceSignal: {
+            syndrome: components["schemas"]["Syndrome"];
+            /** @enum {string} */
+            level: "normal" | "watch" | "alert";
+            observed: number;
+            expected: number;
+            score: number;
+            /** @description Oldest first; the last point is the 24 h window ending now. */
+            points: {
+                /** Format: date-time */
+                end: string;
+                admissions: number;
+                /** @description Absent until the series has a baseline. */
+                expected?: number;
+                /** @description Smallest count that reaches the alert score. */
+                threshold?: number;
+            }[];
+        };
+        SurveillanceScan: {
+            opened: number;
+            updated: number;
+            resolved: number;
+            /** Format: date-time */
+            scannedAt: string;
+        };
         Health: {
             /** @example ok */
             status: string;
@@ -1920,6 +2069,17 @@ export interface components {
             /** Format: date-time */
             at: string;
             sources?: components["schemas"]["AssistantSource"][];
+            /** @description UI components the answer shows below its text (assistant messages only). */
+            components?: components["schemas"]["AssistantComponent"][];
+        };
+        /** @description One UI component of an answer: a self-contained HTML document rendered by the node (inline styles and scripts, no network access). The web app shows it in a sandboxed iframe; the component talks to the page only through postMessage (`saga:resize`, `saga:submit`). New types are added on the node without a spec change. */
+        AssistantComponent: {
+            id: string;
+            /** @description Component type, e.g. patient_form, vitals_analysis, patient_images. */
+            type: string;
+            title: string;
+            /** @description Full HTML document for the iframe's srcdoc. */
+            html: string;
         };
         AssistantThread: {
             /** Format: uuid */
@@ -4162,6 +4322,106 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Validation"];
+        };
+    };
+    listSurveillanceAlerts: {
+        parameters: {
+            query?: {
+                /** @description live keeps open and acknowledged alerts. */
+                state?: "live" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SurveillanceAlert"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    updateSurveillanceAlert: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Row version; 409 when it is stale. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SurveillanceAlertPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SurveillanceAlert"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Validation"];
+        };
+    };
+    listSurveillanceSignals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SurveillanceSignal"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    scanSurveillance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SurveillanceScan"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
         };
     };
 }

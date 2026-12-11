@@ -10,7 +10,9 @@ PostgreSQL, NATS, PD) and exchanges data with the other hospitals over mTLS. Eve
 2. **Single-writer ownership.** Each record has a home hospital; only it writes the record. Others hold read-only replicas
    with a last-synced time. No cross-hospital consensus for patient data.
 3. **No lost events, no double effects.** Inter-hospital events go through outbox and inbox.
-4. **Auditable and private by default.** Cross-hospital access is traced; patient data never leaves a node for an AI tool.
+4. **Auditable and private by default.** Cross-hospital access is traced; patient data never leaves a node for an AI tool,
+   except the assistant's language model (Grid AI), approved by the owner: it gets only what its tools return, and it is off
+   unless `GRID_API_KEY` is set.
 5. **Calm UI.** The design system is `web/DESIGN.md`; red means a patient is at risk.
 
 ## Engineering
