@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # ============================================================================
 #  DEV ONLY - DO NOT USE IN PRODUCTION
+#  LEGACY: certificates for the current hub-and-leaf NATS dev stack only.
+#  The per-node PKI is deploy/pki/pki.sh (make certs). This script goes away
+#  when the stack is wired to the new certificates.
 #  Generates a throwaway CA and mTLS certificates for the local compose stack.
 #  Keys are unencrypted and world-readable so containers running as non-root
 #  can read them. Production PKI must use a real CA, short-lived certs and
@@ -11,7 +14,9 @@
 #   deploy/pki/out/ca.pem, ca-key.pem
 #   deploy/pki/out/<name>/{cert.pem,key.pem,ca.pem}
 #
-# Names: nats-hub, and for each hospital h in a b c: node-h, pd-h, nats-h.
+# Names: nats-hub, and nats-h for each hospital h in a b c (what compose mounts).
+# It only creates and removes its own files, never the rest of out/, which
+# also holds the per-node PKI.
 # Every cert carries both serverAuth and clientAuth (all links are mutual TLS).
 #
 # Usage: deploy/pki/gen-dev-certs.sh [--force]
@@ -21,11 +26,15 @@ HOSPITALS=(a b c)
 DAYS=825
 OUT="$(cd "$(dirname "$0")" && pwd)/out"
 
+NAMES=(nats-hub)
+for h in "${HOSPITALS[@]}"; do NAMES+=("nats-$h"); done
+
 if [[ -f "$OUT/ca.pem" && "${1:-}" != "--force" ]]; then
-  echo "certs already exist in $OUT (use --force to regenerate)"
+  echo "legacy certs already exist in $OUT (use --force to regenerate)"
   exit 0
 fi
-rm -rf "$OUT"
+rm -f "$OUT/ca.pem" "$OUT/ca-key.pem" "$OUT/ca.srl"
+for n in "${NAMES[@]}"; do rm -rf "${OUT:?}/$n"; done
 mkdir -p "$OUT"
 
 echo "==> [DEV ONLY] creating saga dev CA"
@@ -62,14 +71,12 @@ EOF
 echo "==> issuing certificates"
 issue nats-hub hub
 for h in "${HOSPITALS[@]}"; do
-  for svc in node pd nats; do
-    issue "$svc-$h" "hospital_$h"
-  done
+  issue "nats-$h" "hospital_$h"
 done
 rm -f "$OUT/ca.srl"
 
 echo "==> verifying chain"
-for d in "$OUT"/*/; do
-  openssl verify -CAfile "$OUT/ca.pem" "$d/cert.pem" >/dev/null
+for n in "${NAMES[@]}"; do
+  openssl verify -CAfile "$OUT/ca.pem" "$OUT/$n/cert.pem" >/dev/null
 done
 echo "done: $OUT  [DEV ONLY]"
