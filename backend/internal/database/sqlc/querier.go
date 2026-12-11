@@ -58,6 +58,7 @@ type Querier interface {
 	InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) error
 	InsertColumn(ctx context.Context, arg InsertColumnParams) error
 	InsertComment(ctx context.Context, arg InsertCommentParams) error
+	InsertDeadLetter(ctx context.Context, arg InsertDeadLetterParams) error
 	InsertDepartment(ctx context.Context, arg InsertDepartmentParams) error
 	InsertFile(ctx context.Context, arg InsertFileParams) error
 	InsertInboxIfAbsent(ctx context.Context, arg InsertInboxIfAbsentParams) (int64, error)
@@ -88,6 +89,7 @@ type Querier interface {
 	ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]AuditEvent, error)
 	ListColumns(ctx context.Context, departmentID string) ([]PatientColumn, error)
 	ListComments(ctx context.Context, patientID uuid.UUID) ([]Comment, error)
+	ListDeadLetters(ctx context.Context, limit int32) ([]DeadLetter, error)
 	ListDepartmentResources(ctx context.Context, departmentID string) ([]ListDepartmentResourcesRow, error)
 	ListDepartments(ctx context.Context) ([]Department, error)
 	ListFiles(ctx context.Context, patientID uuid.UUID) ([]File, error)

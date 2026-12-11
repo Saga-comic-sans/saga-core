@@ -116,25 +116,23 @@ directory, a named Docker volume reserved for the Raft WAL and snapshots, is
 writable.
 
 **NATS.** Each node runs one standalone NATS server with JetStream in its own
-domain (`node-a`). There is no hub, no leaf node and no NATS cluster. The relay
+domain (`node-a`). There is no central server, no leaf node and no NATS cluster. The relay
 publishes only to the local server, into `OUT_<NODE>`, on targeted subjects
 `saga.<from>.to.<to>.<type>` (or `.to.all.` for broadcasts). Each peer reads
 through a filtered durable consumer `to-<peer>` over a direct mTLS link. The
-dev stack still runs the hub-and-leaf alternative (see
-[Local development](#local-development)). The full flow, failure behavior and
-alternatives are in [nats-architecture.md](nats-architecture.md).
+full flow, permissions, failure behavior and alternatives are in
+[nats-architecture.md](nats-architecture.md).
 
 **Security.**
 
-- Private CA, mutual TLS on all inter-hospital traffic: NATS (in place on the
-  dev hub links), gRPC, PD and backups (Planned).
+- Private CA, mutual TLS on all inter-hospital traffic: NATS (in place,
+  `verify_and_map` permissions), gRPC, PD and backups (Planned).
 - `deploy/pki/pki.sh` (`make certs`) builds the **dev-only** per-node PKI: an
   offline root, one name-constrained intermediate per node, and 30-day
   `grpc`, `nats`, `pd` and `backup` certificates per node.
-  `internal/platform/mtls` builds the TLS 1.3 configs from them. No service
-  uses them yet; see [pki-and-mtls.md](pki-and-mtls.md#development).
-- `deploy/pki/gen-dev-certs.sh` (`make certs-legacy`, run by `make up`) still
-  issues the flat-CA certificates for the dev hub and NATS leaves.
+  `internal/platform/mtls` builds the TLS 1.3 configs from them. NATS and the
+  node backend use them; gRPC, PD and the backup agent do not yet. See
+  [pki-and-mtls.md](pki-and-mtls.md#development).
 - Audit log for cross-hospital reads (Planned).
 - Encryption at rest (Planned).
 
@@ -258,10 +256,10 @@ contracts. They are not internal details of either binary.
 │   └── buf.yaml, buf.gen.yaml protobuf lint and generation config
 ├── web/                       Vite + React app (TypeScript, mock data)
 ├── deploy/
-│   ├── compose/               docker-compose.yml: dev hub + 3 hospitals, 19 containers
+│   ├── compose/               docker-compose.yml: 3 nodes, NATS linked directly over pair networks
 │   ├── docker/                web Dockerfile (build context web/)
-│   ├── nats/                  hub.conf and leaf.conf (dev, hub alternative)
-│   ├── pki/                   pki.sh (per-node dev PKI), gen-dev-certs.sh (legacy); output in pki/out, gitignored
+│   ├── nats/                  entrypoint.sh: per-node NATS config generated from NODE_ID and PEERS
+│   ├── pki/                   pki.sh (per-node dev PKI); output in pki/out, gitignored
 │   └── backup/                backup tooling (empty)
 ├── docs/                      this document, nats-architecture.md, adr/000-template.md
 └── Makefile                   developer workflow for the whole stack
@@ -275,26 +273,25 @@ avoid confusion with the product name.
 
 ## Local development
 
-`deploy/compose/docker-compose.yml` models the whole network on one machine.
-It still runs the **hub-and-leaf alternative**, not the chosen design of
-standalone NATS servers linked directly; see
-[nats-architecture.md § Open questions](nats-architecture.md#open-questions).
+`deploy/compose/docker-compose.yml` models the whole network on one machine:
 
-- **One hub** (`nats-hub`) and **three hospitals** (a, b, c). Each hospital
-  has `postgres`, a `nats` leaf, a one-shot `migrate`, `node`, `pd` and `web`.
-  That makes 19 containers.
-- **One private network per hospital** (`saga-hospital-a`, ...) carrying all
-  of that hospital's services.
-- **A shared `saga-wan` network** playing the WAN. It carries the hub plus each
-  hospital's `nats`, `node` and `pd`, the only services that talk across
-  hospitals.
+- **Three nodes** (a, b, c). Each has `postgres`, a standalone `nats`, a
+  one-shot `migrate`, a one-shot `certs` (copies the backend's certificate
+  into its volume), `node`, `pd` and `web`.
+- **One private network per node** (`saga-hospital-a`, ...) carrying all of
+  that node's services.
+- **One network per pair of nodes** (`saga-wan-ab`, `saga-wan-ac`,
+  `saga-wan-bc`) playing the WAN links. Each node's `nats` and `node` join the
+  pairs they belong to, with the aliases `nats.<node>.saga` and
+  `grpc.<node>.saga` that the certificates name.
 
-Failures are simulated by changing what is attached to `saga-wan`:
+Failures are simulated by changing what is attached to the pair networks:
 
-- `make partition H=a` disconnects hospital a's `nats`, `node` and `pd` from
-  `saga-wan`. Hospital a keeps serving its web and API from its own network.
-- `make heal H=a` reconnects them with their DNS aliases.
-- `make hub-stop` and `make hub-start` stop and start the hub container.
+- `make partition H=a` disconnects node a's `nats` and `node` from all its
+  pair networks; `make heal H=a` reconnects them with their aliases.
+- `make cut A=a B=b` / `make link A=a B=b` cut and restore one pair link.
+- `backend/test/chaos` (`go test -tags chaos ./test/chaos/` in `backend/`)
+  runs the mesh tests against the running stack.
 
 Other targets: `make certs`, `make gen` (sqlc and buf through Docker images),
 `make build`, `make up` (waits until healthy), `make down`, `make clean`
@@ -305,20 +302,20 @@ Other targets: `make certs`, `make gen` (sqlc and buf through Docker images),
 
 | Component | Status | What exists |
 |---|---|---|
-| Repo layout, Makefile, compose, Dockerfiles | Implemented | 19-container dev stack with healthchecks |
-| Dev PKI (legacy flat CA) | Implemented | Certs for the dev hub and NATS leaves, used by `make up` |
-| Dev NATS: leaf per hospital + hub (alternative design) | Implemented | JetStream domains, mTLS leafnode links, 5 s pings; to be replaced |
-| Standalone NATS per node, direct mTLS links, `verify_and_map` | Planned | — |
-| Stream `OUT_<NODE>`, targeted subjects, `to-<self>` consumers | Planned | — |
+| Repo layout, Makefile, compose, Dockerfiles | Implemented | 3-node dev stack with healthchecks and pair networks |
+| Standalone NATS per node, direct mTLS links, `verify_and_map` | Implemented | `deploy/nats/entrypoint.sh`, compose pair networks |
+| Stream `OUT_<NODE>`, targeted subjects, `to-<peer>` consumers | Implemented | `natsio.Setup` at startup |
+| NATS publisher, peer consumers, dead letters | Implemented | `backend/internal/node/natsio`; `backend/test/chaos` |
 | `NODE_ID`, `PEERS` config | Implemented | `internal/platform/config`; `store.SyncPeers` fills `peers` at startup; addresses not dialled yet |
 | No-replica schema (`origin_peer_id`, local `version`) | Implemented | Migration `00012`, [ADR-005](adr/005-no-replicas-targeted-sends.md) |
 | Postgres + goose migrate | Scaffolded | Runs, no migrations yet |
 | sqlc | Scaffolded | Config only, no queries |
 | node | Scaffolded | `/healthz` with DB and NATS status |
-| Outbox, relay, peer consumers, inbox | Planned | Tables exist, no code |
+| Outbox, relay, peer consumers, inbox | Implemented | `outbox`, `inbox`, `natsio`; only the `ping` event has a handler |
 | gRPC (`GetPatient`, fallback) | Scaffolded | Placeholder `Ping` protos and generated code, no server |
 | `internal/platform/mtls` | Implemented | TLS 1.3 configs, revocation hook, `RequireService`, `PeerNodeID`, hot reload; tested |
-| mTLS wired into NATS, gRPC, PD, backup agent | Planned | — |
+| mTLS wired into NATS | Implemented | node backend and NATS servers |
+| mTLS wired into gRPC, PD, backup agent | Planned | — |
 | PD | Scaffolded | `/healthz`, data-dir volume |
 | PD Raft | Planned | — |
 | Root CA + per-node intermediates, short-lived service certs | Implemented (dev) | `deploy/pki/pki.sh`, `make certs`; automatic renewal Planned |
@@ -330,7 +327,7 @@ Other targets: `make certs`, `make gen` (sqlc and buf through Docker images),
 | Sagas (`workflow`) | Planned | — |
 | Backups | Planned | — |
 | Audit log, encryption at rest | Planned | — |
-| Failure drills (`partition`, `heal`, `hub-stop`, `hub-start`) | Implemented | Makefile targets |
+| Failure drills (`partition`, `heal`, `cut`, `link`) | Implemented | Makefile targets; `backend/test/chaos` |
 | Automated tests | Planned | `backend/test/` folders are empty |
 
 ## Open questions

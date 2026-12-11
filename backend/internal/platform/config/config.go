@@ -20,6 +20,9 @@ type Node struct {
 	Peers        []Peer
 	DatabaseURL  string
 	NATSURL      string
+	TLSCertFile  string
+	TLSKeyFile   string
+	TLSRootFile  string
 	HTTPAddr     string
 	LogLevel     string
 	Demo         bool
@@ -40,6 +43,9 @@ func LoadNode() (Node, error) {
 		NodeID:       r.Required("NODE_ID"),
 		DatabaseURL:  r.Required("DATABASE_URL"),
 		NATSURL:      r.Required("NATS_URL"),
+		TLSCertFile:  r.Required("TLS_CERT_FILE"),
+		TLSKeyFile:   r.Required("TLS_KEY_FILE"),
+		TLSRootFile:  r.Required("TLS_ROOT_FILE"),
 		HTTPAddr:     r.String("HTTP_ADDR", ":8080"),
 		LogLevel:     r.String("LOG_LEVEL", "info"),
 		Demo:         r.Bool("SAGA_DEMO", false),
