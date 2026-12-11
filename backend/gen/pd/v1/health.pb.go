@@ -1038,6 +1038,222 @@ func (x *MembersResponse) GetAppliedIndex() uint64 {
 	return 0
 }
 
+type WatchRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WatchRequest) Reset() {
+	*x = WatchRequest{}
+	mi := &file_pd_v1_health_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WatchRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WatchRequest) ProtoMessage() {}
+
+func (x *WatchRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pd_v1_health_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WatchRequest.ProtoReflect.Descriptor instead.
+func (*WatchRequest) Descriptor() ([]byte, []int) {
+	return file_pd_v1_health_proto_rawDescGZIP(), []int{16}
+}
+
+type Revocation struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CaFingerprint string                 `protobuf:"bytes,1,opt,name=ca_fingerprint,json=caFingerprint,proto3" json:"ca_fingerprint,omitempty"`
+	NodeId        string                 `protobuf:"bytes,2,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Revocation) Reset() {
+	*x = Revocation{}
+	mi := &file_pd_v1_health_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Revocation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Revocation) ProtoMessage() {}
+
+func (x *Revocation) ProtoReflect() protoreflect.Message {
+	mi := &file_pd_v1_health_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Revocation.ProtoReflect.Descriptor instead.
+func (*Revocation) Descriptor() ([]byte, []int) {
+	return file_pd_v1_health_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *Revocation) GetCaFingerprint() string {
+	if x != nil {
+		return x.CaFingerprint
+	}
+	return ""
+}
+
+func (x *Revocation) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+type Transfer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	From          string                 `protobuf:"bytes,1,opt,name=from,proto3" json:"from,omitempty"`
+	To            string                 `protobuf:"bytes,2,opt,name=to,proto3" json:"to,omitempty"`
+	Index         uint64                 `protobuf:"varint,3,opt,name=index,proto3" json:"index,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Transfer) Reset() {
+	*x = Transfer{}
+	mi := &file_pd_v1_health_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Transfer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Transfer) ProtoMessage() {}
+
+func (x *Transfer) ProtoReflect() protoreflect.Message {
+	mi := &file_pd_v1_health_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Transfer.ProtoReflect.Descriptor instead.
+func (*Transfer) Descriptor() ([]byte, []int) {
+	return file_pd_v1_health_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *Transfer) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *Transfer) GetTo() string {
+	if x != nil {
+		return x.To
+	}
+	return ""
+}
+
+func (x *Transfer) GetIndex() uint64 {
+	if x != nil {
+		return x.Index
+	}
+	return 0
+}
+
+type WatchResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Members       []*Member              `protobuf:"bytes,1,rep,name=members,proto3" json:"members,omitempty"`
+	Revoked       []*Revocation          `protobuf:"bytes,2,rep,name=revoked,proto3" json:"revoked,omitempty"`
+	Transfers     []*Transfer            `protobuf:"bytes,3,rep,name=transfers,proto3" json:"transfers,omitempty"`
+	AppliedIndex  uint64                 `protobuf:"varint,4,opt,name=applied_index,json=appliedIndex,proto3" json:"applied_index,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WatchResponse) Reset() {
+	*x = WatchResponse{}
+	mi := &file_pd_v1_health_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WatchResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WatchResponse) ProtoMessage() {}
+
+func (x *WatchResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pd_v1_health_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WatchResponse.ProtoReflect.Descriptor instead.
+func (*WatchResponse) Descriptor() ([]byte, []int) {
+	return file_pd_v1_health_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *WatchResponse) GetMembers() []*Member {
+	if x != nil {
+		return x.Members
+	}
+	return nil
+}
+
+func (x *WatchResponse) GetRevoked() []*Revocation {
+	if x != nil {
+		return x.Revoked
+	}
+	return nil
+}
+
+func (x *WatchResponse) GetTransfers() []*Transfer {
+	if x != nil {
+		return x.Transfers
+	}
+	return nil
+}
+
+func (x *WatchResponse) GetAppliedIndex() uint64 {
+	if x != nil {
+		return x.AppliedIndex
+	}
+	return 0
+}
+
 var File_pd_v1_health_proto protoreflect.FileDescriptor
 
 const file_pd_v1_health_proto_rawDesc = "" +
@@ -1113,11 +1329,25 @@ const file_pd_v1_health_proto_rawDesc = "" +
 	"\x05index\x18\x01 \x01(\x04R\x05index\"_\n" +
 	"\x0fMembersResponse\x12'\n" +
 	"\amembers\x18\x01 \x03(\v2\r.pd.v1.MemberR\amembers\x12#\n" +
-	"\rapplied_index\x18\x02 \x01(\x04R\fappliedIndex*_\n" +
+	"\rapplied_index\x18\x02 \x01(\x04R\fappliedIndex\"\x0e\n" +
+	"\fWatchRequest\"L\n" +
+	"\n" +
+	"Revocation\x12%\n" +
+	"\x0eca_fingerprint\x18\x01 \x01(\tR\rcaFingerprint\x12\x17\n" +
+	"\anode_id\x18\x02 \x01(\tR\x06nodeId\"D\n" +
+	"\bTransfer\x12\x12\n" +
+	"\x04from\x18\x01 \x01(\tR\x04from\x12\x0e\n" +
+	"\x02to\x18\x02 \x01(\tR\x02to\x12\x14\n" +
+	"\x05index\x18\x03 \x01(\x04R\x05index\"\xb9\x01\n" +
+	"\rWatchResponse\x12'\n" +
+	"\amembers\x18\x01 \x03(\v2\r.pd.v1.MemberR\amembers\x12+\n" +
+	"\arevoked\x18\x02 \x03(\v2\x11.pd.v1.RevocationR\arevoked\x12-\n" +
+	"\ttransfers\x18\x03 \x03(\v2\x0f.pd.v1.TransferR\ttransfers\x12#\n" +
+	"\rapplied_index\x18\x04 \x01(\x04R\fappliedIndex*_\n" +
 	"\vConsistency\x12\x1b\n" +
 	"\x17CONSISTENCY_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18CONSISTENCY_LINEARIZABLE\x10\x01\x12\x15\n" +
-	"\x11CONSISTENCY_LOCAL\x10\x022\xaa\x03\n" +
+	"\x11CONSISTENCY_LOCAL\x10\x022\xe0\x03\n" +
 	"\tPDService\x12/\n" +
 	"\x04Ping\x12\x12.pd.v1.PingRequest\x1a\x13.pd.v1.PingResponse\x12>\n" +
 	"\tSetConfig\x12\x17.pd.v1.SetConfigRequest\x1a\x18.pd.v1.SetConfigResponse\x12>\n" +
@@ -1125,7 +1355,8 @@ const file_pd_v1_health_proto_rawDesc = "" +
 	"\x06Status\x12\x14.pd.v1.StatusRequest\x1a\x15.pd.v1.StatusResponse\x128\n" +
 	"\aMembers\x12\x15.pd.v1.MembersRequest\x1a\x16.pd.v1.MembersResponse\x12/\n" +
 	"\x04Join\x12\x12.pd.v1.JoinRequest\x1a\x13.pd.v1.JoinResponse\x12J\n" +
-	"\rUpdateProfile\x12\x1b.pd.v1.UpdateProfileRequest\x1a\x1c.pd.v1.UpdateProfileResponseBv\n" +
+	"\rUpdateProfile\x12\x1b.pd.v1.UpdateProfileRequest\x1a\x1c.pd.v1.UpdateProfileResponse\x124\n" +
+	"\x05Watch\x12\x13.pd.v1.WatchRequest\x1a\x14.pd.v1.WatchResponse0\x01Bv\n" +
 	"\tcom.pd.v1B\vHealthProtoP\x01Z'github.com/hikiuzrx/saga/gen/pd/v1;pdv1\xa2\x02\x03PXX\xaa\x02\x05Pd.V1\xca\x02\x05Pd\\V1\xe2\x02\x11Pd\\V1\\GPBMetadata\xea\x02\x06Pd::V1b\x06proto3"
 
 var (
@@ -1141,7 +1372,7 @@ func file_pd_v1_health_proto_rawDescGZIP() []byte {
 }
 
 var file_pd_v1_health_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_pd_v1_health_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_pd_v1_health_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_pd_v1_health_proto_goTypes = []any{
 	(Consistency)(0),              // 0: pd.v1.Consistency
 	(*PingRequest)(nil),           // 1: pd.v1.PingRequest
@@ -1160,36 +1391,45 @@ var file_pd_v1_health_proto_goTypes = []any{
 	(*UpdateProfileRequest)(nil),  // 14: pd.v1.UpdateProfileRequest
 	(*UpdateProfileResponse)(nil), // 15: pd.v1.UpdateProfileResponse
 	(*MembersResponse)(nil),       // 16: pd.v1.MembersResponse
-	nil,                           // 17: pd.v1.StatusResponse.PeersReachableEntry
+	(*WatchRequest)(nil),          // 17: pd.v1.WatchRequest
+	(*Revocation)(nil),            // 18: pd.v1.Revocation
+	(*Transfer)(nil),              // 19: pd.v1.Transfer
+	(*WatchResponse)(nil),         // 20: pd.v1.WatchResponse
+	nil,                           // 21: pd.v1.StatusResponse.PeersReachableEntry
 }
 var file_pd_v1_health_proto_depIdxs = []int32{
 	0,  // 0: pd.v1.GetConfigRequest.consistency:type_name -> pd.v1.Consistency
-	17, // 1: pd.v1.StatusResponse.peers_reachable:type_name -> pd.v1.StatusResponse.PeersReachableEntry
+	21, // 1: pd.v1.StatusResponse.peers_reachable:type_name -> pd.v1.StatusResponse.PeersReachableEntry
 	0,  // 2: pd.v1.MembersRequest.consistency:type_name -> pd.v1.Consistency
 	10, // 3: pd.v1.Member.profile:type_name -> pd.v1.Profile
 	10, // 4: pd.v1.JoinRequest.profile:type_name -> pd.v1.Profile
 	11, // 5: pd.v1.JoinResponse.members:type_name -> pd.v1.Member
 	10, // 6: pd.v1.UpdateProfileRequest.profile:type_name -> pd.v1.Profile
 	11, // 7: pd.v1.MembersResponse.members:type_name -> pd.v1.Member
-	1,  // 8: pd.v1.PDService.Ping:input_type -> pd.v1.PingRequest
-	3,  // 9: pd.v1.PDService.SetConfig:input_type -> pd.v1.SetConfigRequest
-	5,  // 10: pd.v1.PDService.GetConfig:input_type -> pd.v1.GetConfigRequest
-	7,  // 11: pd.v1.PDService.Status:input_type -> pd.v1.StatusRequest
-	9,  // 12: pd.v1.PDService.Members:input_type -> pd.v1.MembersRequest
-	12, // 13: pd.v1.PDService.Join:input_type -> pd.v1.JoinRequest
-	14, // 14: pd.v1.PDService.UpdateProfile:input_type -> pd.v1.UpdateProfileRequest
-	2,  // 15: pd.v1.PDService.Ping:output_type -> pd.v1.PingResponse
-	4,  // 16: pd.v1.PDService.SetConfig:output_type -> pd.v1.SetConfigResponse
-	6,  // 17: pd.v1.PDService.GetConfig:output_type -> pd.v1.GetConfigResponse
-	8,  // 18: pd.v1.PDService.Status:output_type -> pd.v1.StatusResponse
-	16, // 19: pd.v1.PDService.Members:output_type -> pd.v1.MembersResponse
-	13, // 20: pd.v1.PDService.Join:output_type -> pd.v1.JoinResponse
-	15, // 21: pd.v1.PDService.UpdateProfile:output_type -> pd.v1.UpdateProfileResponse
-	15, // [15:22] is the sub-list for method output_type
-	8,  // [8:15] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	11, // 8: pd.v1.WatchResponse.members:type_name -> pd.v1.Member
+	18, // 9: pd.v1.WatchResponse.revoked:type_name -> pd.v1.Revocation
+	19, // 10: pd.v1.WatchResponse.transfers:type_name -> pd.v1.Transfer
+	1,  // 11: pd.v1.PDService.Ping:input_type -> pd.v1.PingRequest
+	3,  // 12: pd.v1.PDService.SetConfig:input_type -> pd.v1.SetConfigRequest
+	5,  // 13: pd.v1.PDService.GetConfig:input_type -> pd.v1.GetConfigRequest
+	7,  // 14: pd.v1.PDService.Status:input_type -> pd.v1.StatusRequest
+	9,  // 15: pd.v1.PDService.Members:input_type -> pd.v1.MembersRequest
+	12, // 16: pd.v1.PDService.Join:input_type -> pd.v1.JoinRequest
+	14, // 17: pd.v1.PDService.UpdateProfile:input_type -> pd.v1.UpdateProfileRequest
+	17, // 18: pd.v1.PDService.Watch:input_type -> pd.v1.WatchRequest
+	2,  // 19: pd.v1.PDService.Ping:output_type -> pd.v1.PingResponse
+	4,  // 20: pd.v1.PDService.SetConfig:output_type -> pd.v1.SetConfigResponse
+	6,  // 21: pd.v1.PDService.GetConfig:output_type -> pd.v1.GetConfigResponse
+	8,  // 22: pd.v1.PDService.Status:output_type -> pd.v1.StatusResponse
+	16, // 23: pd.v1.PDService.Members:output_type -> pd.v1.MembersResponse
+	13, // 24: pd.v1.PDService.Join:output_type -> pd.v1.JoinResponse
+	15, // 25: pd.v1.PDService.UpdateProfile:output_type -> pd.v1.UpdateProfileResponse
+	20, // 26: pd.v1.PDService.Watch:output_type -> pd.v1.WatchResponse
+	19, // [19:27] is the sub-list for method output_type
+	11, // [11:19] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_pd_v1_health_proto_init() }
@@ -1203,7 +1443,7 @@ func file_pd_v1_health_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pd_v1_health_proto_rawDesc), len(file_pd_v1_health_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   17,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -454,3 +454,54 @@ func testLogger(id string) *slog.Logger {
 	}
 	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})).With("pd", id)
 }
+
+func TestWatchOwnBackendOnly(t *testing.T) {
+	c := newCluster(t)
+	a := c.add("node-a", true).mustStart()
+	c.waitLeader()
+	watch := func(asNode, svc string) (pdv1.PDService_WatchClient, context.CancelFunc) {
+		inter := c.root.intermediate(t, asNode)
+		crt, key := inter.leaf(t, "spiffe://saga/"+asNode+"/"+svc, []string{svc + "." + asNode + ".saga"}, inter.cert)
+		cfg, err := mtls.ClientConfig(crt, key, c.root.rootFile(), transport.ServerName("node-a"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn, err := grpc.NewClient(a.addr, grpc.WithTransportCredentials(credentials.NewTLS(cfg)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.Close() })
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		stream, err := pdv1.NewPDServiceClient(conn).Watch(ctx, &pdv1.WatchRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return stream, cancel
+	}
+
+	other, cancel := watch("node-b", "grpc")
+	defer cancel()
+	if _, err := other.Recv(); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("watch from node-b's backend: %v, want PermissionDenied", err)
+	}
+
+	own, cancel := watch("node-a", "grpc")
+	defer cancel()
+	first, err := own.Recv()
+	if err != nil || len(first.GetMembers()) != 1 {
+		t.Fatalf("first snapshot: %v %v", first, err)
+	}
+	c.add("node-b", false, "node-a").mustStart()
+	if code, body := c.adminPost(a, "/members/node-b/revoke", ""); code != http.StatusOK {
+		t.Fatalf("revoke: %d %s", code, body)
+	}
+	for {
+		snap, err := own.Recv()
+		if err != nil {
+			t.Fatalf("watch: %v", err)
+		}
+		if len(snap.GetRevoked()) == 1 && snap.GetRevoked()[0].GetNodeId() == "node-b" && snap.GetAppliedIndex() > first.GetAppliedIndex() {
+			return
+		}
+	}
+}
