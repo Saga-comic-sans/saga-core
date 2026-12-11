@@ -68,7 +68,8 @@ x-web: &web
 
 x-certs: &certs
   image: alpine:3.22
-  command: ["sh", "-c", "install -o 65532 -g 65532 -m 0644 /src/grpc.chain.crt /src/root.crt /certs/ && install -o 65532 -g 65532 -m 0600 /src/grpc.key /certs/"]
+  command: ["sh", "-c", "install -o 65532 -g 65532 -m 0644 /src/$${SVC}.chain.crt /src/root.crt /certs/ && install -o 65532 -g 65532 -m 0600 /src/$${SVC}.key /certs/"]
+  environment: { SVC: grpc }
   network_mode: none
   restart: "no"
 
@@ -141,14 +142,35 @@ services:
       wan_ab: { aliases: [grpc.node-a.saga] }
       wan_ac: { aliases: [grpc.node-a.saga] }
 
+  certs-pd-a:
+    <<: *certs
+    container_name: saga-certs-pd-a
+    environment: { SVC: pd }
+    volumes:
+      - ../pki/out/node-a/pd.chain.crt:/src/pd.chain.crt:ro
+      - ../pki/out/node-a/pd.key:/src/pd.key:ro
+      - ../pki/out/root.crt:/src/root.crt:ro
+      - certs-pd-a:/certs
+
   pd-a:
     <<: *pd
     container_name: saga-pd-a
-    environment: { PD_ID: pd-a, PD_DATA_DIR: /data }
-    volumes: [pd-a:/data]
-    ports: ["7081:7080"]
+    environment:
+      PD_ID: node-a
+      PD_DATA_DIR: /data
+      PD_ADDR: ":7000"
+      PD_INITIAL_PEERS: "node-a=pd.node-a.saga:7000,node-b=pd.node-b.saga:7000,node-c=pd.node-c.saga:7000"
+      TLS_CERT_FILE: /certs/pd.chain.crt
+      TLS_KEY_FILE: /certs/pd.key
+      TLS_ROOT_FILE: /certs/root.crt
+    volumes: [pd-a:/data, certs-pd-a:/certs:ro]
+    depends_on:
+      certs-pd-a: { condition: service_completed_successfully }
+    ports: ["7081:7080", "7001:7000"]
     networks:
       hospital-a: { aliases: [pd.node-a.saga] }
+      wan_ab: { aliases: [pd.node-a.saga] }
+      wan_ac: { aliases: [pd.node-a.saga] }
 
   web-a:
     <<: *web
@@ -228,14 +250,35 @@ services:
       wan_ab: { aliases: [grpc.node-b.saga] }
       wan_bc: { aliases: [grpc.node-b.saga] }
 
+  certs-pd-b:
+    <<: *certs
+    container_name: saga-certs-pd-b
+    environment: { SVC: pd }
+    volumes:
+      - ../pki/out/node-b/pd.chain.crt:/src/pd.chain.crt:ro
+      - ../pki/out/node-b/pd.key:/src/pd.key:ro
+      - ../pki/out/root.crt:/src/root.crt:ro
+      - certs-pd-b:/certs
+
   pd-b:
     <<: *pd
     container_name: saga-pd-b
-    environment: { PD_ID: pd-b, PD_DATA_DIR: /data }
-    volumes: [pd-b:/data]
-    ports: ["7082:7080"]
+    environment:
+      PD_ID: node-b
+      PD_DATA_DIR: /data
+      PD_ADDR: ":7000"
+      PD_INITIAL_PEERS: "node-a=pd.node-a.saga:7000,node-b=pd.node-b.saga:7000,node-c=pd.node-c.saga:7000"
+      TLS_CERT_FILE: /certs/pd.chain.crt
+      TLS_KEY_FILE: /certs/pd.key
+      TLS_ROOT_FILE: /certs/root.crt
+    volumes: [pd-b:/data, certs-pd-b:/certs:ro]
+    depends_on:
+      certs-pd-b: { condition: service_completed_successfully }
+    ports: ["7082:7080", "7002:7000"]
     networks:
       hospital-b: { aliases: [pd.node-b.saga] }
+      wan_ab: { aliases: [pd.node-b.saga] }
+      wan_bc: { aliases: [pd.node-b.saga] }
 
   web-b:
     <<: *web
@@ -315,14 +358,35 @@ services:
       wan_ac: { aliases: [grpc.node-c.saga] }
       wan_bc: { aliases: [grpc.node-c.saga] }
 
+  certs-pd-c:
+    <<: *certs
+    container_name: saga-certs-pd-c
+    environment: { SVC: pd }
+    volumes:
+      - ../pki/out/node-c/pd.chain.crt:/src/pd.chain.crt:ro
+      - ../pki/out/node-c/pd.key:/src/pd.key:ro
+      - ../pki/out/root.crt:/src/root.crt:ro
+      - certs-pd-c:/certs
+
   pd-c:
     <<: *pd
     container_name: saga-pd-c
-    environment: { PD_ID: pd-c, PD_DATA_DIR: /data }
-    volumes: [pd-c:/data]
-    ports: ["7083:7080"]
+    environment:
+      PD_ID: node-c
+      PD_DATA_DIR: /data
+      PD_ADDR: ":7000"
+      PD_INITIAL_PEERS: "node-a=pd.node-a.saga:7000,node-b=pd.node-b.saga:7000,node-c=pd.node-c.saga:7000"
+      TLS_CERT_FILE: /certs/pd.chain.crt
+      TLS_KEY_FILE: /certs/pd.key
+      TLS_ROOT_FILE: /certs/root.crt
+    volumes: [pd-c:/data, certs-pd-c:/certs:ro]
+    depends_on:
+      certs-pd-c: { condition: service_completed_successfully }
+    ports: ["7083:7080", "7003:7000"]
     networks:
       hospital-c: { aliases: [pd.node-c.saga] }
+      wan_ac: { aliases: [pd.node-c.saga] }
+      wan_bc: { aliases: [pd.node-c.saga] }
 
   web-c:
     <<: *web
@@ -350,6 +414,9 @@ volumes:
   certs-a:
   certs-b:
   certs-c:
+  certs-pd-a:
+  certs-pd-b:
+  certs-pd-c:
 
 networks:
   hospital-a:
