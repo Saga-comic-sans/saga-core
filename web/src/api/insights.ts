@@ -1,13 +1,6 @@
 import { commit, db } from "@/mocks/db";
-import { analyticsFor, type Analytics } from "@/mocks/seed/insights";
-import type { DepartmentId, Notification } from "@/mocks/types";
+import type { Notification } from "@/mocks/types";
 import { respond } from "./util";
-
-export type { Analytics };
-
-export function getAnalytics(dept: DepartmentId): Promise<Analytics> {
-  return respond(() => analyticsFor(dept), 500, 1000);
-}
 
 export function listNotifications(): Promise<Notification[]> {
   return respond(() => db.notifications, 200, 400);

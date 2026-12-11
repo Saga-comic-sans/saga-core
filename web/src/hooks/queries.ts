@@ -1,10 +1,9 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import * as resources from "@/api/resources";
 import * as network from "@/api/network";
 import * as workflows from "@/api/workflows";
 import * as insights from "@/api/insights";
-import { search } from "@/api/search";
 import * as assistant from "@/api/assistant";
 import type { DepartmentId, Workflow } from "@/mocks/types";
 
@@ -14,9 +13,7 @@ export const keys = {
   workflows: ["workflows"] as const,
   workflow: (id: string) => ["workflow", id] as const,
   requests: ["requests"] as const,
-  analytics: (dept: DepartmentId) => ["analytics", dept] as const,
   notifications: ["notifications"] as const,
-  search: (q: string, dept: DepartmentId) => ["search", q, dept] as const,
   threads: ["threads"] as const,
   thread: (id: string) => ["thread", id] as const,
 };
@@ -115,15 +112,12 @@ export function useRespondRequest() {
 }
 
 /* ----- Insights, settings ----- */
-export const useAnalytics = (dept: DepartmentId) => useQuery({ queryKey: keys.analytics(dept), queryFn: () => insights.getAnalytics(dept) });
 export const useNotifications = () => useQuery({ queryKey: keys.notifications, queryFn: insights.listNotifications, refetchInterval: 20_000 });
 
 export function useMarkRead() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: insights.markNotificationsRead, onSuccess: () => qc.invalidateQueries({ queryKey: keys.notifications }) });
 }
-
-export const useSearch = (q: string, dept: DepartmentId) => useQuery({ queryKey: keys.search(q, dept), queryFn: () => search(q, dept), enabled: q.trim().length > 0, placeholderData: keepPreviousData });
 
 /* ----- Assistant ----- */
 export const useThreads = () => useQuery({ queryKey: keys.threads, queryFn: assistant.listThreads });

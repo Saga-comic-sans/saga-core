@@ -1623,7 +1623,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            status: "queued" | "sent" | "granted" | "denied";
+            status: "pending" | "queued" | "granted" | "denied";
             /** Format: date-time */
             createdAt: string;
         };
@@ -3986,6 +3986,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["Validation"];
         };
     };
     exportAnalytics: {
@@ -4005,6 +4006,8 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description attachment; filename=saga-<dept>-analytics-<period>.csv */
+                    "Content-Disposition": string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -4013,6 +4016,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["Validation"];
         };
     };
 }
