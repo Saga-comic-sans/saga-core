@@ -7,12 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SearchField, Select } from "@/components/ui/fields";
 import { Tabs } from "@/components/ui/tabs";
-import { Tooltip } from "@/components/ui/overlays";
 import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/feedback";
 import { PatientsTable } from "@/components/patients/patients-table";
 import { ColumnsMenu } from "@/components/patients/columns-menu";
 import { NewPatientDialog } from "@/components/patients/new-patient";
+import { ImportDialog } from "@/components/patients/import-dialog";
 import { useColumns, usePatients, useStaff } from "@/hooks/queries";
 import { useDepartment } from "@/stores/ui";
 import { deptName } from "@/lib/departments";
@@ -40,6 +40,7 @@ function PatientsPage() {
   const [sort, setSort] = useState<PatientQuery["sort"]>();
   const [dir, setDir] = useState<"asc" | "desc">("asc");
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [importing, setImporting] = useState(false);
 
   const query: PatientQuery = { dept, tab, q, ward: ward || undefined, attending: attending || undefined, page, pageSize: PAGE_SIZE, sort, dir };
   const patients = usePatients(query);
@@ -78,9 +79,7 @@ function PatientsPage() {
             <span>Synced with 6 hospitals · 2 min ago</span>
           </div>
           <div className="flex items-center gap-2">
-            <Tooltip content="CSV import arrives with the node API">
-              <span tabIndex={0}><Button icon={FileArrowUpIcon} isDisabled>Import</Button></span>
-            </Tooltip>
+            <Button icon={FileArrowUpIcon} onPress={() => setImporting(true)}>Import</Button>
             <Button icon={ExportIcon} onPress={exportCsv} isDisabled={!data}>Export</Button>
             <Button variant="primary" icon={PlusIcon} onPress={() => navigate({ search: { new: 1 } })}>New patient</Button>
           </div>
@@ -145,6 +144,7 @@ function PatientsPage() {
           </div>
         </Card>
       </div>
+      <ImportDialog isOpen={importing} onOpenChange={setImporting} />
       <NewPatientDialog isOpen={!!search.new} onOpenChange={(o) => !o && navigate({ search: {} })} />
     </>
   );

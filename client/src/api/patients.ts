@@ -117,46 +117,53 @@ export interface NewPatient {
   departmentId: DepartmentId;
 }
 
+function insertPatient(input: NewPatient): Patient {
+  const n = db.patients.filter((p) => p.departmentId === input.departmentId).length + 8000;
+  const doctor = db.staff.find((s) => s.id === input.attendingId)?.name ?? db.user.name;
+  const now = new Date().toISOString();
+  const p: Patient = {
+    id: `p-new-${Date.now()}-${n}`,
+    mrn: `0042-${n}`,
+    firstName: input.firstName.trim(),
+    lastName: input.lastName.trim(),
+    sex: input.sex,
+    dob: input.dob,
+    bloodType: input.bloodType,
+    departmentId: input.departmentId,
+    ward: input.ward,
+    bed: input.bed || null,
+    attendingId: input.attendingId,
+    status: "admitted",
+    allergies: input.allergies,
+    cnas: input.cnas,
+    phone: "",
+    wilaya: "Alger",
+    admittedAt: now,
+    reason: input.reason,
+    diagnosis: { code: "—", label: "Pending diagnosis" },
+    custom: { cnas: input.cnas },
+    vitals: [],
+    medications: [],
+    recordHtml: `<h3>Admission note</h3><p>Admitted to ${input.ward}${input.bed ? ` · bed ${input.bed}` : ""} for ${input.reason}. ${input.allergies.length ? `Known allergy: ${input.allergies.join(", ")}.` : "No known allergies."}</p>`,
+    events: [{ id: `e-${Date.now()}`, at: now, actor: doctor, kind: "admit", text: `Admitted to ${input.ward}`, meta: "Created on node-03" }],
+    comments: [],
+    versions: [{ id: `v-${Date.now()}`, label: "v1 · live", at: now, author: db.user.name, summary: "Admission note" }],
+    sharedWith: [],
+    updatedAt: now,
+  };
+  db.patients.unshift(p);
+  logAudit("admitted", `${fullName(p)} to ${input.ward}`);
+  commit();
+  return p;
+}
+
 export function createPatient(input: NewPatient): Promise<Patient> {
-  return respond(() => {
-    const n = db.patients.filter((p) => p.departmentId === input.departmentId).length + 8000;
-    const doctor = db.staff.find((s) => s.id === input.attendingId)?.name ?? db.user.name;
-    const now = new Date().toISOString();
-    const p: Patient = {
-      id: `p-new-${Date.now()}`,
-      mrn: `0042-${n}`,
-      firstName: input.firstName.trim(),
-      lastName: input.lastName.trim(),
-      sex: input.sex,
-      dob: input.dob,
-      bloodType: input.bloodType,
-      departmentId: input.departmentId,
-      ward: input.ward,
-      bed: input.bed || null,
-      attendingId: input.attendingId,
-      status: "admitted",
-      allergies: input.allergies,
-      cnas: input.cnas,
-      phone: "",
-      wilaya: "Alger",
-      admittedAt: now,
-      reason: input.reason,
-      diagnosis: { code: "—", label: "Pending diagnosis" },
-      custom: { cnas: input.cnas },
-      vitals: [],
-      medications: [],
-      recordHtml: `<h3>Admission note</h3><p>Admitted to ${input.ward}${input.bed ? ` · bed ${input.bed}` : ""} for ${input.reason}. ${input.allergies.length ? `Known allergy: ${input.allergies.join(", ")}.` : "No known allergies."}</p>`,
-      events: [{ id: `e-${Date.now()}`, at: now, actor: doctor, kind: "admit", text: `Admitted to ${input.ward}`, meta: "Created on node-03" }],
-      comments: [],
-      versions: [{ id: `v-${Date.now()}`, label: "v1 · live", at: now, author: db.user.name, summary: "Admission note" }],
-      sharedWith: [],
-      updatedAt: now,
-    };
-    db.patients.unshift(p);
-    logAudit("admitted", `${fullName(p)} to ${input.ward}`);
-    commit();
-    return p;
-  }, 450, 900);
+  return respond(() => insertPatient(input), 450, 900);
+}
+
+/** Bulk admission from a CSV import. All rows land in one go, like a single node transaction. */
+export function importPatients(rows: NewPatient[]): Promise<Patient[]> {
+  return respond(() => rows.map(insertPatient), 900, 1600);
 }
 
 export function saveRecord(id: string, html: string): Promise<{ savedAt: string; version: string }> {

@@ -61,6 +61,18 @@ export function useCreatePatient() {
   });
 }
 
+export function useImportPatients() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: patients.importPatients,
+    onSuccess: (ps) => {
+      qc.invalidateQueries({ queryKey: ["patients"] });
+      toast.success(`${ps.length} patients imported`, { description: "Saved on node-03 · they sync to the network on the next cycle" });
+    },
+    onError: fail("Import failed"),
+  });
+}
+
 export function useAddColumn(dept: DepartmentId) {
   const qc = useQueryClient();
   return useMutation({

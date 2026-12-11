@@ -11,7 +11,7 @@ import { useDepartment } from "@/stores/ui";
 import { deptName } from "@/lib/departments";
 import { BLOOD_TYPES } from "@/lib/patients";
 
-const WARDS: Record<string, string[]> = {
+export const WARDS: Record<string, string[]> = {
   cardiology: ["Cardio A", "Cardio B", "ICU", "Step-down"],
   emergency: ["ER bay", "Observation", "Resus"],
   icu: ["ICU"],
