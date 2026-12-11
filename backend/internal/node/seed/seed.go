@@ -68,6 +68,7 @@ func Run(ctx context.Context, st *store.Store, env Env) error {
 			{"platform", func() error { return SeedPlatform(ctx, q, &env, self) }},
 			{"identity", func() error { return SeedIdentity(ctx, q, &env) }},
 			{"audit", func() error { return SeedAudit(ctx, st, tx, &env) }},
+			{"assistant", func() error { return SeedAssistant(ctx, q, &env, self) }},
 		}
 		for _, s := range steps {
 			if err := s.run(); err != nil {

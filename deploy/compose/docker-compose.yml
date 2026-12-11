@@ -132,6 +132,9 @@ services:
       NATS_URL: "nats://nats-a:4222"
       SAGA_DEMO: "1"
       SESSION_TTL: 12h
+      GRID_API_KEY: ${GRID_API_KEY:-}
+      GRID_BASE_URL: ${GRID_BASE_URL:-https://app.ai-grid.io/v1}
+      GRID_MODEL: ${GRID_MODEL:-Qwen/Qwen3.8-27B}
     depends_on:
       postgres-a: { condition: service_healthy }
       migrate-a: { condition: service_completed_successfully }
@@ -198,6 +201,9 @@ services:
       NATS_URL: "nats://nats-b:4222"
       SAGA_DEMO: "1"
       SESSION_TTL: 12h
+      GRID_API_KEY: ${GRID_API_KEY:-}
+      GRID_BASE_URL: ${GRID_BASE_URL:-https://app.ai-grid.io/v1}
+      GRID_MODEL: ${GRID_MODEL:-Qwen/Qwen3.8-27B}
     depends_on:
       postgres-b: { condition: service_healthy }
       migrate-b: { condition: service_completed_successfully }
@@ -264,6 +270,9 @@ services:
       NATS_URL: "nats://nats-c:4222"
       SAGA_DEMO: "1"
       SESSION_TTL: 12h
+      GRID_API_KEY: ${GRID_API_KEY:-}
+      GRID_BASE_URL: ${GRID_BASE_URL:-https://app.ai-grid.io/v1}
+      GRID_MODEL: ${GRID_MODEL:-Qwen/Qwen3.8-27B}
     depends_on:
       postgres-c: { condition: service_healthy }
       migrate-c: { condition: service_completed_successfully }

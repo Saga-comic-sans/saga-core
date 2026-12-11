@@ -17,6 +17,13 @@ type Node struct {
 	LogLevel    string
 	Demo        bool          // SAGA_DEMO=1: demo seeding, /dev/reset, invite codes in responses
 	SessionTTL  time.Duration // sliding session expiry
+
+	// Assistant language model (Grid AI, OpenAI-compatible API). An empty key
+	// turns the model off; the node still starts and the assistant says so.
+	GridAPIKey       string
+	GridBaseURL      string
+	GridModel        string
+	AssistantTimeout time.Duration // one question, every model and tool step included
 }
 
 // LoadNode reads Node config from the environment.
@@ -30,6 +37,11 @@ func LoadNode() (Node, error) {
 		LogLevel:    r.String("LOG_LEVEL", "info"),
 		Demo:        r.Bool("SAGA_DEMO", false),
 		SessionTTL:  r.Duration("SESSION_TTL", 12*time.Hour),
+
+		GridAPIKey:       r.String("GRID_API_KEY", ""),
+		GridBaseURL:      r.String("GRID_BASE_URL", "https://app.ai-grid.io/v1"),
+		GridModel:        r.String("GRID_MODEL", "Qwen/Qwen3.8-27B"),
+		AssistantTimeout: r.Duration("ASSISTANT_TIMEOUT", 90*time.Second),
 	}
 	if err := r.Err(); err != nil {
 		return Node{}, fmt.Errorf("node config: %w", err)

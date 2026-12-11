@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	assistantapi "github.com/hikiuzrx/saga/internal/node/api/assistant"
 	"github.com/hikiuzrx/saga/internal/node/api/gen"
 	identityapi "github.com/hikiuzrx/saga/internal/node/api/identity"
 	platformapi "github.com/hikiuzrx/saga/internal/node/api/platform"
@@ -20,6 +21,7 @@ const BasePath = "/api/v1"
 // which sits one level deeper so a module method always wins; two modules
 // implementing the same operation is a compile error.
 type Server struct {
+	*assistantapi.Assistant
 	*identityapi.Identity
 	*platformapi.Platform
 	fallback

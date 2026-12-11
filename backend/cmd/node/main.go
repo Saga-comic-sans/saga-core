@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -14,11 +15,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
+	"github.com/tmc/langchaingo/llms/openai"
 
 	"github.com/hikiuzrx/saga/internal/node/api"
+	assistantapi "github.com/hikiuzrx/saga/internal/node/api/assistant"
 	identityapi "github.com/hikiuzrx/saga/internal/node/api/identity"
 	platformapi "github.com/hikiuzrx/saga/internal/node/api/platform"
 	"github.com/hikiuzrx/saga/internal/node/domain"
+	"github.com/hikiuzrx/saga/internal/node/domain/assistant"
 	"github.com/hikiuzrx/saga/internal/node/domain/identity"
 	"github.com/hikiuzrx/saga/internal/node/domain/platform"
 	"github.com/hikiuzrx/saga/internal/node/seed"
@@ -95,7 +99,16 @@ func main() {
 		Demo:   cfg.Demo,
 		Reseed: func(ctx context.Context) error { return seed.Run(ctx, db, seedEnv) },
 	})
-	server := &api.Server{Identity: identityapi.New(idSvc, clock), Platform: platformapi.New(platSvc, clock, health)}
+	asstSvc, err := assistantService(cfg, db, clock, logger)
+	if err != nil {
+		logger.Error("assistant", "err", err)
+		os.Exit(1)
+	}
+	server := &api.Server{
+		Assistant: assistantapi.New(asstSvc),
+		Identity:  identityapi.New(idSvc, clock),
+		Platform:  platformapi.New(platSvc, clock, health),
+	}
 
 	mux := http.NewServeMux()
 	mux.Handle(api.BasePath+"/", api.Handler(server, idSvc, logger))
@@ -125,6 +138,29 @@ func main() {
 	})
 
 	serve(ctx, logger, cfg.HTTPAddr, mux)
+}
+
+// assistantService wires the assistant module. Without GRID_API_KEY the
+// assistant has no language model and answers that it is off.
+func assistantService(cfg config.Node, db *store.Store, clock domain.Clock, logger *slog.Logger) (*assistant.Service, error) {
+	var agent *assistant.Agent
+	if cfg.GridAPIKey != "" {
+		model, err := openai.New(
+			openai.WithToken(cfg.GridAPIKey),
+			openai.WithBaseURL(cfg.GridBaseURL),
+			openai.WithModel(cfg.GridModel),
+		)
+		if err != nil {
+			return nil, fmt.Errorf("grid model: %w", err)
+		}
+		if agent, err = assistant.NewAgent(model, func() string { return ids.UUIDv7{}.New().String() }); err != nil {
+			return nil, err
+		}
+		logger.Info("assistant model", "base_url", cfg.GridBaseURL, "model", cfg.GridModel)
+	} else {
+		logger.Warn("assistant model off: GRID_API_KEY is not set")
+	}
+	return assistant.NewService(db, db, db, clock, ids.UUIDv7{}, agent, assistant.Config{Timeout: cfg.AssistantTimeout}), nil
 }
 
 // serve runs srv until ctx is cancelled, then shuts down gracefully.
