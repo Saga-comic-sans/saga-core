@@ -1,0 +1,39 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "./styles/tokens.css";
+@import "./styles/typography.css";
+@import "./styles/glass.css";
+@import "./styles/motion.css";
+@import "./styles/record.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  /* Arabic UI over Latin data (MRN, O−, e-mails, untranslated copy): each run resolves its own direction. */
+  [dir="rtl"] :where(p, span, td, th, li, label, h1, h2, h3, input, textarea, button, a) {
+    unicode-bidi: plaintext;
+  }
+
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-background text-foreground text-body font-sans;
+    min-height: 100dvh;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--input);
+  }
+}

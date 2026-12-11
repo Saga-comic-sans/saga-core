@@ -1,0 +1,87 @@
+/* The medical record "paper" (Figma: Patient record › Medical record). Section titles
+   use the mono label style; tables match the treatment table. */
+.record-doc {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--foreground);
+  outline: none;
+}
+.record-doc > * + * { margin-top: 10px; }
+.record-doc h3 {
+  margin-top: 22px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--faint-foreground);
+}
+.record-doc h3:first-child { margin-top: 0; }
+.record-doc ul { padding-left: 18px; list-style: disc; }
+.record-doc ol { padding-left: 18px; list-style: decimal; }
+.record-doc li + li { margin-top: 2px; }
+.record-doc strong { font-weight: 600; }
+.record-doc table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.record-doc th,
+.record-doc td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.record-doc tr:last-child td { border-bottom: 0; }
+.record-doc th {
+  background: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--faint-foreground);
+}
+.record-doc td:first-child { font-weight: 500; }
+.record-doc p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--faint-foreground);
+}
+/* Remote collaborator (presence plugin) */
+.remote-selection { background: var(--subtle); border-radius: 2px; box-shadow: 0 0 0 1px var(--input); }
+.remote-caret {
+  position: relative;
+  display: inline-block;
+  width: 0;
+  height: 1.15em;
+  margin: 0 -1px;
+  border-left: 2px solid var(--foreground);
+  vertical-align: text-bottom;
+}
+.remote-caret::after {
+  content: attr(data-name);
+  position: absolute;
+  left: -2px;
+  bottom: 100%;
+  margin-bottom: 2px;
+  padding: 1px 6px;
+  border-radius: 4px 4px 4px 0;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+@media print {
+  nav, header, .no-print { display: none !important; }
+  main { padding: 0 !important; }
+}
+
+/* MapLibre containers should use the app font (marker labels are HTML). */
+.maplibregl-map { font: inherit !important; }

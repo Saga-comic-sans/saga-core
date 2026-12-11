@@ -48,7 +48,7 @@ design documents:
 ```mermaid
 flowchart LR
     subgraph HOSP["hospital a - LAN (saga-hospital-a network)"]
-        WEB["web<br/>Next.js"] -->|HTTP| NODE["node<br/>Go: API, relay, consumer"]
+        WEB["web<br/>Vite + React (mock data)"] -.->|"HTTP (planned)"| NODE["node<br/>Go: API, relay, consumer"]
         NODE -->|SQL| PG[("postgres<br/>source of truth")]
         MIG["migrate<br/>goose, one-shot"] -->|schema| PG
         NODE -->|publish / consume| LEAF["nats leaf<br/>JetStream domain hospital_a"]
@@ -81,8 +81,10 @@ background goroutines: the outbox **relay** and the hub **consumer** (Planned).
 Today it connects to Postgres and to its local NATS leaf and reports both in
 `GET /healthz`.
 
-**web (Next.js).** The hospital's user interface. It calls its own node
-server-side through `NODE_API_URL`. Today it shows the node's health.
+**web (Vite + React).** The hospital's user interface, a single-page app
+served as static files. Today it runs entirely on in-memory mock data
+(`web/src/mocks`) behind an async API layer (`web/src/api`), and does not call
+the node. Wiring that layer to the node API is Planned.
 
 **gRPC (Planned).** Used for on-demand reads such as `GetPatient` from a
 record's home hospital, always with deadlines. If the call fails, the node
@@ -239,7 +241,7 @@ contracts. They are not internal details of either binary.
 │   ├── go.mod, go.sum         Go module
 │   ├── sqlc.yaml              sqlc config (pgx/v5, uuid as google/uuid.UUID)
 │   └── buf.yaml, buf.gen.yaml protobuf lint and generation config
-├── web/                       Next.js app (App Router, TypeScript)
+├── web/                       Vite + React app (TypeScript, mock data)
 ├── deploy/
 │   ├── compose/               docker-compose.yml: hub + 3 hospitals, 19 containers
 │   ├── docker/                web Dockerfile (build context web/)
@@ -302,7 +304,7 @@ Other targets: `make certs`, `make gen` (sqlc and buf through Docker images),
 | PD member records, leases, watches, revocation list | Planned | — |
 | Bootstrap flag, `Join`, auto-approval, provisioning bundle | Planned | — |
 | Firewall allowlists (nftables from PD), optional WireGuard | Planned | — |
-| web | Scaffolded | Health page |
+| web | Scaffolded | Vite + React UI on in-memory mock data; not wired to the node |
 | HLC, event schemas | Planned | Empty package and folder |
 | Sagas (`workflow`) | Planned | — |
 | Backups | Planned | — |
