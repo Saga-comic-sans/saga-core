@@ -13,7 +13,7 @@ BACKEND     := backend
 
 .DEFAULT_GOAL := help
 .PHONY: help gen gen-sqlc gen-buf gen-openapi gen-openapi-ts gen-check certs build up down clean logs status test \
-        partition heal hub-stop hub-start migrate-new check-h \
+        partition heal hub-stop hub-start migrate-new check-h seed \
         check check-ai check-arch fmt-check web-check hooks new-feature
 
 help: ## Show this help
@@ -100,6 +100,9 @@ status: ## Show each hospital node's /healthz
 
 test: ## go vet + unit tests
 	cd $(BACKEND) && go vet ./... && go test ./...
+
+seed: check-h ## Reset hospital H to the demo data (SAGA_DEMO=1 only), e.g. H=a
+	$(COMPOSE) exec node-$(H) /node seed
 
 ## ---------------------------------------------------------------- chaos
 check-h:
