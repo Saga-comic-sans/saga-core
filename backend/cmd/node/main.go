@@ -17,9 +17,12 @@ import (
 
 	"github.com/hikiuzrx/saga/internal/node/api"
 	identityapi "github.com/hikiuzrx/saga/internal/node/api/identity"
+	patientsapi "github.com/hikiuzrx/saga/internal/node/api/patients"
 	platformapi "github.com/hikiuzrx/saga/internal/node/api/platform"
+	recordsapi "github.com/hikiuzrx/saga/internal/node/api/records"
 	"github.com/hikiuzrx/saga/internal/node/domain"
 	"github.com/hikiuzrx/saga/internal/node/domain/identity"
+	"github.com/hikiuzrx/saga/internal/node/domain/patients"
 	"github.com/hikiuzrx/saga/internal/node/domain/platform"
 	"github.com/hikiuzrx/saga/internal/node/seed"
 	"github.com/hikiuzrx/saga/internal/node/store"
@@ -95,7 +98,11 @@ func main() {
 		Demo:   cfg.Demo,
 		Reseed: func(ctx context.Context) error { return seed.Run(ctx, db, seedEnv) },
 	})
-	server := &api.Server{Identity: identityapi.New(idSvc, clock), Platform: platformapi.New(platSvc, clock, health)}
+	patSvc := patients.NewService(db, db, db, clock, ids.UUIDv7{}, store.Files{Dir: cfg.FilesDir, IDs: ids.UUIDv7{}})
+	server := &api.Server{
+		Identity: identityapi.New(idSvc, clock), Platform: platformapi.New(platSvc, clock, health),
+		Patients: patientsapi.New(patSvc), Records: recordsapi.New(patSvc),
+	}
 
 	mux := http.NewServeMux()
 	mux.Handle(api.BasePath+"/", api.Handler(server, idSvc, logger))

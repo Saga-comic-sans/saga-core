@@ -16,6 +16,10 @@ import (
 // DemoPassword signs in every demo account.
 const DemoPassword = "saga-demo-2026"
 
+// DemoTOTPSecret is the TOTP seed of every demo account's second factor; demo
+// staff get the current code from GET /dev/second-factor.
+const DemoTOTPSecret = "saga-demo-totp-secret-2026"
+
 // departments is web/src/mocks/seed/network.ts.
 var departments = []sqlc.InsertDepartmentParams{
 	{ID: "cardiology", Name: "Cardiology", Head: "Dr. Yacine Haddad", Beds: 64, Floor: "Building B · floor 2"},
@@ -73,7 +77,7 @@ func Phone(id string) string {
 }
 
 // SeedIdentity inserts the departments, one role per staff role, the staff
-// with their password and preferences.
+// with their password, demo TOTP factor and preferences.
 func SeedIdentity(ctx context.Context, q *sqlc.Queries, env *Env) error {
 	for _, d := range departments {
 		if err := q.InsertDepartment(ctx, d); err != nil {
@@ -106,6 +110,12 @@ func SeedIdentity(ctx context.Context, q *sqlc.Queries, env *Env) error {
 			return err
 		}
 		if err := q.UpsertCredentials(ctx, sqlc.UpsertCredentialsParams{StaffID: id, PasswordHash: hash, PasswordSetAt: env.now}); err != nil {
+			return err
+		}
+		err = q.InsertSecondFactor(ctx, sqlc.InsertSecondFactorParams{
+			ID: env.IDs.New(), StaffID: id, Kind: "totp", Label: "Demo authenticator", Secret: []byte(DemoTOTPSecret), CreatedAt: env.now,
+		})
+		if err != nil {
 			return err
 		}
 		p := identity.DefaultPreferences(id)

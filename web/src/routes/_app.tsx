@@ -1,6 +1,6 @@
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
 import { AppShell } from "@/components/shell/app-shell";
-import { isUnauthenticated, meQueryOptions } from "@/features/auth";
+import { isUnauthenticated, meQueryOptions, SecondFactorDialog } from "@/features/auth";
 
 export const Route = createFileRoute("/_app")({
   beforeLoad: async ({ context, location }) => {
@@ -14,6 +14,7 @@ export const Route = createFileRoute("/_app")({
   component: () => (
     <AppShell>
       <Outlet />
+      <SecondFactorDialog />
     </AppShell>
   ),
 });

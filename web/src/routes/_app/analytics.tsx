@@ -14,7 +14,7 @@ import { useAnalytics } from "@/hooks/queries";
 import { useDepartment } from "@/stores/ui";
 import { deptName } from "@/lib/departments";
 import { num } from "@/lib/format";
-import { downloadCsv } from "@/lib/csv";
+import { downloadCsv } from "@/shared/lib/download";
 
 export const Route = createFileRoute("/_app/analytics")({ component: AnalyticsPage });
 

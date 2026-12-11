@@ -8,7 +8,9 @@ import (
 
 	"github.com/hikiuzrx/saga/internal/node/api/gen"
 	identityapi "github.com/hikiuzrx/saga/internal/node/api/identity"
+	patientsapi "github.com/hikiuzrx/saga/internal/node/api/patients"
 	platformapi "github.com/hikiuzrx/saga/internal/node/api/platform"
+	recordsapi "github.com/hikiuzrx/saga/internal/node/api/records"
 	"github.com/hikiuzrx/saga/internal/node/domain"
 )
 
@@ -22,6 +24,8 @@ const BasePath = "/api/v1"
 type Server struct {
 	*identityapi.Identity
 	*platformapi.Platform
+	*patientsapi.Patients
+	*recordsapi.Records
 	fallback
 }
 

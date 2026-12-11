@@ -243,3 +243,12 @@ func (h *Identity) currentUser(cu identity.CurrentUser) gen.CurrentUser {
 		Title: cu.Title, Locale: gen.CurrentUserLocale(cu.Locale),
 	}
 }
+
+// GetDemoSecondFactorCode implements gen.StrictServerInterface.
+func (h *Identity) GetDemoSecondFactorCode(ctx context.Context, _ gen.GetDemoSecondFactorCodeRequestObject) (gen.GetDemoSecondFactorCodeResponseObject, error) {
+	code, err := h.svc.DemoSecondFactorCode(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetDemoSecondFactorCode200JSONResponse{Code: code}, nil
+}

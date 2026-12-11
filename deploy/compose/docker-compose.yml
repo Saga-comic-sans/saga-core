@@ -132,6 +132,8 @@ services:
       NATS_URL: "nats://nats-a:4222"
       SAGA_DEMO: "1"
       SESSION_TTL: 12h
+      FILES_DIR: /data/files
+    volumes: [files-a:/data/files]
     depends_on:
       postgres-a: { condition: service_healthy }
       migrate-a: { condition: service_completed_successfully }
@@ -198,6 +200,8 @@ services:
       NATS_URL: "nats://nats-b:4222"
       SAGA_DEMO: "1"
       SESSION_TTL: 12h
+      FILES_DIR: /data/files
+    volumes: [files-b:/data/files]
     depends_on:
       postgres-b: { condition: service_healthy }
       migrate-b: { condition: service_completed_successfully }
@@ -264,6 +268,8 @@ services:
       NATS_URL: "nats://nats-c:4222"
       SAGA_DEMO: "1"
       SESSION_TTL: 12h
+      FILES_DIR: /data/files
+    volumes: [files-c:/data/files]
     depends_on:
       postgres-c: { condition: service_healthy }
       migrate-c: { condition: service_completed_successfully }
@@ -314,3 +320,6 @@ volumes:
   pd-a:
   pd-b:
   pd-c:
+  files-a:
+  files-b:
+  files-c:

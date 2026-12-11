@@ -27,9 +27,12 @@ import (
 
 	"github.com/hikiuzrx/saga/internal/node/api"
 	identityapi "github.com/hikiuzrx/saga/internal/node/api/identity"
+	patientsapi "github.com/hikiuzrx/saga/internal/node/api/patients"
 	platformapi "github.com/hikiuzrx/saga/internal/node/api/platform"
+	recordsapi "github.com/hikiuzrx/saga/internal/node/api/records"
 	"github.com/hikiuzrx/saga/internal/node/domain"
 	"github.com/hikiuzrx/saga/internal/node/domain/identity"
+	"github.com/hikiuzrx/saga/internal/node/domain/patients"
 	"github.com/hikiuzrx/saga/internal/node/domain/platform"
 	"github.com/hikiuzrx/saga/internal/node/seed"
 	"github.com/hikiuzrx/saga/internal/node/store"
@@ -72,9 +75,12 @@ func setup(t *testing.T) *env {
 	platSvc := platform.NewService(db, db, db, clock, platform.Config{
 		Demo: true, Reseed: func(ctx context.Context) error { return seed.Run(ctx, db, senv) },
 	})
+	patSvc := patients.NewService(db, db, db, clock, ids.UUIDv7{}, store.Files{Dir: t.TempDir(), IDs: ids.UUIDv7{}})
 	server := &api.Server{
 		Identity: identityapi.New(idSvc, clock),
 		Platform: platformapi.New(platSvc, clock, func(ctx context.Context) error { return pool.Ping(ctx) }),
+		Patients: patientsapi.New(patSvc),
+		Records:  recordsapi.New(patSvc),
 	}
 	srv := httptest.NewServer(api.Handler(server, idSvc, slog.New(slog.NewTextHandler(io.Discard, nil))))
 	t.Cleanup(srv.Close)
@@ -248,8 +254,20 @@ func TestIdentity(t *testing.T) {
 	})
 
 	t.Run("second factor", func(t *testing.T) {
+		e.seed()
 		c := e.signedIn(t, admin)
-		st, b := c.do("POST", "/auth/second-factor", map[string]string{"code": "123456"})
+		st, b := c.do("GET", "/dev/second-factor", nil)
+		want(t, st, b, 200, "")
+		code := b["code"].(string)
+		st, b = c.do("POST", "/auth/second-factor", map[string]string{"code": code})
+		want(t, st, b, 204, "")
+		n := e.signedIn(t, nurse)
+		if _, err := e.pool.Exec(context.Background(), "DELETE FROM second_factors WHERE staff_id = $1", e.staffID(t, nurse)); err != nil {
+			t.Fatal(err)
+		}
+		st, b = n.do("GET", "/dev/second-factor", nil)
+		want(t, st, b, 404, "not_found")
+		st, b = n.do("POST", "/auth/second-factor", map[string]string{"code": "123456"})
 		want(t, st, b, 403, "forbidden") // no TOTP enrolled
 		st, b = c.do("POST", "/auth/second-factor", map[string]string{"code": "12"})
 		want(t, st, b, 422, "validation")

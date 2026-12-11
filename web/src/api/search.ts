@@ -1,6 +1,6 @@
 import { db } from "@/mocks/db";
 import type { DepartmentId } from "@/mocks/types";
-import { fullName } from "./patients";
+import { fullName } from "@/shared/lib/patient";
 import { respond } from "./util";
 
 export interface SearchHit {
