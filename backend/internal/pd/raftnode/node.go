@@ -484,11 +484,6 @@ func (n *Node) send(msgs []*raftpb.Message) {
 	if len(msgs) == 0 {
 		return
 	}
-	for _, m := range msgs {
-		if m.GetType() == raftpb.MessageType_MsgSnap && m.GetSnapshot() != nil {
-			m.GetSnapshot().GetMetadata().ConfState = n.confState
-		}
-	}
 	if b := n.transport.Load(); b != nil {
 		b.t.Send(msgs)
 	}
