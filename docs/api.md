@@ -63,6 +63,7 @@ its sqlc queries in `backend/internal/database/queries/<module>.sql`.
 | GET | `/api/v1/audit/verify` | — | Walks the hash chain; returns `{valid, brokenAt}` |
 | GET | `/api/v1/events` | replaces `saga:sync` | Server-sent events: `notification`, `request`, `patient`, `resource`, `sync`. The web app invalidates queries on each |
 | POST | `/api/v1/dev/reset` | `resetDemoData` | Only when `SAGA_DEMO=1`: truncate and reseed |
+| POST | `/api/v1/dev/ping` | `pingPeer` | Only when `DEV_ENDPOINTS=true`; admins: emit a `ping` event to a peer through the outbox, 202 `{eventId, subjects}` |
 
 ### 2. Identity
 

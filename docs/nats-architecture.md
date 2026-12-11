@@ -17,8 +17,10 @@ This document describes sends over NATS JetStream: topology, flow, security,
 failures, trade-offs and alternatives. For the overall system, see
 [architecture.md](architecture.md).
 
-> **Status: Planned.** Streams, the relay, peer consumers, the inbox, `PEERS`
-> and PD are not built. See [Open questions](#open-questions) for the parts of
+> **Status.** Implemented: the event envelope, the outbox write helper, the
+> relay core (publishing through an interface), the inbox helper and static
+> `PEERS` ([events.md](events.md)). **Planned:** the NATS publisher, streams,
+> peer consumers and PD. See [Open questions](#open-questions) for the parts of
 > the repo that do not match this design yet.
 
 ## 1. Requests vs sends
@@ -82,7 +84,11 @@ flowchart LR
     B <== "mTLS link b-c" ==> C
 ```
 
-## 4. Send flow (Planned)
+## 4. Send flow
+
+Steps 1 and 2 are implemented up to the publisher interface; the NATS
+publisher, streams (step 2's `OUT_<NODE>`) and steps 4–5's consumers are
+Planned. The inbox write of step 5 exists as `inbox.Process`.
 
 1. **Write.** An API handler writes the business data and an `outbox` row in
    **one Postgres transaction**. `outbox.to_peer_ids` lists the target node(s);
@@ -246,9 +252,9 @@ Mismatches between this design and the repo (see also
 3. **`PEERS` addresses are not dialled yet.** `PEERS` fills `peers` at
    startup (`store.SyncPeers`); nothing connects to `grpc_addr` or `nats_url`
    until the NATS publisher, peer consumers and gRPC services exist.
-4. **Streams, subjects, consumers, `verify_and_map`.** None exist in configs
-   or Go code. The node only opens a NATS client connection
-   (`backend/cmd/node/main.go`).
+4. **Streams, consumers, `verify_and_map`.** None exist in configs or Go code.
+   Subjects are built (`outbox.Subjects`) but not published: the relay is not
+   started by `cmd/node` until the NATS publisher exists.
 5. **`inbox.origin_peer`.** The business tables now use `origin_peer_id`; the
    inbox column keeps its name `origin_peer` (the inbox was left unchanged).
 6. **`peers` display and sync columns.** `status`, `latency_ms`,

@@ -21,6 +21,23 @@ this section wins.
 | Integration test database | **Done** | `saga_test` on hospital a's Postgres, dropped, recreated and migrated per run (`backend/test/integration/testdb_test.go`); the dev database `saga` is refused. |
 | Still open | | JetStream domains `hospital_<h>` in the dev NATS configs; `inbox.origin_peer` keeps its name; `workflow_runs` references a workflow that only exists on the defining node. |
 
+## Update: outbox foundations (issue #24)
+
+Envelope, outbox writes, relay core and inbox helper exist; nothing is sent
+over NATS yet. See [events.md](events.md). Where the audit below disagrees,
+this section wins.
+
+| Item | Status | Evidence |
+|---|---|---|
+| HLC | **Done** | `internal/platform/hlc`: 48 bits ms + 16 bits logical, monotonic under a backwards clock, max drift on `Update` (default 1 min). The node seeds it at startup from `max(hlc)` of `outbox` and `inbox` (`outbox.SeedClock`). |
+| Event envelope + type registry | **Done** | `outbox.Event`, `Subjects`, `MsgID`, `Registry` (`ping` only); schema `backend/events/v1/envelope.schema.json`, checked by a unit test. `origin` is not stored: every outbox row is this node's. |
+| `pg_notify` trigger on outbox insert | **Done** | `00013_outbox_notify.sql`: `pg_notify('outbox', '')` per statement, plus ordering, retention and `hlc` indexes. |
+| Outbox write helper | **Done** | `outbox.Emitter.Emit` inside the caller's transaction (validates type and targets); `store.Events` implements `domain.Emitter`. Used only by `POST /api/v1/dev/ping` (`DEV_ENDPOINTS=true`). Earlier product writes (`share.*`, `access.requested`, resources) still insert outbox rows directly and target every peer. |
+| Relay core | **Done, not started by the node** | `outbox.Relay`: LISTEN/NOTIFY + 30 s tick, batches of 500 `FOR UPDATE SKIP LOCKED`, ordered publishing, capped backoff, session advisory lock, graceful shutdown. Publishers: in-memory (tests) and a no-op logger. `cmd/node` does not run it until the NATS publisher exists, so rows are not marked published without being sent. |
+| Inbox helper | **Done** | `inbox.Process`: inbox row + `apply` in one transaction, duplicates skipped, HLC merged. No consumer calls it yet. |
+| Health | **Done** | `/healthz` reports `outbox.unpublished` and `outbox.oldest_age_seconds`. |
+| Still open | | NATS publisher, `OUT_<NODE>` streams, peer consumers, retention job (the queries exist). Before the relay runs on a node: move the older outbox writers to `domain.Emitter` (their `hlc` is `UnixMilli()` or `UnixMilli()<<16`, not the node clock, and their types are unregistered); decide whether one target's failing publish may block the others (order is global today); dead-letter `inbox.ErrUnknownOrigin` and `hlc.ErrDrift` in the consumer. |
+
 ## 1. Summary
 
 - One node's backend is real for the **identity and platform** areas only:
