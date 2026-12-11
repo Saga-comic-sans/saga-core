@@ -1,4 +1,3 @@
-// Package config loads each saga binary's configuration from the environment.
 package config
 
 import (
@@ -14,30 +13,26 @@ import (
 	"github.com/hikiuzrx/saga/pkg/env"
 )
 
-// nodeIDPattern is the node id format used everywhere: config, peers, certificates.
 var nodeIDPattern = regexp.MustCompile(`^node-[a-z0-9]+$`)
 
-// Node configures cmd/node.
 type Node struct {
-	NodeID      string // e.g. node-a; the same id as this node's certificates
-	Peers       []Peer // the other nodes, from PEERS (PD later)
+	NodeID      string
+	Peers       []Peer
 	DatabaseURL string
-	NATSURL     string // local NATS server
+	NATSURL     string
 	HTTPAddr    string
 	LogLevel    string
-	Demo        bool          // SAGA_DEMO=1: demo seeding, /dev/reset, invite codes in responses
-	SessionTTL  time.Duration // sliding session expiry
-	FilesDir    string        // where patient file attachments are stored (a volume per node)
+	Demo        bool
+	SessionTTL  time.Duration
+	FilesDir    string
 }
 
-// Peer is another node of the network and how to reach it.
 type Peer struct {
-	NodeID   string // node-b
-	GRPCAddr string // grpc.node-b.saga:9090
-	NATSURL  string // nats://nats.node-b.saga:4222
+	NodeID   string
+	GRPCAddr string
+	NATSURL  string
 }
 
-// LoadNode reads Node config from the environment.
 func LoadNode() (Node, error) {
 	var r env.Reader
 	c := Node{
@@ -64,10 +59,6 @@ func LoadNode() (Node, error) {
 	return c, nil
 }
 
-// ParsePeers reads PEERS: comma-separated entries
-// "<node>=<grpc host:port>|<nats url>", e.g.
-// "node-b=grpc.node-b.saga:9090|nats://nats.node-b.saga:4222,node-c=...".
-// self may not be listed, and a node may appear only once. Empty means no peers.
 func ParsePeers(s, self string) ([]Peer, error) {
 	var peers []Peer
 	seen := map[string]bool{}

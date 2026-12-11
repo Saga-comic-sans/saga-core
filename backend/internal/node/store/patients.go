@@ -11,13 +11,11 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// Department implements patients.Repo.
 func (s *Store) Department(ctx context.Context, tx domain.Tx, id string) (patients.Department, error) {
 	d, err := s.Q(tx).GetDepartment(ctx, id)
 	return patients.Department{ID: d.ID, Name: d.Name, Head: d.Head}, mapErr(err)
 }
 
-// Self implements patients.Repo: the self peer, named by node_settings.node_id.
 func (s *Store) Self(ctx context.Context, tx domain.Tx) (patients.Peer, error) {
 	q := s.Q(tx)
 	p, err := q.GetSelfPeer(ctx)
@@ -31,13 +29,11 @@ func (s *Store) Self(ctx context.Context, tx domain.Tx) (patients.Peer, error) {
 	return patients.Peer{ID: p.ID, Node: ns.NodeID, Name: p.Name, IsSelf: true}, nil
 }
 
-// Hospital implements patients.Repo.
 func (s *Store) Hospital(ctx context.Context, tx domain.Tx, id uuid.UUID) (patients.Peer, error) {
 	p, err := s.Q(tx).GetPeer(ctx, id)
 	return patients.Peer{ID: p.ID, Node: p.NodeID, Name: p.Name, IsSelf: p.IsSelf}, mapErr(err)
 }
 
-// StaffDirectory implements patients.Repo.
 func (s *Store) StaffDirectory(ctx context.Context, tx domain.Tx) ([]patients.Person, error) {
 	rows, err := s.Q(tx).ListStaff(ctx)
 	out := make([]patients.Person, len(rows))
@@ -54,7 +50,6 @@ func toColumn(c sqlc.PatientColumn) patients.Column {
 	}
 }
 
-// Columns implements patients.Repo.
 func (s *Store) Columns(ctx context.Context, tx domain.Tx, dept string) ([]patients.Column, error) {
 	rows, err := s.Q(tx).ListColumns(ctx, dept)
 	out := make([]patients.Column, len(rows))
@@ -64,25 +59,21 @@ func (s *Store) Columns(ctx context.Context, tx domain.Tx, dept string) ([]patie
 	return out, mapErr(err)
 }
 
-// Column implements patients.Repo.
 func (s *Store) Column(ctx context.Context, tx domain.Tx, dept, key string) (patients.Column, error) {
 	c, err := s.Q(tx).GetColumn(ctx, sqlc.GetColumnParams{DepartmentID: dept, Key: key})
 	return toColumn(c), mapErr(err)
 }
 
-// ColumnKeyTaken implements patients.Repo.
 func (s *Store) ColumnKeyTaken(ctx context.Context, tx domain.Tx, dept, key string) (bool, error) {
 	ok, err := s.Q(tx).ColumnKeyTaken(ctx, sqlc.ColumnKeyTakenParams{DepartmentID: dept, Key: key})
 	return ok, mapErr(err)
 }
 
-// NextColumnPosition implements patients.Repo.
 func (s *Store) NextColumnPosition(ctx context.Context, tx domain.Tx, dept string) (int, error) {
 	n, err := s.Q(tx).NextColumnPosition(ctx, dept)
 	return int(n), mapErr(err)
 }
 
-// InsertColumn implements patients.Repo.
 func (s *Store) InsertColumn(ctx context.Context, tx domain.Tx, dept string, c patients.Column, now time.Time) error {
 	return mapErr(s.Q(tx).InsertColumn(ctx, sqlc.InsertColumnParams{
 		DepartmentID: dept, Key: c.Key, Label: c.Label, Type: c.Type, BuiltIn: c.BuiltIn, Visible: c.Visible, Required: c.Required,
@@ -90,29 +81,24 @@ func (s *Store) InsertColumn(ctx context.Context, tx domain.Tx, dept string, c p
 	}))
 }
 
-// UpdateColumn implements patients.Repo.
 func (s *Store) UpdateColumn(ctx context.Context, tx domain.Tx, dept string, c patients.Column) error {
 	return mapErr(s.Q(tx).UpdateColumn(ctx, sqlc.UpdateColumnParams{
 		DepartmentID: dept, Key: c.Key, Label: c.Label, Visible: c.Visible, Required: c.Required, ShareWithNetwork: c.Share, Position: int32(c.Position),
 	}))
 }
 
-// DeleteColumn implements patients.Repo.
 func (s *Store) DeleteColumn(ctx context.Context, tx domain.Tx, dept, key string) error {
 	return mapErr(s.Q(tx).DeleteColumn(ctx, sqlc.DeleteColumnParams{DepartmentID: dept, Key: key}))
 }
 
-// AddCustomKey implements patients.Repo.
 func (s *Store) AddCustomKey(ctx context.Context, tx domain.Tx, dept, key string) error {
 	return mapErr(s.Q(tx).AddCustomKey(ctx, sqlc.AddCustomKeyParams{DepartmentID: dept, Key: key}))
 }
 
-// LockMRN implements patients.Repo.
 func (s *Store) LockMRN(ctx context.Context, tx domain.Tx) error {
 	return mapErr(s.Q(tx).LockMRN(ctx))
 }
 
-// NextMRNNumber implements patients.Repo.
 func (s *Store) NextMRNNumber(ctx context.Context, tx domain.Tx, prefix string) (int, error) {
 	n, err := s.Q(tx).NextMRNNumber(ctx, prefix)
 	return int(n), mapErr(err)
@@ -141,7 +127,6 @@ func customJSON(m map[string]any) ([]byte, error) {
 	return json.Marshal(m)
 }
 
-// InsertPatient implements patients.Repo.
 func (s *Store) InsertPatient(ctx context.Context, tx domain.Tx, p patients.Patient, now time.Time) error {
 	custom, err := customJSON(p.Custom)
 	if err != nil {
@@ -155,7 +140,6 @@ func (s *Store) InsertPatient(ctx context.Context, tx domain.Tx, p patients.Pati
 	}))
 }
 
-// Patient implements patients.Repo.
 func (s *Store) Patient(ctx context.Context, tx domain.Tx, id uuid.UUID) (patients.Patient, error) {
 	p, err := s.Q(tx).GetPatient(ctx, id)
 	if err != nil {
@@ -164,7 +148,6 @@ func (s *Store) Patient(ctx context.Context, tx domain.Tx, id uuid.UUID) (patien
 	return toPatient(p)
 }
 
-// PatientForUpdate implements patients.Repo.
 func (s *Store) PatientForUpdate(ctx context.Context, tx domain.Tx, id uuid.UUID) (patients.Patient, error) {
 	p, err := s.Q(tx).GetPatientForUpdate(ctx, id)
 	if err != nil {
@@ -173,7 +156,6 @@ func (s *Store) PatientForUpdate(ctx context.Context, tx domain.Tx, id uuid.UUID
 	return toPatient(p)
 }
 
-// UpdatePatient implements patients.Repo; false when version is stale.
 func (s *Store) UpdatePatient(ctx context.Context, tx domain.Tx, p patients.Patient, version int, now time.Time) (bool, error) {
 	custom, err := customJSON(p.Custom)
 	if err != nil {
@@ -187,12 +169,10 @@ func (s *Store) UpdatePatient(ctx context.Context, tx domain.Tx, p patients.Pati
 	return n == 1, mapErr(err)
 }
 
-// TouchPatient implements patients.Repo.
 func (s *Store) TouchPatient(ctx context.Context, tx domain.Tx, id uuid.UUID, now time.Time) error {
 	return mapErr(s.Q(tx).TouchPatient(ctx, sqlc.TouchPatientParams{ID: id, UpdatedAt: now}))
 }
 
-// ListPatients implements patients.Repo.
 func (s *Store) ListPatients(ctx context.Context, tx domain.Tx, f patients.Filter, sortKey string, asc bool, limit, offset int) ([]patients.Patient, error) {
 	rows, err := s.Q(tx).ListPatients(ctx, sqlc.ListPatientsParams{
 		DepartmentID: f.DepartmentID, Status: f.Status, Ward: f.Ward, Attending: pgUUID(f.Attending), Q: f.Q,
@@ -210,7 +190,6 @@ func (s *Store) ListPatients(ctx context.Context, tx domain.Tx, f patients.Filte
 	return out, nil
 }
 
-// CountByStatus implements patients.Repo.
 func (s *Store) CountByStatus(ctx context.Context, tx domain.Tx, f patients.Filter) (map[string]int, error) {
 	rows, err := s.Q(tx).CountPatientsByStatus(ctx, sqlc.CountPatientsByStatusParams{
 		DepartmentID: f.DepartmentID, Ward: f.Ward, Attending: pgUUID(f.Attending), Q: f.Q,
@@ -222,13 +201,11 @@ func (s *Store) CountByStatus(ctx context.Context, tx domain.Tx, f patients.Filt
 	return out, mapErr(err)
 }
 
-// Wards implements patients.Repo.
 func (s *Store) Wards(ctx context.Context, tx domain.Tx, dept string) ([]string, error) {
 	w, err := s.Q(tx).ListWards(ctx, dept)
 	return w, mapErr(err)
 }
 
-// Attendings implements patients.Repo.
 func (s *Store) Attendings(ctx context.Context, tx domain.Tx, dept string) ([]patients.Person, error) {
 	rows, err := s.Q(tx).ListAttendings(ctx, dept)
 	out := make([]patients.Person, len(rows))
@@ -245,7 +222,6 @@ func toShare(sh sqlc.Share) patients.Share {
 	}
 }
 
-// ActiveShares implements patients.Repo.
 func (s *Store) ActiveShares(ctx context.Context, tx domain.Tx, ids []uuid.UUID, now time.Time) ([]patients.Share, error) {
 	rows, err := s.Q(tx).ListActiveShares(ctx, sqlc.ListActiveSharesParams{PatientIds: ids, Now: now})
 	out := make([]patients.Share, len(rows))
@@ -263,7 +239,6 @@ func toVersion(v sqlc.RecordVersion) patients.Version {
 	}
 }
 
-// Versions implements patients.Repo.
 func (s *Store) Versions(ctx context.Context, tx domain.Tx, pid uuid.UUID) ([]patients.Version, error) {
 	rows, err := s.Q(tx).ListRecordVersions(ctx, pid)
 	out := make([]patients.Version, len(rows))
@@ -273,19 +248,16 @@ func (s *Store) Versions(ctx context.Context, tx domain.Tx, pid uuid.UUID) ([]pa
 	return out, mapErr(err)
 }
 
-// LiveVersion implements patients.Repo.
 func (s *Store) LiveVersion(ctx context.Context, tx domain.Tx, pid uuid.UUID) (patients.Version, error) {
 	v, err := s.Q(tx).GetLiveVersion(ctx, pid)
 	return toVersion(v), mapErr(err)
 }
 
-// Version implements patients.Repo.
 func (s *Store) Version(ctx context.Context, tx domain.Tx, id, pid uuid.UUID) (patients.Version, error) {
 	v, err := s.Q(tx).GetRecordVersion(ctx, sqlc.GetRecordVersionParams{ID: id, PatientID: pid})
 	return toVersion(v), mapErr(err)
 }
 
-// InsertVersion implements patients.Repo.
 func (s *Store) InsertVersion(ctx context.Context, tx domain.Tx, p patients.Patient, v patients.Version) error {
 	return mapErr(s.Q(tx).InsertRecordVersion(ctx, sqlc.InsertRecordVersionParams{
 		ID: v.ID, PatientID: p.ID, OriginPeerID: pgUUID(p.OriginPeerID), Number: int32(v.Number), Html: v.HTML, Summary: v.Summary,
@@ -293,7 +265,6 @@ func (s *Store) InsertVersion(ctx context.Context, tx domain.Tx, p patients.Pati
 	}))
 }
 
-// SignVersion implements patients.Repo; false when the row version is stale.
 func (s *Store) SignVersion(ctx context.Context, tx domain.Tx, v patients.Version, by uuid.UUID, now time.Time) (bool, error) {
 	n, err := s.Q(tx).SignRecordVersion(ctx, sqlc.SignRecordVersionParams{
 		ID: v.ID, SignedByID: pgUUID(&by), SignedAt: at(now), Version: v.RowVersion,
@@ -301,7 +272,6 @@ func (s *Store) SignVersion(ctx context.Context, tx domain.Tx, v patients.Versio
 	return n == 1, mapErr(err)
 }
 
-// Events implements patients.Repo.
 func (s *Store) Events(ctx context.Context, tx domain.Tx, pid uuid.UUID) ([]patients.Event, error) {
 	rows, err := s.Q(tx).ListRecordEvents(ctx, pid)
 	out := make([]patients.Event, len(rows))
@@ -311,7 +281,6 @@ func (s *Store) Events(ctx context.Context, tx domain.Tx, pid uuid.UUID) ([]pati
 	return out, mapErr(err)
 }
 
-// InsertEvent implements patients.Repo.
 func (s *Store) InsertEvent(ctx context.Context, tx domain.Tx, pid uuid.UUID, e patients.Event) error {
 	return mapErr(s.Q(tx).InsertRecordEvent(ctx, sqlc.InsertRecordEventParams{
 		ID: e.ID, PatientID: pid, Kind: e.Kind, ActorName: e.Actor, Text: e.Text, Meta: e.Meta, At: e.At,
@@ -325,7 +294,6 @@ func toComment(c sqlc.Comment) patients.Comment {
 	}
 }
 
-// Comments implements patients.Repo.
 func (s *Store) Comments(ctx context.Context, tx domain.Tx, pid uuid.UUID) ([]patients.Comment, error) {
 	rows, err := s.Q(tx).ListComments(ctx, pid)
 	out := make([]patients.Comment, len(rows))
@@ -335,13 +303,11 @@ func (s *Store) Comments(ctx context.Context, tx domain.Tx, pid uuid.UUID) ([]pa
 	return out, mapErr(err)
 }
 
-// Comment implements patients.Repo.
 func (s *Store) Comment(ctx context.Context, tx domain.Tx, id, pid uuid.UUID) (patients.Comment, error) {
 	c, err := s.Q(tx).GetComment(ctx, sqlc.GetCommentParams{ID: id, PatientID: pid})
 	return toComment(c), mapErr(err)
 }
 
-// InsertComment implements patients.Repo.
 func (s *Store) InsertComment(ctx context.Context, tx domain.Tx, pid uuid.UUID, c patients.Comment) error {
 	mentions := c.Mentions
 	if mentions == nil {
@@ -353,12 +319,10 @@ func (s *Store) InsertComment(ctx context.Context, tx domain.Tx, pid uuid.UUID, 
 	}))
 }
 
-// SetCommentResolved implements patients.Repo.
 func (s *Store) SetCommentResolved(ctx context.Context, tx domain.Tx, id uuid.UUID, resolved bool) error {
 	return mapErr(s.Q(tx).SetCommentResolved(ctx, sqlc.SetCommentResolvedParams{ID: id, Resolved: resolved}))
 }
 
-// LatestVitals implements patients.Repo.
 func (s *Store) LatestVitals(ctx context.Context, tx domain.Tx, pid uuid.UUID) ([]patients.Vital, error) {
 	rows, err := s.Q(tx).ListLatestVitals(ctx, pid)
 	out := make([]patients.Vital, len(rows))
@@ -368,7 +332,6 @@ func (s *Store) LatestVitals(ctx context.Context, tx domain.Tx, pid uuid.UUID) (
 	return out, mapErr(err)
 }
 
-// InsertVital implements patients.Repo.
 func (s *Store) InsertVital(ctx context.Context, tx domain.Tx, id, pid uuid.UUID, v patients.Vital) error {
 	return mapErr(s.Q(tx).InsertVital(ctx, sqlc.InsertVitalParams{
 		ID: id, PatientID: pid, Label: v.Label, Value: v.Value, Unit: v.Unit, Range: v.Range, State: v.State, TakenAt: v.TakenAt, TakenBy: pgUUID(v.TakenBy),
@@ -379,7 +342,6 @@ func toMedication(m sqlc.Medication) patients.Medication {
 	return patients.Medication{ID: m.ID, Name: m.Name, Dose: m.Dose, Frequency: m.Frequency, PrescribedBy: m.PrescribedBy, Since: m.Since}
 }
 
-// ActiveMedications implements patients.Repo.
 func (s *Store) ActiveMedications(ctx context.Context, tx domain.Tx, pid uuid.UUID) ([]patients.Medication, error) {
 	rows, err := s.Q(tx).ListActiveMedications(ctx, pid)
 	out := make([]patients.Medication, len(rows))
@@ -389,18 +351,15 @@ func (s *Store) ActiveMedications(ctx context.Context, tx domain.Tx, pid uuid.UU
 	return out, mapErr(err)
 }
 
-// ActiveMedicationByName implements patients.Repo.
 func (s *Store) ActiveMedicationByName(ctx context.Context, tx domain.Tx, pid uuid.UUID, name string) (patients.Medication, error) {
 	m, err := s.Q(tx).ActiveMedicationByName(ctx, sqlc.ActiveMedicationByNameParams{PatientID: pid, Name: name})
 	return toMedication(m), mapErr(err)
 }
 
-// StopMedication implements patients.Repo.
 func (s *Store) StopMedication(ctx context.Context, tx domain.Tx, id uuid.UUID, now time.Time) error {
 	return mapErr(s.Q(tx).StopMedication(ctx, sqlc.StopMedicationParams{ID: id, StoppedAt: at(now)}))
 }
 
-// InsertMedication implements patients.Repo.
 func (s *Store) InsertMedication(ctx context.Context, tx domain.Tx, pid uuid.UUID, m patients.Medication) error {
 	return mapErr(s.Q(tx).InsertMedication(ctx, sqlc.InsertMedicationParams{
 		ID: m.ID, PatientID: pid, Name: m.Name, Dose: m.Dose, Frequency: m.Frequency, PrescribedBy: m.PrescribedBy, Since: m.Since,
@@ -414,7 +373,6 @@ func toFile(f sqlc.File) patients.File {
 	}
 }
 
-// Files implements patients.Repo.
 func (s *Store) Files(ctx context.Context, tx domain.Tx, pid uuid.UUID) ([]patients.File, error) {
 	rows, err := s.Q(tx).ListFiles(ctx, pid)
 	out := make([]patients.File, len(rows))
@@ -424,13 +382,11 @@ func (s *Store) Files(ctx context.Context, tx domain.Tx, pid uuid.UUID) ([]patie
 	return out, mapErr(err)
 }
 
-// File implements patients.Repo.
 func (s *Store) File(ctx context.Context, tx domain.Tx, id uuid.UUID) (patients.File, error) {
 	f, err := s.Q(tx).GetFile(ctx, id)
 	return toFile(f), mapErr(err)
 }
 
-// InsertFile implements patients.Repo.
 func (s *Store) InsertFile(ctx context.Context, tx domain.Tx, f patients.File) error {
 	return mapErr(s.Q(tx).InsertFile(ctx, sqlc.InsertFileParams{
 		ID: f.ID, PatientID: f.PatientID, Name: f.Name, Mime: f.Mime, Size: f.Size, Sha256: f.SHA256, Path: f.Path,
@@ -438,13 +394,11 @@ func (s *Store) InsertFile(ctx context.Context, tx domain.Tx, f patients.File) e
 	}))
 }
 
-// Share implements patients.Repo.
 func (s *Store) Share(ctx context.Context, tx domain.Tx, id, pid uuid.UUID) (patients.Share, error) {
 	sh, err := s.Q(tx).GetShare(ctx, sqlc.GetShareParams{ID: id, PatientID: pid})
 	return toShare(sh), mapErr(err)
 }
 
-// InsertShare implements patients.Repo.
 func (s *Store) InsertShare(ctx context.Context, tx domain.Tx, sh patients.Share) error {
 	return mapErr(s.Q(tx).InsertShare(ctx, sqlc.InsertShareParams{
 		ID: sh.ID, PatientID: sh.PatientID, PeerID: sh.PeerID, Purpose: sh.Purpose, GrantedBy: pgUUID(sh.GrantedBy),
@@ -452,12 +406,10 @@ func (s *Store) InsertShare(ctx context.Context, tx domain.Tx, sh patients.Share
 	}))
 }
 
-// RevokeShare implements patients.Repo.
 func (s *Store) RevokeShare(ctx context.Context, tx domain.Tx, id uuid.UUID, now time.Time) error {
 	return mapErr(s.Q(tx).RevokeShare(ctx, sqlc.RevokeShareParams{ID: id, RevokedAt: at(now)}))
 }
 
-// InsertNotification implements patients.Repo.
 func (s *Store) InsertNotification(ctx context.Context, tx domain.Tx, n patients.Notification) error {
 	var href *string
 	if n.Href != "" {
@@ -468,7 +420,6 @@ func (s *Store) InsertNotification(ctx context.Context, tx domain.Tx, n patients
 	}))
 }
 
-// InsertOutbox implements patients.Repo.
 func (s *Store) InsertOutbox(ctx context.Context, tx domain.Tx, e patients.OutboxEvent) error {
 	return mapErr(s.Q(tx).InsertOutbox(ctx, sqlc.InsertOutboxParams{
 		EventID: e.ID, Aggregate: e.Aggregate, AggregateID: e.AggregateID, Version: int32(e.Version), Hlc: e.HLC, Type: e.Type,

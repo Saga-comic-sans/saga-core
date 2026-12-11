@@ -43,7 +43,6 @@ export function Tooltip({ content, children, placement = "top", delay = 300 }: {
   );
 }
 
-/** Glass-strong popover surface (DESIGN.md §5). */
 export function Popover({ className, children, ...props }: PopoverProps & { children: ReactNode; className?: string }) {
   return (
     <AriaPopover
@@ -85,7 +84,6 @@ export function MenuSeparator() {
   return <Separator className="my-1 h-px bg-separator" />;
 }
 
-/** Centered modal on a dimmed page, with header, body and actions. */
 export function Dialog({
   title,
   description,
@@ -134,7 +132,6 @@ export function Dialog({
   );
 }
 
-/** Right-hand sheet for details and filters. */
 export function Drawer({ title, children, isOpen, onOpenChange, width = 440 }: { title: ReactNode; children: ReactNode; isOpen: boolean; onOpenChange: (o: boolean) => void; width?: number }) {
   return (
     <ModalOverlay isOpen={isOpen} onOpenChange={onOpenChange} isDismissable className="fixed inset-0 z-50 bg-foreground/20 data-[entering]:animate-fade-in">

@@ -16,7 +16,6 @@ import type { DepartmentId, Resource } from "@/mocks/types";
 const COLS = ["", "Resource", "ID", "Location", "Status", "Availability", "Shared", "Updated", ""];
 const W = [40, undefined, 130, 190, 140, 230, 100, 130, 48];
 
-/** Grouped resource grid (Figma: Resources). Groups collapse; stock can be shared with the network. */
 export function ResourceGrid({ items, loading, dept, onEditStock }: { items: Resource[] | undefined; loading: boolean; dept: DepartmentId; onEditStock: (r: Resource) => void }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set(["Pharmacy"]));
   const [selected, setSelected] = useState<Set<string>>(new Set());

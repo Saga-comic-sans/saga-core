@@ -11,16 +11,10 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// sinceDays turns the mock's medication dates into days before the seeding
-// day. The mock's "today" is 11 Dec 2026, so "2 Dec" is 9 days ago.
 var sinceDays = map[string]int{"Today": 0, "Yesterday": 1, "2 Dec": 9, "3 Dec": 8, "Cycle 3": 0}
 
 func pgID(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: true} }
 
-// SeedRecords inserts, for every mock patient, its record versions (the live
-// one is the mock's recordHtml), activity, comments, vitals, medications and
-// the mock's shares (purpose "Second opinion", 7 days). It runs after
-// SeedPatients; a share with this node itself is skipped.
 func SeedRecords(ctx context.Context, q *sqlc.Queries, env *Env, self string) error {
 	var people []patients.Person
 	for _, s := range staff {
@@ -117,7 +111,7 @@ func SeedRecords(ctx context.Context, q *sqlc.Queries, env *Env, self string) er
 				return err
 			}
 		}
-		// Shares only go to mock hospitals a peer of this network plays.
+
 		peer, isPeer := env.peerID(p.sharedWith)
 		if p.sharedWith != "" && p.sharedWith != self && isPeer {
 			granted := env.daysAgo(1, 16)

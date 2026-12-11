@@ -13,13 +13,11 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// Share expiry (D-24): 7 days by default, 30 at most.
 const (
 	DefaultShareTTL = 7 * 24 * time.Hour
 	MaxShareTTL     = 30 * 24 * time.Hour
 )
 
-// Get returns the full record and writes a "read" audit row naming the patient.
 func (s *Service) Get(ctx context.Context, id uuid.UUID) (Record, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -35,7 +33,6 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (Record, error) {
 	return r, err
 }
 
-// record loads a patient with its record, without auditing.
 func (s *Service) record(ctx context.Context, tx domain.Tx, id uuid.UUID) (Record, error) {
 	p, err := s.repo.Patient(ctx, tx, id)
 	if err != nil {
@@ -64,14 +61,11 @@ func (s *Service) record(ctx context.Context, tx domain.Tx, id uuid.UUID) (Recor
 	return r, nil
 }
 
-// Saved is the outcome of a record save or restore.
 type Saved struct {
 	At      time.Time
 	Version int
 }
 
-// SaveRecord stores html (sanitised) as a new live version. It is a conflict
-// when base is not the live number or the live version is signed.
 func (s *Service) SaveRecord(ctx context.Context, id uuid.UUID, base int, html string) (Saved, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -98,7 +92,6 @@ func (s *Service) SaveRecord(ctx context.Context, id uuid.UUID, base int, html s
 	return out, err
 }
 
-// SignRecord signs and locks the live version; signing twice is a conflict.
 func (s *Service) SignRecord(ctx context.Context, id uuid.UUID) (Version, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -131,8 +124,6 @@ func (s *Service) SignRecord(ctx context.Context, id uuid.UUID) (Version, error)
 	return live, err
 }
 
-// RestoreVersion copies an old version into a new live one; it works on a
-// signed record too.
 func (s *Service) RestoreVersion(ctx context.Context, id, versionID uuid.UUID) (Saved, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -173,12 +164,11 @@ func (s *Service) liveForWrite(ctx context.Context, tx domain.Tx, id uuid.UUID) 
 	}
 	live, err := s.repo.LiveVersion(ctx, tx, id)
 	if errors.Is(err, domain.ErrNotFound) {
-		live, err = Version{}, nil // no version yet: base 0
+		live, err = Version{}, nil
 	}
 	return p, live, self, err
 }
 
-// newVersion inserts v, an edit event and touches the patient.
 func (s *Service) newVersion(ctx context.Context, tx domain.Tx, p Patient, v Version, e Event, a domain.Actor) error {
 	if err := s.repo.InsertVersion(ctx, tx, p, v); err != nil {
 		return err
@@ -190,7 +180,6 @@ func (s *Service) newVersion(ctx context.Context, tx domain.Tx, p Patient, v Ver
 	return s.repo.TouchPatient(ctx, tx, p.ID, v.CreatedAt)
 }
 
-// Mentions returns the staff named "@Name" in body.
 func Mentions(body string, staff []Person) []uuid.UUID {
 	out := []uuid.UUID{}
 	for _, p := range staff {
@@ -201,14 +190,11 @@ func Mentions(body string, staff []Person) []uuid.UUID {
 	return out
 }
 
-// NewComment is a comment or, with ParentID, a reply.
 type NewComment struct {
 	Body, Section string
 	ParentID      *uuid.UUID
 }
 
-// AddComment adds a comment; each @Name of a staff member is a mention and
-// gets a notification.
 func (s *Service) AddComment(ctx context.Context, id uuid.UUID, in NewComment) (Comment, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -259,7 +245,6 @@ func (s *Service) AddComment(ctx context.Context, id uuid.UUID, in NewComment) (
 	return c, err
 }
 
-// ResolveComment resolves or reopens a comment.
 func (s *Service) ResolveComment(ctx context.Context, id, commentID uuid.UUID, resolved bool) (Comment, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -290,7 +275,6 @@ func (s *Service) ResolveComment(ctx context.Context, id, commentID uuid.UUID, r
 
 var vitalStates = map[string]bool{"normal": true, "watch": true, "critical": true}
 
-// AddVital records a reading; a critical one notifies the attending (or the node) with an alert.
 func (s *Service) AddVital(ctx context.Context, id uuid.UUID, v Vital) (Vital, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -332,8 +316,6 @@ func (s *Service) AddVital(ctx context.Context, id uuid.UUID, v Vital) (Vital, e
 	return v, err
 }
 
-// AddMedication prescribes a drug. When the same drug is already active, the
-// old row is stopped and the activity says "changed X from A to B".
 func (s *Service) AddMedication(ctx context.Context, id uuid.UUID, m Medication, since string) (Medication, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -391,7 +373,6 @@ func (s *Service) AddMedication(ctx context.Context, id uuid.UUID, m Medication,
 	return m, err
 }
 
-// Files lists a patient's attachments.
 func (s *Service) Files(ctx context.Context, id uuid.UUID) ([]File, error) {
 	if _, err := s.repo.Patient(ctx, nil, id); err != nil {
 		return nil, err
@@ -399,8 +380,6 @@ func (s *Service) Files(ctx context.Context, id uuid.UUID) ([]File, error) {
 	return s.repo.Files(ctx, nil, id)
 }
 
-// Upload stores an attachment (at most MaxFileBytes) and records its sha256.
-// The name is metadata only; the path on disk is the node's own.
 func (s *Service) Upload(ctx context.Context, id uuid.UUID, name, mime string, r io.Reader) (File, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -438,7 +417,6 @@ func (s *Service) Upload(ctx context.Context, id uuid.UUID, name, mime string, r
 	return f, nil
 }
 
-// Download opens a file and writes a "read" audit row naming its patient.
 func (s *Service) Download(ctx context.Context, fileID uuid.UUID) (File, io.ReadCloser, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -462,15 +440,12 @@ func (s *Service) Download(ctx context.Context, fileID uuid.UUID) (File, io.Read
 	return f, rc, err
 }
 
-// ShareInput is the share dialog (D-24).
 type ShareInput struct {
 	HospitalID string
 	Purpose    string
 	ExpiresAt  *time.Time
 }
 
-// ShareRecord shares the record read-only with another hospital and queues
-// share.granted for it, carrying only the shared fields.
 func (s *Service) ShareRecord(ctx context.Context, id uuid.UUID, in ShareInput) (Record, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -545,7 +520,6 @@ func (s *Service) ShareRecord(ctx context.Context, id uuid.UUID, in ShareInput) 
 	return s.record(ctx, nil, id)
 }
 
-// RevokeShare ends an active share and queues share.revoked.
 func (s *Service) RevokeShare(ctx context.Context, id, shareID uuid.UUID) error {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {
@@ -592,8 +566,6 @@ func (s *Service) RevokeShare(ctx context.Context, id, shareID uuid.UUID) error 
 	})
 }
 
-// grantedData is the share.granted payload: the built-ins that identify the
-// patient and only the custom columns shared with the network.
 func grantedData(self Peer, p Patient, sh Share, cols []Column) map[string]any {
 	custom := map[string]any{}
 	for _, c := range cols {
@@ -610,8 +582,6 @@ func grantedData(self Peer, p Patient, sh Share, cols []Column) map[string]any {
 	}
 }
 
-// hlc stamps an event.
-// ponytail: physical milliseconds; swap for internal/platform/hlc once the hybrid clock is built.
 func hlc(t time.Time) int64 { return t.UnixMilli() }
 
 func cut(s string, n int) string {

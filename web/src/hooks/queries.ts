@@ -23,7 +23,6 @@ export const keys = {
 
 const fail = (title: string) => (e: unknown) => toast.error(title, { description: e instanceof Error ? e.message : "Try again in a moment." });
 
-/* ----- Resources & network ----- */
 export const useResources = (dept: DepartmentId) => useQuery({ queryKey: keys.resources(dept), queryFn: () => resources.listResources(dept) });
 
 export function useSetShared(dept: DepartmentId) {
@@ -62,7 +61,6 @@ export function useCreateResource(dept: DepartmentId) {
 
 export const useHospitals = () => useQuery({ queryKey: keys.hospitals, queryFn: network.listHospitals, refetchInterval: 30_000 });
 
-/* ----- Workflows ----- */
 export const useWorkflows = () => useQuery({ queryKey: keys.workflows, queryFn: workflows.listWorkflows });
 export const useWorkflow = (id: string) => useQuery({ queryKey: keys.workflow(id), queryFn: () => workflows.getWorkflow(id) });
 export const useRequests = () => useQuery({ queryKey: keys.requests, queryFn: workflows.listRequests, refetchInterval: 15_000 });
@@ -114,7 +112,6 @@ export function useRespondRequest() {
   });
 }
 
-/* ----- Insights, settings ----- */
 export const useAnalytics = (dept: DepartmentId) => useQuery({ queryKey: keys.analytics(dept), queryFn: () => insights.getAnalytics(dept) });
 export const useNotifications = () => useQuery({ queryKey: keys.notifications, queryFn: insights.listNotifications, refetchInterval: 20_000 });
 
@@ -125,7 +122,6 @@ export function useMarkRead() {
 
 export const useSearch = (q: string, dept: DepartmentId) => useQuery({ queryKey: keys.search(q, dept), queryFn: () => search(q, dept), enabled: q.trim().length > 0, placeholderData: keepPreviousData });
 
-/* ----- Assistant ----- */
 export const useThreads = () => useQuery({ queryKey: keys.threads, queryFn: assistant.listThreads });
 export const useThread = (id?: string) => useQuery({ queryKey: keys.thread(id ?? ""), queryFn: () => assistant.getThread(id!), enabled: !!id });
 

@@ -21,7 +21,6 @@ import { SettingRow, SettingsCard } from "./settings-ui";
 
 const route = getRouteApi("/_app/settings");
 
-/** Explains a disabled control on hover (react-aria tooltips do not open on disabled buttons). */
 function Why({ reason, children }: { reason?: string; children: ReactElement }) {
   return reason ? <span title={reason}>{children}</span> : children;
 }
@@ -71,7 +70,6 @@ export function MembersSettings() {
               <IconButton icon={DotsThreeIcon} aria-label={`More for ${s.name}`} size="sm" isDisabled={!!adminOnly} />
               <Popover placement="bottom end" className="w-56">
                 <Menu aria-label="Member actions" onAction={(k) => { if (k === "admin") update.mutate({ id: s.id, patch: { admin: !s.admin } }); if (k === "remove") remove.mutate(s.id); }}>
-                  {/* An admin cannot drop their own admin rights or remove themselves (the node refuses it too). */}
                   <MenuItem id="admin" icon={LockKeyIcon} isDisabled={self && s.admin}>{s.admin ? "Remove admin rights" : "Make network admin"}</MenuItem>
                   <MenuSeparator />
                   <MenuItem id="remove" icon={TrashIcon} danger isDisabled={self}>Remove from node</MenuItem>

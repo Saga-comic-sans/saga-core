@@ -1,4 +1,3 @@
-/** Simulated network latency for the mock API, so loaders and skeletons are real. */
 let slow = false;
 
 export function setSlowNetwork(on: boolean) {

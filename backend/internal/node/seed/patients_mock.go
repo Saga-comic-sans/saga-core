@@ -6,17 +6,12 @@ import (
 	"strings"
 )
 
-// This file is web/src/mocks/seed/patients.ts: the same generator, seed and
-// call order, so names, MRNs, statuses, wards, beds and diagnoses match the
-// mock-backed app. Keep every r.* call in the mock's order.
-
 type mockColumn struct {
 	key, label, typ string
 	builtIn, shared bool
 	format          string
 }
 
-// defaultColumns is the mock's defaultColumns: built-ins plus the CNAS column.
 var defaultColumns = []mockColumn{
 	{"mrn", "MRN", "text", true, false, ""},
 	{"patient", "Patient", "text", true, false, ""},
@@ -38,7 +33,6 @@ var (
 	allergyL  = []string{"Penicillin", "Latex", "Aspirin", "Iodine", "Sulfa", "Ibuprofen", "Peanuts"}
 )
 
-// deptOrder is Object.entries(COUNTS): the order patients are generated in.
 var deptOrder = []string{"cardiology", "emergency", "icu", "pediatrics", "maternity", "surgery", "oncology"}
 
 var deptCounts = map[string]int{"cardiology": 64, "emergency": 42, "icu": 18, "pediatrics": 30, "maternity": 26, "surgery": 34, "oncology": 28}
@@ -80,7 +74,6 @@ type featured struct {
 	age                                                        int
 }
 
-// featuredPatients are the named patients of the Figma screens (FEATURED and AGES).
 var featuredPatients = []featured{
 	{"0042-7781", "Amina", "Belkacem", "F", "O−", "Cardio B", "12B", "s-haddad", "admitted", []string{"Penicillin"}, "16 8204 1132 47", "chest pain", 34},
 	{"0042-7790", "Karim", "Mansouri", "M", "A+", "ICU", "03", "s-rahmani", "critical", nil, "15 6619 0873 12", "CABG, post-op day 2", 58},
@@ -116,18 +109,17 @@ var meds = map[string][]mockMed{
 	"oncology":   {{"Ondansetron", "8 mg", "Every 12 h", "Dr. Toumi", "Cycle 3"}},
 }
 
-// mockPatient is one generated patient; times are kept relative (days, minutes ago).
 type mockPatient struct {
-	index                                     int // position within its department
+	index                                     int
 	mrn, first, last, sex, dept               string
-	age, dobMonth, dobDay                     int // dob = (2026-age)-(dobMonth+1)-dobDay
+	age, dobMonth, dobDay                     int
 	status, ward, bed, attending, doctor      string
 	dx                                        [3]string
 	blood                                     string
 	allergies                                 []string
 	cnas, phone, wilaya, reason               string
 	admittedDays, admittedHour, updatedMinAgo int
-	sharedWith                                string // mock hospital id or ""
+	sharedWith                                string
 	vitals                                    []mockVital
 	meds                                      []mockMed
 }
@@ -143,7 +135,6 @@ func staffName(mock string) string {
 
 func pad2(n int) string { return fmt.Sprintf("%02d", n) }
 
-// mockPatients is seedPatients() of the mock.
 func mockPatients() []mockPatient {
 	r := newRng(20261211)
 	var out []mockPatient
@@ -331,7 +322,6 @@ func vitalsFor(status string, r *rng) []mockVital {
 	}
 }
 
-// recordHTML is the mock's recordHtml(p, doctor), stored as-is.
 func recordHTML(p mockPatient) string {
 	var rows strings.Builder
 	for _, m := range p.meds {

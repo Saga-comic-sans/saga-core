@@ -1,4 +1,3 @@
-// Package log configures the process-wide structured logger (log/slog).
 package log
 
 import (
@@ -7,8 +6,6 @@ import (
 	"strings"
 )
 
-// New returns a JSON logger tagged with service and sets it as slog's default.
-// level is one of debug, info, warn, error (default info).
 func New(service, level string) *slog.Logger {
 	var lv slog.Level
 	switch strings.ToLower(level) {

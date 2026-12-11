@@ -1,6 +1,3 @@
-// Package seed fills a node with the demo data of the web mocks
-// (web/src/mocks/seed). Each module has a seeder; Run truncates and reruns them
-// all in one transaction, so running it twice gives the same rows.
 package seed
 
 import (
@@ -14,24 +11,20 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// ErrNotDemo refuses to seed a node that does not run with SAGA_DEMO=1.
 var ErrNotDemo = errors.New("seed: refusing to run without SAGA_DEMO=1")
 
-// Env is what every seeder shares.
 type Env struct {
 	Demo      bool
 	Clock     domain.Clock
 	IDs       domain.IDs
-	Node      string               // NODE_ID: node-a, node-b, node-c
-	ByMock    map[string]uuid.UUID // mock id (s-haddad, oran) -> UUIDv7, so references line up
-	peerMocks map[string]bool      // mock hospitals played by a peer row
+	Node      string
+	ByMock    map[string]uuid.UUID
+	peerMocks map[string]bool
 	now       time.Time
 }
 
-// mockByNode maps a node id to the mock hospital it plays in the demo.
 var mockByNode = map[string]string{"node-a": "alger", "node-b": "oran", "node-c": "constantine"}
 
-// peerID is the peers row of a mock hospital, if a node plays it here.
 func (e *Env) peerID(mock string) (uuid.UUID, bool) {
 	if _, ok := e.peerMocks[mock]; !ok {
 		return uuid.UUID{}, false
@@ -40,7 +33,6 @@ func (e *Env) peerID(mock string) (uuid.UUID, bool) {
 	return id, ok
 }
 
-// id returns the UUID of a mock id, making one the first time.
 func (e *Env) id(mock string) uuid.UUID {
 	if id, ok := e.ByMock[mock]; ok {
 		return id
@@ -57,7 +49,6 @@ func (e *Env) daysAgo(d, hour int) time.Time {
 	return time.Date(y, mo, day, hour, 0, 0, 0, e.now.Location())
 }
 
-// Run truncates the demo modules and seeds them again, in one transaction.
 func Run(ctx context.Context, st *store.Store, env Env) error {
 	if !env.Demo {
 		return ErrNotDemo

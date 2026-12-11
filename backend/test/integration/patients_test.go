@@ -1,7 +1,5 @@
 //go:build integration
 
-// Integration tests of the patient and record endpoints (issue #6) against the
-// compose database; see identity_test.go for how to run them.
 package integration
 
 import (
@@ -22,11 +20,10 @@ import (
 )
 
 const (
-	cherif   = "lamia.cherif@chu-alger.dz" // head of Emergency, not an admin
-	featured = "0042-7781"                 // Amina Belkacem, shared with CHU Oran
+	cherif   = "lamia.cherif@chu-alger.dz"
+	featured = "0042-7781"
 )
 
-// secure signs in and passes the second factor with the demo code.
 func (e *env) secure(t *testing.T, email string) *client {
 	t.Helper()
 	c := e.signedIn(t, email)
@@ -63,7 +60,6 @@ func (e *env) hospital(t *testing.T, node string) string {
 	return e.str(t, "SELECT id::text FROM peers WHERE node_id = $1", node)
 }
 
-// write runs fn and checks it left exactly one audit row (and outbox rows).
 func (e *env) write(t *testing.T, outbox int, fn func()) {
 	t.Helper()
 	a, o := e.auditCount(t), e.count(t, "SELECT count(*) FROM outbox")
@@ -76,7 +72,6 @@ func (e *env) write(t *testing.T, outbox int, fn func()) {
 	}
 }
 
-// raw sends body as is and returns the status and the raw response.
 func (c *client) raw(method, path, contentType string, body io.Reader) (int, []byte) {
 	c.t.Helper()
 	req, _ := http.NewRequest(method, c.e.srv.URL+api.BasePath+path, body)
@@ -135,7 +130,7 @@ func TestPatients(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("seed matches the mocks", func(t *testing.T) {
-		e.seed() // twice in a row: same rows
+		e.seed()
 		if n := e.count(t, "SELECT count(*) FROM patients"); n != 242 {
 			t.Fatalf("%d patients, want 242", n)
 		}
@@ -158,7 +153,7 @@ func TestPatients(t *testing.T) {
 			st, b := c.do(r.m, r.p, map[string]any{})
 			want(t, st, b, 403, "second_factor_required")
 		}
-		st, b := c.do("GET", "/departments/cardiology/columns", nil) // columns need no second factor
+		st, b := c.do("GET", "/departments/cardiology/columns", nil)
 		want(t, st, b, 200, "")
 	})
 
@@ -650,7 +645,7 @@ func TestPatients(t *testing.T) {
 	t.Run("shares: AC-REC-010.1", func(t *testing.T) {
 		e.seed()
 		a := e.secure(t, admin)
-		id := e.patientID(t, "0042-7790") // no share in the mock
+		id := e.patientID(t, "0042-7790")
 		oran, self := e.hospital(t, "node-b"), e.hospital(t, "node-a")
 		_, err := e.pool.Exec(ctx, `INSERT INTO shares (id, patient_id, peer_id, purpose, granted_at, expires_at)
 			VALUES ('01a263f6-a229-7a35-89f2-462762179132', $1, $2, 'Second opinion', now() - interval '8 days', now() - interval '1 day')`, id, oran)

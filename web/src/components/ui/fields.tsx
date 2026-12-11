@@ -168,7 +168,6 @@ export function Switch({ children, className, ...props }: SwitchProps & { childr
   );
 }
 
-/** Label + hint stacked beside a control (settings rows, toggles). */
 export function FieldRow({ title, hint, control, className }: { title: ReactNode; hint?: ReactNode; control: ReactNode; className?: string }) {
   return (
     <div className={cx("flex items-center justify-between gap-6", className)}>

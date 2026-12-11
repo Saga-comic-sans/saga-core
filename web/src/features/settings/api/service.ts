@@ -1,8 +1,6 @@
 import { client } from "@/shared/api/client";
 import type { InviteInput, MePatch, SettingsPatch, StaffPatch } from "../types";
 
-// The ONLY file of this feature that calls the API client (guides/frontend/data-layer.md).
-// The client's error middleware throws ApiError on non-2xx, so `data` is set on return.
 export const settingsService = {
   get: async () => (await client.GET("/settings")).data!,
   update: async (body: SettingsPatch) => (await client.PATCH("/settings", { body })).data!,

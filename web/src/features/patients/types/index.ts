@@ -17,10 +17,8 @@ export const PATIENT_SORTS = ["name", "mrn", "age", "ward", "status", "attending
 export type PatientSort = (typeof PATIENT_SORTS)[number];
 export type SortDir = "asc" | "desc";
 
-/** Tabs of the list; `transfer` patients show under All. */
 export const PATIENT_TABS = ["all", "admitted", "critical", "observation", "outpatient", "discharged"] as const satisfies readonly PatientTab[];
 
-/** View state of the patient list, kept in the URL (`?tab=critical&q=0042`). */
 export interface PatientsSearch {
   tab?: PatientTab;
   q?: string;
@@ -29,7 +27,6 @@ export interface PatientsSearch {
   page?: number;
   sort?: PatientSort;
   dir?: SortDir;
-  /** Opens the admission dialog (the shell's "New patient" links here). */
   new?: 1;
 }
 

@@ -1,12 +1,5 @@
 //go:build integration
 
-// Integration tests of the identity and platform endpoints against a migrated
-// PostgreSQL (the compose database of hospital a by default). They reseed it.
-//
-//	make up   # or: docker compose -f deploy/compose/docker-compose.yml up -d --wait postgres-a migrate-a
-//	cd backend && go test -tags integration ./test/integration
-//
-// It runs against a dedicated test database (testdb_test.go), never the dev stack's.
 package integration
 
 import (
@@ -39,7 +32,6 @@ import (
 	"github.com/hikiuzrx/saga/internal/platform/ids"
 )
 
-// testPeers is the PEERS of node-a in the dev stack.
 var testPeers = []config.Peer{
 	{NodeID: "node-b", GRPCAddr: "grpc.node-b.saga:9090", NATSURL: "nats://nats.node-b.saga:4222"},
 	{NodeID: "node-c", GRPCAddr: "grpc.node-c.saga:9090", NATSURL: "nats://nats.node-c.saga:4222"},
@@ -101,7 +93,6 @@ func setup(t *testing.T) *env {
 	return e
 }
 
-// client is a browser: it keeps its cookies.
 type client struct {
 	t *testing.T
 	e *env
@@ -196,7 +187,7 @@ func TestIdentity(t *testing.T) {
 		want(t, st, b, 400, "invalid")
 		st, b = c.do("POST", "/auth/sign-in", map[string]string{"email": "", "password": ""})
 		want(t, st, b, 422, "validation")
-		const locked = "karim.meziane@chu-alger.dz" // nobody else signs in as him
+		const locked = "karim.meziane@chu-alger.dz"
 		for range 5 {
 			c.do("POST", "/auth/sign-in", map[string]string{"email": locked, "password": "nope"})
 		}
@@ -274,7 +265,7 @@ func TestIdentity(t *testing.T) {
 		st, b = n.do("GET", "/dev/second-factor", nil)
 		want(t, st, b, 404, "not_found")
 		st, b = n.do("POST", "/auth/second-factor", map[string]string{"code": "123456"})
-		want(t, st, b, 403, "forbidden") // no TOTP enrolled
+		want(t, st, b, 403, "forbidden")
 		st, b = c.do("POST", "/auth/second-factor", map[string]string{"code": "12"})
 		want(t, st, b, 422, "validation")
 		st, b = c.do("POST", "/auth/second-factor", "{")
@@ -456,7 +447,7 @@ func TestIdentity(t *testing.T) {
 		want(t, st, b, 501, "not_implemented")
 		st, b = c.do("POST", "/dev/reset", nil)
 		want(t, st, b, 204, "")
-		st, b = c.do("GET", "/me", nil) // reset truncates the sessions
+		st, b = c.do("GET", "/me", nil)
 		want(t, st, b, 401, "unauthenticated")
 		c = e.signedIn(t, admin)
 		st, b = c.do("POST", "/auth/sign-out", nil)

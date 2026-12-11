@@ -4,7 +4,6 @@ import { LogoAnimation } from "@/components/brand/loader";
 import { Logo } from "@/components/brand/logo";
 import { useT } from "@/i18n";
 
-/** Split auth layout: brand panel on Ink (dark tokens) and the form on white. */
 export function AuthLayout({ children }: { children: ReactNode }) {
   const t = useT();
   return (

@@ -4,7 +4,6 @@ import { cx } from "@/lib/cx";
 import { Skeleton } from "./feedback";
 import { CountUp } from "./count-up";
 
-/** KPI card (Figma: Stat card): icon tile, label, value and a delta chip. */
 export function StatCard({ icon: I, label, value, chip, footer, loading, className, children }: { icon: Icon; label: string; value?: ReactNode; chip?: ReactNode; footer?: ReactNode; loading?: boolean; className?: string; children?: ReactNode }) {
   return (
     <div className={cx("flex min-w-0 flex-1 flex-col justify-between gap-5 rounded-card border border-border bg-card p-5 shadow-island transition-shadow hover:shadow-modal", className)}>

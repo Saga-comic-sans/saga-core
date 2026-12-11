@@ -1,5 +1,3 @@
-// Command node is a hospital's backend: the HTTP API on /api/v1 and /healthz.
-// `node seed` fills the database with the demo data (SAGA_DEMO=1 only).
 package main
 
 import (
@@ -33,7 +31,7 @@ import (
 )
 
 func main() {
-	// Distroless has no curl/wget: `node healthcheck` is the container probe.
+
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		os.Exit(probe("http://127.0.0.1" + addrPort(os.Getenv("HTTP_ADDR"), ":8080") + "/healthz"))
 	}
@@ -48,7 +46,6 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// pgxpool connects lazily, so the node starts even if Postgres is not up yet.
 	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 	if err != nil {
 		logger.Error("postgres pool", "err", err)
@@ -71,7 +68,6 @@ func main() {
 		return
 	}
 
-	// Keep retrying forever: the local leaf may start after us.
 	nc, err := nats.Connect(cfg.NATSURL,
 		nats.Name("saga-"+cfg.NodeID),
 		nats.RetryOnFailedConnect(true),
@@ -138,8 +134,6 @@ func main() {
 	serve(ctx, logger, cfg.HTTPAddr, mux)
 }
 
-// syncPeers projects NODE_ID and PEERS into the peers table before anything
-// reads it. Postgres may still be starting, so it retries for a while.
 func syncPeers(ctx context.Context, logger *slog.Logger, db *store.Store, cfg config.Node) error {
 	var err error
 	for attempt := 1; attempt <= 30; attempt++ {
@@ -157,7 +151,6 @@ func syncPeers(ctx context.Context, logger *slog.Logger, db *store.Store, cfg co
 	return err
 }
 
-// serve runs srv until ctx is cancelled, then shuts down gracefully.
 func serve(ctx context.Context, logger *slog.Logger, addr string, h http.Handler) {
 	srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
@@ -173,7 +166,6 @@ func serve(ctx context.Context, logger *slog.Logger, addr string, h http.Handler
 	}
 }
 
-// probe GETs url and returns a process exit code (0 healthy, 1 not).
 func probe(url string) int {
 	c := http.Client{Timeout: 3 * time.Second}
 	resp, err := c.Get(url)
@@ -187,7 +179,6 @@ func probe(url string) int {
 	return 0
 }
 
-// addrPort returns the ":port" suffix of addr (or def when addr is empty).
 func addrPort(addr, def string) string {
 	if addr == "" {
 		addr = def

@@ -1,6 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 
-/** Render the assistant's tiny markdown subset: paragraphs, "- " bullets and **bold**. */
 export function RichText({ text }: { text: string }) {
   const blocks: ReactNode[] = [];
   let list: string[] = [];
@@ -23,7 +22,6 @@ function inline(s: string) {
   return s.split(/(\*\*[^*]+\*\*)/g).map((part, i) => (part.startsWith("**") ? <strong key={i} className="font-semibold">{part.slice(2, -2)}</strong> : <Fragment key={i}>{part}</Fragment>));
 }
 
-/** Reveal text progressively, like a streamed answer. Shows everything at once under reduced motion. */
 export function useTypewriter(text: string, active: boolean, onDone?: () => void) {
   const [n, setN] = useState(active ? 0 : text.length);
   useEffect(() => {
@@ -44,7 +42,6 @@ export function useTypewriter(text: string, active: boolean, onDone?: () => void
       });
     }, 16);
     return () => clearInterval(id);
-    // onDone is a fresh closure each render; restarting on it would loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, active]);
   return text.slice(0, n);

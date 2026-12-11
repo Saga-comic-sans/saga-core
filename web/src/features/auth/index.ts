@@ -1,4 +1,3 @@
-// Public API of the auth feature. api/service.ts and api/mappers.ts stay internal.
 export * from "./components";
 export { authKeys } from "./api/keys";
 export { meQueryOptions, useMe, departmentsQueryOptions, useDepartments } from "./api/queries";

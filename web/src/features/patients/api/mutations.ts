@@ -1,12 +1,3 @@
-// Invalidation map. Every write changes the list (rows, counts) and may change an open record.
-// | mutation            | keys                                                         |
-// | useCreatePatient    | patientsKeys.lists()                                         |
-// | useImportPatients   | patientsKeys.lists()                                         |
-// | useUpdatePatient    | patientsKeys.lists(), patientsKeys.records (record of that patient) |
-// | useAddColumn        | patientsKeys.columns(dept), patientsKeys.lists() (new null values) |
-// | useUpdateColumn     | patientsKeys.columns(dept)                                   |
-// | useRemoveColumn     | patientsKeys.columns(dept), patientsKeys.lists()             |
-// | useExportPatients   | none (read only)                                             |
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { isApiError } from "@/shared/api/errors";
@@ -37,7 +28,6 @@ export function useImportPatients() {
       qc.invalidateQueries({ queryKey: patientsKeys.lists() });
       toast.success(`${ps.length} patients imported`, { description: "Saved on this node · they sync to the network on the next cycle" });
     },
-    // 422 names the bad rows; the dialog shows them.
     onError: toastError("Import failed", true),
   });
 }
@@ -95,13 +85,11 @@ export function useRemoveColumn(dept: string) {
   });
 }
 
-/** Columns are an admin or head-of-department change: say so on 403. */
 const columnError = (title: string) => (e: Error) =>
   isApiError(e, 403) && e.code !== "second_factor_required"
     ? toast.error(title, { description: "Only an administrator or the head of this department can change the columns." })
     : toastError(title, true)(e);
 
-/** Export button: the node renders the CSV of the current filters (all pages, custom columns included). */
 export function useExportPatients() {
   return useMutation({
     mutationFn: (query: PatientQuery) => patientsService.exportCsv(query),

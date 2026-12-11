@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { cx } from "@/lib/cx";
 
-/** Keyboard shortcut hint (Board UI kbd). */
 export function Kbd({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <kbd
@@ -24,7 +23,6 @@ const chipTones: Record<ChipTone, string> = {
   outline: "border border-border bg-card text-muted-foreground",
 };
 
-/** Pill label. Green is solid with Ink text; there is no tinted green. */
 export function Chip({ tone = "neutral", icon, children, className }: { tone?: ChipTone; icon?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <span className={cx("inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2.5 text-chip whitespace-nowrap", chipTones[tone], className)}>
@@ -34,7 +32,6 @@ export function Chip({ tone = "neutral", icon, children, className }: { tone?: C
   );
 }
 
-/** Count pill for tabs and nav (Board UI counter). */
 export function Count({ children, active, className }: { children: ReactNode; active?: boolean; className?: string }) {
   return (
     <span
@@ -58,7 +55,6 @@ const dotTones: Record<StatusTone, string> = {
   critical: "bg-alert",
 };
 
-/** Status is a dot plus a label, never colour alone (DESIGN.md §2). */
 export function StatusDot({ tone, children, className, pulse }: { tone: StatusTone; children?: ReactNode; className?: string; pulse?: boolean }) {
   return (
     <span className={cx("inline-flex items-center gap-1.5 whitespace-nowrap text-body", tone === "critical" && "text-alert", className)}>

@@ -1,4 +1,3 @@
-/** Formatting helpers in SAGA's voice: "2 min ago", "2 Dec 2026", 24 h times. */
 const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
 export function ago(iso: string, now = Date.now()) {
@@ -18,7 +17,6 @@ export const dayShort = (iso: string) => new Date(iso).toLocaleDateString("en-GB
 export const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 export const num = (n: number) => n.toLocaleString("en-US");
 
-/** Countdown "08:42" until an ISO time; negative means overdue. */
 export function countdown(iso: string, now = Date.now()) {
   const s = Math.round((new Date(iso).getTime() - now) / 1000);
   const a = Math.abs(s);

@@ -15,7 +15,6 @@ export type NewComment = S["NewComment"];
 export type Staff = S["Staff"];
 export type Hospital = S["Hospital"];
 
-/** `?share=1` opens the share dialog (the patient list's row menu links here). */
 export interface RecordSearch {
   share?: 1;
 }

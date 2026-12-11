@@ -33,7 +33,6 @@ const PANEL = "flex min-h-0 flex-col rounded-card border border-border bg-card s
 const GENERAL = ["How many free beds do we have?", "Is our O− stock low?", "Which patients are critical?", "Which hospitals are offline?"];
 const ABOUT_PATIENT = ["Summarise this patient", "Any allergies?", "Current medications", "Latest vitals"];
 
-/** SAGA Assistant (ports the old AI chat): conversations · chat · sources. */
 function AssistantPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -80,7 +79,6 @@ function AssistantPage() {
       initial.current = true;
       send(search.q);
     }
-    // Only on arrival with ?q= (from the command palette).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

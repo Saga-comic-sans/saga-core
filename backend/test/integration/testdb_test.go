@@ -16,10 +16,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// The integration tests run against a dedicated database, never the dev
-// stack's: by default saga_test on hospital a's Postgres (make up), dropped,
-// recreated and migrated once per test run. SAGA_TEST_DATABASE_URL points them
-// elsewhere; a database named "saga" (the dev stack's) is refused.
 const defaultTestDatabaseURL = "postgres://saga:saga@localhost:5441/saga_test?sslmode=disable"
 
 var (
@@ -28,7 +24,6 @@ var (
 	testDBErr  error
 )
 
-// testDatabaseURL returns the URL of a freshly migrated test database.
 func testDatabaseURL(t *testing.T) string {
 	t.Helper()
 	testDBOnce.Do(func() { testDBURL, testDBErr = prepareTestDatabase(context.Background()) })
@@ -72,7 +67,6 @@ func prepareTestDatabase(ctx context.Context) (string, error) {
 	return raw, nil
 }
 
-// migrate applies the Up section of every goose migration in order.
 func migrate(ctx context.Context, dbURL string) error {
 	files, err := filepath.Glob(filepath.Join("..", "..", "db", "migrations", "*.sql"))
 	if err != nil || len(files) == 0 {

@@ -1,11 +1,6 @@
 import type { Db } from "./db";
 import type { AssistantSource, DepartmentId, Patient } from "./types";
 
-/**
- * The mock assistant. It answers from node-03's own data with plain rules,
- * the way the real one is grounded: every answer cites the rows it used.
- * Text uses a tiny markdown subset: "- " bullets and **bold**.
- */
 export interface Answer {
   text: string;
   sources: AssistantSource[];
@@ -61,7 +56,6 @@ export function answer(db: Db, question: string, ctx: { dept: DepartmentId; pati
   const network = has(q, /network|other hospital|nearest|réseau|elsewhere|transfer/i);
 
   if (has(q, /\bblood\b|sang|o[−-]|o neg|platelet|plasma|transfus/i)) {
-    // The blood bank is hospital-wide; departments without their own stock see Cardiology's.
     const own = db.resources.filter((r) => r.type === "blood" && r.departmentId === dept);
     const rows = own.length ? own : db.resources.filter((r) => r.type === "blood" && r.departmentId === "cardiology");
     const low = rows.filter((r) => r.status === "low");
@@ -154,7 +148,6 @@ export function answer(db: Db, question: string, ctx: { dept: DepartmentId; pati
   };
 }
 
-/** A short thread title from the first question. */
 export function titleFor(q: string) {
   const t = q.trim().replace(/\s+/g, " ").replace(/[?.!]+$/, "");
   const c = t.charAt(0).toUpperCase() + t.slice(1);

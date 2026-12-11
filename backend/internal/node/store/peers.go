@@ -12,10 +12,6 @@ import (
 	"github.com/hikiuzrx/saga/internal/platform/config"
 )
 
-// SyncPeers projects membership into peers at startup, in one transaction:
-// this node's row (is_self, renamed if NODE_ID changed), every peer of PEERS
-// (inserted or given its current addresses), and every other peer marked
-// removed. Rows are never deleted: shares and history point at them.
 func (s *Store) SyncPeers(ctx context.Context, self string, peers []config.Peer, now time.Time) error {
 	return s.InTx(ctx, func(ctx context.Context, tx domain.Tx) error {
 		q := s.Q(tx)

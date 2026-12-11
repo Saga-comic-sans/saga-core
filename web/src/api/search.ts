@@ -12,7 +12,6 @@ export interface SearchHit {
   kind: "patient" | "record" | "hospital" | "resource" | "workflow" | "remote";
 }
 
-/** ⌘K search across this node and the records other hospitals share with it. */
 export function search(q: string, dept: DepartmentId): Promise<SearchHit[]> {
   return respond(() => {
     const s = q.toLowerCase().trim();

@@ -8,7 +8,6 @@ export const settingsKeys = {
   audit: () => [...settingsKeys.all, "audit"] as const,
   auditPage: (page: number) => [...settingsKeys.audit(), "page", page] as const,
   auditVerify: () => [...settingsKeys.audit(), "verify"] as const,
-  // Shared with the auth feature (the shell shows them too) and with patients and record.
   me: sharedKeys.me,
   departments: sharedKeys.departments,
   staff: () => sharedKeys.staff,

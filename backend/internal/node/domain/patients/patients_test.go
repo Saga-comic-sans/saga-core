@@ -14,11 +14,9 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// fakeRepo keeps the module's rows in memory. Methods a test does not need
-// panic through the embedded nil interface.
 type fakeRepo struct {
 	patients.Repo
-	signRace bool // another writer changes the version row between read and sign
+	signRace bool
 	self     patients.Peer
 	peers    map[uuid.UUID]patients.Peer
 	staff    []patients.Person
@@ -248,7 +246,6 @@ func (f *fakeRepo) InsertOutbox(_ context.Context, _ domain.Tx, e patients.Outbo
 	return nil
 }
 
-// fakeTx runs fn and keeps the audit rows only when it commits.
 type fakeTx struct{ audit, pending []domain.AuditEntry }
 
 func (t *fakeTx) InTx(ctx context.Context, fn func(context.Context, domain.Tx) error) error {

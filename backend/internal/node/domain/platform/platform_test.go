@@ -9,7 +9,6 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// chainRepo serves an audit chain from memory.
 type chainRepo struct {
 	platform.Repo
 	rows []platform.AuditRow
@@ -40,7 +39,7 @@ func chain(n int) []platform.AuditRow {
 func TestVerifyChain(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	repo := &chainRepo{rows: chain(1200)} // spans several pages
+	repo := &chainRepo{rows: chain(1200)}
 	if broken, err := platform.VerifyChain(ctx, repo); err != nil || broken != nil {
 		t.Fatalf("intact chain: broken %v, err %v", broken, err)
 	}
@@ -49,7 +48,7 @@ func TestVerifyChain(t *testing.T) {
 		t.Fatalf("tampered target: broken %v, want %v", broken, repo.rows[700].ID)
 	}
 	repo = &chainRepo{rows: chain(5)}
-	repo.rows = append(repo.rows[:2], repo.rows[3:]...) // a deleted row breaks the next link
+	repo.rows = append(repo.rows[:2], repo.rows[3:]...)
 	if broken, _ := platform.VerifyChain(ctx, repo); broken == nil || *broken != repo.rows[2].ID {
 		t.Fatalf("deleted row: broken %v, want %v", broken, repo.rows[2].ID)
 	}

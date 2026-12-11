@@ -64,7 +64,6 @@ function NavItem({ to, label, icon: I, shortcut, badge }: { to: string; label: s
   );
 }
 
-/** The floating glass nav rail (Figma: SAGA/Nav rail). */
 export function NavRail() {
   const t = useT();
   const navigate = useNavigate();

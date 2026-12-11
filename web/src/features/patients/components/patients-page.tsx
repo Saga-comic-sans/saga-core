@@ -22,7 +22,6 @@ import { ImportDialog } from "./import-dialog";
 
 const route = getRouteApi("/_app/patients/");
 
-/** The patient list of the working department. Filters, page and sort live in the URL. */
 export function PatientsPage() {
   const t = useT();
   const { dept } = useDepartment();
@@ -39,7 +38,6 @@ export function PatientsPage() {
   const exportCsv = useExportPatients();
   const data = patients.data;
 
-  // A filter change goes back to page 1 and clears the selection.
   const setFilters = (patch: Partial<PatientsSearch>) => {
     setSelected(new Set());
     navigate({ search: (prev) => ({ ...prev, ...patch, page: undefined }), replace: true });

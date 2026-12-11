@@ -33,7 +33,6 @@ func toHospital(p sqlc.Peer) platform.Hospital {
 	return h
 }
 
-// ListPeers implements platform.Repo.
 func (s *Store) ListPeers(ctx context.Context, tx domain.Tx) ([]platform.Hospital, error) {
 	rows, err := s.Q(tx).ListPeers(ctx)
 	out := make([]platform.Hospital, len(rows))
@@ -43,13 +42,11 @@ func (s *Store) ListPeers(ctx context.Context, tx domain.Tx) ([]platform.Hospita
 	return out, mapErr(err)
 }
 
-// Peer implements platform.Repo.
 func (s *Store) Peer(ctx context.Context, tx domain.Tx, id uuid.UUID) (platform.Hospital, error) {
 	p, err := s.Q(tx).GetPeer(ctx, id)
 	return toHospital(p), mapErr(err)
 }
 
-// NodeSettings implements platform.Repo.
 func (s *Store) NodeSettings(ctx context.Context, tx domain.Tx) (platform.NodeSettings, error) {
 	n, err := s.Q(tx).GetNodeSettings(ctx)
 	return platform.NodeSettings{
@@ -58,7 +55,6 @@ func (s *Store) NodeSettings(ctx context.Context, tx domain.Tx) (platform.NodeSe
 	}, mapErr(err)
 }
 
-// SetNodeSettings implements platform.Repo.
 func (s *Store) SetNodeSettings(ctx context.Context, tx domain.Tx, n platform.NodeSettings, now time.Time) error {
 	return mapErr(s.Q(tx).UpsertNodeSettings(ctx, sqlc.UpsertNodeSettingsParams{
 		HospitalName: n.HospitalName, NodeID: n.Node,
@@ -73,7 +69,6 @@ func toAuditRow(e sqlc.AuditEvent) platform.AuditRow {
 	}
 }
 
-// ListAudit implements platform.Repo.
 func (s *Store) ListAudit(ctx context.Context, tx domain.Tx, limit, offset int) ([]platform.AuditRow, int, error) {
 	q := s.Q(tx)
 	rows, err := q.ListAuditEvents(ctx, sqlc.ListAuditEventsParams{Limit: int32(limit), Offset: int32(offset)})
@@ -88,7 +83,6 @@ func (s *Store) ListAudit(ctx context.Context, tx domain.Tx, limit, offset int) 
 	return out, int(total), mapErr(err)
 }
 
-// AuditChain implements platform.Repo.
 func (s *Store) AuditChain(ctx context.Context, tx domain.Tx, after uuid.UUID, limit int) ([]platform.AuditRow, error) {
 	rows, err := s.Q(tx).AuditChainPage(ctx, sqlc.AuditChainPageParams{After: after, PageSize: int32(limit)})
 	out := make([]platform.AuditRow, len(rows))

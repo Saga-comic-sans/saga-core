@@ -21,7 +21,6 @@ const TYPES: { id: ColumnType; label: string }[] = [
   { id: "checkbox", label: "Checkbox" },
 ];
 
-/** "Add column" popover (Figma: Patients · Add column). Extends the department's patient schema. */
 export function AddColumnButton() {
   const { dept } = useDepartment();
   const add = useAddColumn(dept);

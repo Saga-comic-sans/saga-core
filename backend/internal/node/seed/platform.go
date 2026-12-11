@@ -15,12 +15,11 @@ type hospital struct {
 	id, name, city, wilaya           string
 	lat, lng                         float64
 	status                           string
-	latencyMs, lastSyncMin, syncProg int // 0 latency/progress = none
+	latencyMs, lastSyncMin, syncProg int
 	bedsFree, bedsTotal, oNeg, vents int
 	sharedRes, sharedWf, departments int
 }
 
-// hospitals is web/src/mocks/seed/network.ts.
 var hospitals = []hospital{
 	{"alger", "CHU Alger", "Alger", "Alger", 36.75, 3.06, "local", 0, 0, 0, 12, 64, 8, 3, 5, 7, 7},
 	{"oran", "CHU Oran", "Oran", "Oran", 35.7, -0.63, "online", 42, 1, 0, 18, 88, 12, 4, 9, 3, 9},
@@ -32,15 +31,6 @@ var hospitals = []hospital{
 	{"annaba", "CHU Annaba", "Annaba", "Annaba", 36.9, 7.77, "offline", 0, 184, 0, 0, 58, 0, 0, 0, 2, 7},
 }
 
-// SeedPlatform gives the peers their display profiles and writes this node's
-// settings. Peers themselves come from NODE_ID and PEERS (store.SyncPeers),
-// never from the seed.
-//
-// This node's profile (name, city, coordinates, capacity) is its own data.
-// The profiles of the other nodes are temporary demo data (profile_is_demo),
-// until PD provides the static profile and gRPC the live capacity
-// (docs/adr/005-no-replicas-targeted-sends.md). A peer without a mock
-// hospital keeps its bare row.
 func SeedPlatform(ctx context.Context, q *sqlc.Queries, env *Env, self string) error {
 	byID := map[string]*hospital{}
 	list := append([]hospital(nil), hospitals...)
@@ -49,7 +39,7 @@ func SeedPlatform(ctx context.Context, q *sqlc.Queries, env *Env, self string) e
 	}
 	me := byID[self]
 	if self != "alger" {
-		// This node is always the one marked local.
+
 		alger := byID["alger"]
 		alger.status, alger.latencyMs, alger.lastSyncMin, alger.syncProg = me.status, me.latencyMs, me.lastSyncMin, me.syncProg
 		me.status, me.latencyMs, me.lastSyncMin, me.syncProg = "local", 0, 0, 0
@@ -97,7 +87,6 @@ type auditSeed struct {
 	at                    func(*Env) time.Time
 }
 
-// audit is the audit log of web/src/mocks/seed/insights.ts.
 var audit = []auditSeed{
 	{"Dr. Yacine Haddad", "edited", "Amina Belkacem · Current treatment", func(e *Env) time.Time { return e.minutesAgo(12) }},
 	{"Dr. Nadir Saidi", "commented on", "Amina Belkacem · Clinical notes", func(e *Env) time.Time { return e.minutesAgo(9) }},
@@ -110,8 +99,6 @@ var audit = []auditSeed{
 	{"Walid Mokrani", "changed role of", "Mehdi Khelifi to Resident", func(e *Env) time.Time { return e.daysAgo(6, 10) }},
 }
 
-// SeedAudit writes the mock audit log through the real auditor, so the hash
-// chain verifies. It runs after SeedIdentity: actors are staff.
 func SeedAudit(ctx context.Context, st *store.Store, tx domain.Tx, env *Env) error {
 	byName := map[string]string{}
 	for _, s := range staff {

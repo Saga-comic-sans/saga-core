@@ -1,8 +1,5 @@
 import { cx } from "@/lib/cx";
 
-/** Exact tile geometry of the SAGA mark (Figma: visual identity › SAGA/Mark).
- *  Four 44-unit tiles with 12-unit gaps in a 100-unit square. The gaps draw a
- *  cross; the top-right tile is the local hospital node and is the only green. */
 export const TILES = {
   tl: { x: 0, y: 0, d: "M22,0 H39 A5,5 0 0 1 44,5 V32 A12,12 0 0 1 32,44 H5 A5,5 0 0 1 0,39 V22 A22,22 0 0 1 22,0 Z" },
   tr: { x: 56, y: 0, d: "M5,0 H22 A22,22 0 0 1 44,22 V39 A5,5 0 0 1 39,44 H12 A12,12 0 0 1 0,32 V5 A5,5 0 0 1 5,0 Z" },
@@ -39,7 +36,6 @@ export function Wordmark({ height = 20, className }: { height?: number; classNam
   );
 }
 
-/** Horizontal lockup: mark + wordmark, x-height 55 % of the mark. */
 export function Logo({ height = 28, className }: { height?: number; className?: string }) {
   return (
     <span className={cx("inline-flex items-center", className)} style={{ gap: height * 0.34 }} aria-label="SAGA">

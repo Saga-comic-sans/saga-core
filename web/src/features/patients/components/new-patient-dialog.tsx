@@ -14,12 +14,10 @@ import { useCreatePatient } from "../api/mutations";
 import { BLOOD_TYPES, wardsOf } from "../lib/patients";
 import type { Column } from "../types";
 
-// Fields this form has an input for; any other 422 field is listed under the form.
 const SHOWN = ["firstName", "lastName", "dob", "bed", "reason", "allergies", "cnas", "custom.cnas"];
 
 const customValue = (c: Column, raw: string) => (raw === "" ? null : c.type === "number" && c.id !== "cnas" ? Number(raw) : raw);
 
-/** Admission form. The record is created on this node and synced to the network afterwards. */
 export function NewPatientDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpenChange: (o: boolean) => void }) {
   const { dept } = useDepartment();
   const { data: doctors = [] } = useAttendings();
@@ -32,10 +30,8 @@ export function NewPatientDialog({ isOpen, onOpenChange }: { isOpen: boolean; on
   const [pickedWard, setWard] = useState("");
   const [pickedAttending, setAttending] = useState("");
   const ward = pickedWard || wards[0] || "";
-  // Default to a doctor of this department (the API lists staff by name, all departments).
   const attending = pickedAttending || (doctors.find((d) => d.departmentId === dept) ?? doctors[0])?.id || "";
   const cnasRequired = columns.find((c) => c.id === "cnas")?.required;
-  // Required custom columns get an input; the node answers 422 `custom.<key>` when one is empty.
   const requiredCustom = columns.filter((c) => !c.builtIn && c.required && c.id !== "cnas" && c.type !== "checkbox" && c.type !== "file");
   const fields = isApiError(create.error, 422) ? (create.error.fields ?? {}) : {};
   const err = (k: string) => ({ isInvalid: !!fields[k], errorMessage: fields[k] });

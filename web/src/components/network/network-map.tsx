@@ -6,13 +6,11 @@ import type { Hospital } from "@/mocks/types";
 import countries from "@/mocks/geo/countries.json";
 import wilayas from "@/mocks/geo/wilayas.json";
 
-/** Basemap colours mirror tokens.css (MapLibre paint cannot read CSS variables). */
 const PALETTE = {
   light: { land: "#F8F8F8", border: "#D8D8D8", admin: "#E8EAE9", link: "#707072", green: "#00D084", home: "#FFFFFF" },
   dark: { land: "#1E2028", border: "#2F3032", admin: "#2A2C33", link: "#A3A3A5", green: "#00D084", home: "#23252D" },
 };
 
-/** Offline basemap: Natural Earth countries and wilaya borders shipped with the client. */
 function OfflineBasemap({ children }: { children?: React.ReactNode }) {
   const { resolvedTheme } = useMap();
   const c = PALETTE[resolvedTheme];
@@ -26,7 +24,6 @@ function OfflineBasemap({ children }: { children?: React.ReactNode }) {
           linePaint={{ "line-color": c.border, "line-width": 1 }}
         />
       <MapGeoJSON id="wilayas" data={wilayas as MapGeoJSONData} interactive={false} fillPaint={false} linePaint={{ "line-color": c.admin, "line-width": 0.8 }} />
-      {/* Overlays mount after the basemap so their layers stack on top. */}
       {children}
     </>
   );
@@ -82,7 +79,6 @@ function NodeMarker({ h, selected, onSelect }: { h: Hospital; selected: boolean;
   );
 }
 
-/** Fly to the selected hospital when it changes. */
 function FlyTo({ h }: { h?: Hospital }) {
   const { map, isLoaded } = useMap();
   useEffect(() => {
@@ -91,7 +87,6 @@ function FlyTo({ h }: { h?: Hospital }) {
   return null;
 }
 
-/** The SAGA network on mapcn/MapLibre (Figma: Network map). */
 export function NetworkMap({ hospitals, selected, onSelect, children }: { hospitals: Hospital[]; selected: string; onSelect: (id: string) => void; children?: React.ReactNode }) {
   return (
     <Map

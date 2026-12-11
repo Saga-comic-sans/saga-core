@@ -1,11 +1,3 @@
-// Command mtlssim is a local simulation of the per-node mTLS setup (dev only).
-//
-// It starts every node's grpc identity as a TLS server built with
-// internal/platform/mtls and makes the nodes call each other with the
-// certificates from deploy/pki/pki.sh, showing which handshakes succeed and
-// why the others are rejected. Run from backend/ after `make certs`:
-//
-//	go run ./cmd/mtlssim [-pki ../deploy/pki/out] [node-a node-b node-c ...]
 package main
 
 import (
@@ -29,7 +21,6 @@ func files(node, svc string) (chain, key, root string) {
 	return filepath.Join(d, svc+".chain.crt"), filepath.Join(d, svc+".key"), filepath.Join(out, "root.crt")
 }
 
-// serve starts node's grpc identity as a TLS server that accepts only grpc peers.
 func serve(node string) string {
 	chain, key, root := files(node, "grpc")
 	cfg, err := mtls.ServerConfig(chain, key, root, mtls.WithPeerCheck(mtls.RequireService("grpc")))
@@ -63,7 +54,6 @@ func serve(node string) string {
 	return ln.Addr().String()
 }
 
-// call connects from node/svc to a server, expecting serverName in its cert.
 func call(label, from, svc, addr, serverName string) {
 	defer settle()
 	chain, key, root := files(from, svc)
@@ -87,8 +77,6 @@ func call(label, from, svc, addr, serverName string) {
 	fmt.Printf("  OK   %s: %q (server cert serial %x)\n", label, strings.TrimSpace(line), serial)
 }
 
-// settle lets the server print its side of a failed handshake before the next
-// line, so each rejection shows up under the step that caused it.
 func settle() { time.Sleep(100 * time.Millisecond) }
 
 func main() {

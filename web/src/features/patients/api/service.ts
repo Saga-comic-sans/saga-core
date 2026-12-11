@@ -1,8 +1,6 @@
 import { client } from "@/shared/api/client";
 import type { ColumnPatch, NewColumn, NewPatient, PatientPatch, PatientQuery } from "../types";
 
-// The ONLY file of this feature that calls the API client (guides/frontend/data-layer.md).
-// The client's error middleware throws ApiError on non-2xx, so `data` is set on return.
 const filters = ({ tab, q, ward, attending }: PatientQuery) => ({ tab, q, ward, attending });
 
 export const patientsService = {
@@ -10,7 +8,6 @@ export const patientsService = {
     const { dept, page, pageSize, sort, dir } = query;
     return (await client.GET("/departments/{dept}/patients", { params: { path: { dept }, query: { ...filters(query), page, pageSize, sort, dir } } })).data!;
   },
-  /** The CSV of the current filters (all pages), as the node renders it. */
   exportCsv: async (query: PatientQuery) =>
     (await client.GET("/departments/{dept}/patients.csv", { params: { path: { dept: query.dept }, query: filters(query) }, parseAs: "blob" })).data!,
   create: async (body: NewPatient) => (await client.POST("/patients", { body })).data!,
