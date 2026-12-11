@@ -12,6 +12,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/feedback";
 import { PatientsTable } from "@/components/patients/patients-table";
 import { ColumnsMenu } from "@/components/patients/columns-menu";
+import { NewPatientDialog } from "@/components/patients/new-patient";
 import { useColumns, usePatients, useStaff } from "@/hooks/queries";
 import { useDepartment } from "@/stores/ui";
 import { deptName } from "@/lib/departments";
@@ -30,6 +31,7 @@ const TABS: PatientTab[] = ["all", "admitted", "critical", "observation", "outpa
 function PatientsPage() {
   const { dept } = useDepartment();
   const navigate = useNavigate({ from: "/patients/" });
+  const search = Route.useSearch();
   const [q, setQ] = useState("");
   const [tab, setTab] = useState<PatientTab>("all");
   const [ward, setWard] = useState<string>("");
@@ -143,6 +145,7 @@ function PatientsPage() {
           </div>
         </Card>
       </div>
+      <NewPatientDialog isOpen={!!search.new} onOpenChange={(o) => !o && navigate({ search: {} })} />
     </>
   );
 }
