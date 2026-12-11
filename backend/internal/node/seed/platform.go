@@ -58,11 +58,14 @@ func SeedPlatform(ctx context.Context, q *sqlc.Queries, env *Env, self string) e
 		}
 		h := byID[mock]
 		env.ByMock[mock], env.peerMocks[mock] = p.ID, true
+		if !p.IsSelf {
+			continue
+		}
 		params := sqlc.SetPeerProfileParams{
 			NodeID: p.NodeID, Name: h.name, City: h.city, Wilaya: h.wilaya, Lat: &h.lat, Lng: &h.lng, Status: h.status,
 			BedsFree: int32(h.bedsFree), BedsTotal: int32(h.bedsTotal), ONegUnits: int32(h.oNeg), Ventilators: int32(h.vents),
 			SharedResources: int32(h.sharedRes), SharedWorkflows: int32(h.sharedWf), Departments: int32(h.departments),
-			ProfileIsDemo: !p.IsSelf, UpdatedAt: env.now,
+			UpdatedAt: env.now,
 		}
 		if h.latencyMs > 0 {
 			params.LatencyMs = ptr32(h.latencyMs)
