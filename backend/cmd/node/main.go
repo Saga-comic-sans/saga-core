@@ -7,11 +7,12 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/hikiuzrx/saga/internal/node/api"
 	analyticsapi "github.com/hikiuzrx/saga/internal/node/api/analytics"
@@ -31,6 +32,7 @@ import (
 	"github.com/hikiuzrx/saga/internal/node/domain/platform"
 	"github.com/hikiuzrx/saga/internal/node/domain/resources"
 	"github.com/hikiuzrx/saga/internal/node/domain/search"
+	"github.com/hikiuzrx/saga/internal/node/natsio"
 	"github.com/hikiuzrx/saga/internal/node/outbox"
 	"github.com/hikiuzrx/saga/internal/node/seed"
 	"github.com/hikiuzrx/saga/internal/node/store"
@@ -78,20 +80,24 @@ func main() {
 		return
 	}
 
-	nc, err := nats.Connect(cfg.NATSURL,
-		nats.Name("saga-"+cfg.NodeID),
-		nats.RetryOnFailedConnect(true),
-		nats.MaxReconnects(-1),
-		nats.ReconnectWait(time.Second),
-		nats.ConnectHandler(func(*nats.Conn) { logger.Info("nats connected") }),
-		nats.DisconnectErrHandler(func(_ *nats.Conn, err error) { logger.Warn("nats disconnected", "err", err) }),
-		nats.ReconnectHandler(func(*nats.Conn) { logger.Info("nats reconnected") }),
-	)
+	tlsFiles := natsio.TLSFiles{Cert: cfg.TLSCertFile, Key: cfg.TLSKeyFile, Root: cfg.TLSRootFile}
+	nc, err := natsio.Connect(cfg.NATSURL, tlsFiles, "saga-"+cfg.NodeID, logger)
 	if err != nil {
 		logger.Error("nats connect", "err", err)
 		os.Exit(1)
 	}
 	defer nc.Close()
+	js, err := jetstream.New(nc)
+	if err != nil {
+		logger.Error("jetstream", "err", err)
+		os.Exit(1)
+	}
+	peerIDs := make([]string, len(cfg.Peers))
+	for i, p := range cfg.Peers {
+		peerIDs[i] = p.NodeID
+	}
+	var background sync.WaitGroup
+	background.Go(func() { natsio.SetupUntilDone(ctx, js, cfg.NodeID, peerIDs, logger) })
 
 	clock := domain.SystemClock{}
 	hlcClock, err := outbox.SeedClock(ctx, pool, time.Now)
@@ -100,6 +106,23 @@ func main() {
 		os.Exit(1)
 	}
 	emitter := outbox.NewEmitter(cfg.NodeID, hlcClock, ids.UUIDv7{}, time.Now, outbox.DefaultRegistry)
+
+	relay := outbox.NewRelay(pool, natsio.Publisher{JS: js}, logger, outbox.RelayConfig{Origin: cfg.NodeID})
+	background.Go(func() {
+		if err := relay.Run(ctx); err != nil {
+			logger.Error("relay stopped", "err", err)
+		}
+	})
+	handlers := natsio.Handlers{outbox.TypePing: natsio.PingHandler(logger)}
+	consumers := make([]*natsio.PeerConsumer, len(cfg.Peers))
+	for i, p := range cfg.Peers {
+		consumers[i] = natsio.NewPeerConsumer(natsio.ConsumerConfig{
+			Self: cfg.NodeID, Peer: p.NodeID, URL: p.NATSURL, TLS: tlsFiles, DB: pool, Clock: hlcClock,
+			Handlers: handlers, DeadLetters: natsio.PgDeadLetters{DB: pool}, Logger: logger,
+		})
+		c := consumers[i]
+		background.Go(func() { c.Run(ctx) })
+	}
 	health := func(ctx context.Context) error {
 		if err := pool.Ping(ctx); err != nil {
 			return err
@@ -144,11 +167,6 @@ func main() {
 		if err := pool.Ping(hctx); err != nil {
 			dbStatus = err.Error()
 		}
-		natsStatus := "ok"
-		if !nc.IsConnected() {
-			natsStatus = nc.Status().String()
-		}
-
 		var outboxStatus any
 		if st, err := outbox.ReadStats(hctx, pool, time.Now()); err != nil {
 			outboxStatus = map[string]string{"error": "unavailable"}
@@ -156,8 +174,10 @@ func main() {
 			outboxStatus = st
 		}
 
+		natsStatus := natsio.ReadStatus(hctx, nc, js, cfg.NodeID, consumers)
+
 		code, status := http.StatusOK, "ok"
-		if dbStatus != "ok" || natsStatus != "ok" {
+		if dbStatus != "ok" || !natsStatus.OK() {
 			code, status = http.StatusServiceUnavailable, "degraded"
 		}
 		json.Write(w, code, map[string]any{
@@ -170,6 +190,17 @@ func main() {
 	})
 
 	serve(ctx, logger, cfg.HTTPAddr, mux)
+	waitFor(&background, 20*time.Second, logger)
+}
+
+func waitFor(wg *sync.WaitGroup, limit time.Duration, logger *slog.Logger) {
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(limit):
+		logger.Warn("shutdown: background work still running after", "limit", limit)
+	}
 }
 
 func syncPeers(ctx context.Context, logger *slog.Logger, db *store.Store, cfg config.Node) error {

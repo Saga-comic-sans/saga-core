@@ -62,7 +62,7 @@ func TestParsePeers(t *testing.T) {
 }
 
 func TestLoadNode(t *testing.T) {
-	base := map[string]string{"DATABASE_URL": "postgres://x", "NATS_URL": "nats://x:4222"}
+	base := map[string]string{"DATABASE_URL": "postgres://x", "NATS_URL": "nats://x:4222", "TLS_CERT_FILE": "c", "TLS_KEY_FILE": "k", "TLS_ROOT_FILE": "r"}
 	tests := []struct {
 		name    string
 		env     map[string]string
@@ -75,7 +75,7 @@ func TestLoadNode(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			for _, k := range []string{"NODE_ID", "PEERS", "DATABASE_URL", "NATS_URL"} {
+			for _, k := range []string{"NODE_ID", "PEERS", "DATABASE_URL", "NATS_URL", "TLS_CERT_FILE", "TLS_KEY_FILE", "TLS_ROOT_FILE"} {
 				t.Setenv(k, "")
 			}
 			for k, v := range base {

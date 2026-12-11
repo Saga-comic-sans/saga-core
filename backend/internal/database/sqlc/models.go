@@ -73,6 +73,17 @@ type Credential struct {
 	PasswordSetAt time.Time
 }
 
+type DeadLetter struct {
+	ID         uuid.UUID
+	OriginNode string
+	Subject    string
+	StreamSeq  int64
+	Deliveries int32
+	Reason     string
+	Data       []byte
+	FailedAt   time.Time
+}
+
 type Department struct {
 	ID        string
 	Name      string
