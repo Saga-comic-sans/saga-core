@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -13,9 +14,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go/jetstream"
+	"github.com/tmc/langchaingo/llms/openai"
 
 	"github.com/hikiuzrx/saga/internal/node/api"
 	analyticsapi "github.com/hikiuzrx/saga/internal/node/api/analytics"
+	assistantapi "github.com/hikiuzrx/saga/internal/node/api/assistant"
 	eventsapi "github.com/hikiuzrx/saga/internal/node/api/events"
 	identityapi "github.com/hikiuzrx/saga/internal/node/api/identity"
 	notificationsapi "github.com/hikiuzrx/saga/internal/node/api/notifications"
@@ -26,6 +29,7 @@ import (
 	searchapi "github.com/hikiuzrx/saga/internal/node/api/search"
 	"github.com/hikiuzrx/saga/internal/node/domain"
 	"github.com/hikiuzrx/saga/internal/node/domain/analytics"
+	"github.com/hikiuzrx/saga/internal/node/domain/assistant"
 	"github.com/hikiuzrx/saga/internal/node/domain/identity"
 	"github.com/hikiuzrx/saga/internal/node/domain/notifications"
 	"github.com/hikiuzrx/saga/internal/node/domain/patients"
@@ -139,6 +143,11 @@ func main() {
 		DevEndpoints: cfg.DevEndpoints,
 		Events:       store.NewEvents(emitter),
 	})
+	asstSvc, err := assistantService(cfg, db, clock, logger)
+	if err != nil {
+		logger.Error("assistant", "err", err)
+		os.Exit(1)
+	}
 
 	listener := store.NewListener(pool, logger)
 	go listener.Run(ctx)
@@ -150,7 +159,8 @@ func main() {
 	searchSvc := search.NewService(db, db.SearchRepo(), db, clock, ids.UUIDv7{})
 	analyticsSvc := analytics.NewService(db.AnalyticsRepo(), clock)
 	server := &api.Server{
-		Identity: identityapi.New(idSvc, clock), Platform: platformapi.New(platSvc, clock, health),
+		Assistant: assistantapi.New(asstSvc),
+		Identity:  identityapi.New(idSvc, clock), Platform: platformapi.New(platSvc, clock, health),
 		Patients: patientsapi.New(patSvc), Records: recordsapi.New(patSvc),
 		Resources: resourcesapi.New(resSvc), Notifications: notificationsapi.New(notifySvc),
 		Events:  eventsapi.New(listener, 0),
@@ -218,6 +228,29 @@ func syncPeers(ctx context.Context, logger *slog.Logger, db *store.Store, cfg co
 		}
 	}
 	return err
+}
+
+// assistantService wires the assistant module. Without GRID_API_KEY the
+// assistant has no language model and answers that it is off.
+func assistantService(cfg config.Node, db *store.Store, clock domain.Clock, logger *slog.Logger) (*assistant.Service, error) {
+	var agent *assistant.Agent
+	if cfg.GridAPIKey != "" {
+		model, err := openai.New(
+			openai.WithToken(cfg.GridAPIKey),
+			openai.WithBaseURL(cfg.GridBaseURL),
+			openai.WithModel(cfg.GridModel),
+		)
+		if err != nil {
+			return nil, fmt.Errorf("grid model: %w", err)
+		}
+		if agent, err = assistant.NewAgent(model, func() string { return ids.UUIDv7{}.New().String() }); err != nil {
+			return nil, err
+		}
+		logger.Info("assistant model", "base_url", cfg.GridBaseURL, "model", cfg.GridModel)
+	} else {
+		logger.Warn("assistant model off: GRID_API_KEY is not set")
+	}
+	return assistant.NewService(db, db, db, clock, ids.UUIDv7{}, agent, assistant.Config{Timeout: cfg.AssistantTimeout}), nil
 }
 
 func serve(ctx context.Context, logger *slog.Logger, addr string, h http.Handler) {

@@ -23,16 +23,27 @@ type Querier interface {
 	AnalyticsStay(ctx context.Context, arg AnalyticsStayParams) ([]AnalyticsStayRow, error)
 	AnalyticsWards(ctx context.Context, dept string) ([]AnalyticsWardsRow, error)
 	AnalyticsWindow(ctx context.Context, arg AnalyticsWindowParams) (AnalyticsWindowRow, error)
+	// Current patients per department and status (one hospital: a few hundred rows at most).
+	AssistantCensus(ctx context.Context) ([]AssistantCensusRow, error)
+	AssistantGetPatient(ctx context.Context, id uuid.UUID) (AssistantGetPatientRow, error)
+	AssistantListMedications(ctx context.Context, patientID uuid.UUID) ([]Medication, error)
+	AssistantListPatientsByStatus(ctx context.Context, arg AssistantListPatientsByStatusParams) ([]AssistantListPatientsByStatusRow, error)
+	AssistantListVitals(ctx context.Context, arg AssistantListVitalsParams) ([]Vital, error)
+	// ---------------------------------------------------------------- retrieval (read-only)
+	// MRN or national id exact, or first / last name prefix. query is escaped for LIKE by the caller.
+	AssistantSearchPatients(ctx context.Context, arg AssistantSearchPatientsParams) ([]AssistantSearchPatientsRow, error)
 	AuditChainPage(ctx context.Context, arg AuditChainPageParams) ([]AuditEvent, error)
 	CloseLoan(ctx context.Context, arg CloseLoanParams) error
 	ColumnKeyTaken(ctx context.Context, arg ColumnKeyTakenParams) (bool, error)
 	CountAuditEvents(ctx context.Context) (int64, error)
 	CountPatientsByStatus(ctx context.Context, arg CountPatientsByStatusParams) ([]CountPatientsByStatusRow, error)
+	DeleteAssistantThread(ctx context.Context, arg DeleteAssistantThreadParams) (int64, error)
 	DeleteColumn(ctx context.Context, arg DeleteColumnParams) error
 	DeleteInboxOlderThan(ctx context.Context, arg DeleteInboxOlderThanParams) (int64, error)
 	DeletePublishedOutboxOlderThan(ctx context.Context, arg DeletePublishedOutboxOlderThanParams) (int64, error)
 	DepartmentExists(ctx context.Context, id string) (bool, error)
 	ExtendSession(ctx context.Context, arg ExtendSessionParams) error
+	GetAssistantThread(ctx context.Context, arg GetAssistantThreadParams) (AssistantThread, error)
 	GetColumn(ctx context.Context, arg GetColumnParams) (PatientColumn, error)
 	GetComment(ctx context.Context, arg GetCommentParams) (Comment, error)
 	GetCredentials(ctx context.Context, staffID uuid.UUID) (Credential, error)
@@ -55,6 +66,8 @@ type Querier interface {
 	GetStaff(ctx context.Context, id uuid.UUID) (GetStaffRow, error)
 	GetStaffByEmail(ctx context.Context, email string) (GetStaffByEmailRow, error)
 	InsertAccessRequest(ctx context.Context, arg InsertAccessRequestParams) error
+	InsertAssistantMessage(ctx context.Context, arg InsertAssistantMessageParams) error
+	InsertAssistantThread(ctx context.Context, arg InsertAssistantThreadParams) error
 	InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) error
 	InsertColumn(ctx context.Context, arg InsertColumnParams) error
 	InsertComment(ctx context.Context, arg InsertCommentParams) error
@@ -85,6 +98,12 @@ type Querier interface {
 	ListActiveMedications(ctx context.Context, patientID uuid.UUID) ([]Medication, error)
 	ListActiveSessions(ctx context.Context, arg ListActiveSessionsParams) ([]Session, error)
 	ListActiveShares(ctx context.Context, arg ListActiveSharesParams) ([]Share, error)
+	ListAssistantMessages(ctx context.Context, threadID uuid.UUID) ([]AssistantMessage, error)
+	// Assistant module: the signed-in member's threads and messages, and the
+	// read-only retrieval queries behind the agent's tools. Every list is bounded.
+	// Query names carry the Assistant prefix so they never clash with the
+	// patients and records modules.
+	ListAssistantThreads(ctx context.Context, staffID uuid.UUID) ([]AssistantThread, error)
 	ListAttendings(ctx context.Context, departmentID string) ([]ListAttendingsRow, error)
 	ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]AuditEvent, error)
 	ListColumns(ctx context.Context, departmentID string) ([]PatientColumn, error)
@@ -123,6 +142,7 @@ type Querier interface {
 	PublishEvent(ctx context.Context, payload string) error
 	RecountSelfCapacity(ctx context.Context, updatedAt time.Time) error
 	RemoveStaff(ctx context.Context, arg RemoveStaffParams) error
+	RenameAssistantThread(ctx context.Context, arg RenameAssistantThreadParams) (int64, error)
 	RenameSelfPeer(ctx context.Context, arg RenameSelfPeerParams) (int64, error)
 	ResolveOutboxTargets(ctx context.Context, nodeIds []string) ([]ResolveOutboxTargetsRow, error)
 	ResourceCodeTaken(ctx context.Context, code string) (bool, error)
@@ -141,6 +161,7 @@ type Querier interface {
 	SignRecordVersion(ctx context.Context, arg SignRecordVersionParams) (int64, error)
 	StaffEmailTaken(ctx context.Context, arg StaffEmailTakenParams) (bool, error)
 	StopMedication(ctx context.Context, arg StopMedicationParams) error
+	TouchAssistantThread(ctx context.Context, arg TouchAssistantThreadParams) error
 	TouchPatient(ctx context.Context, arg TouchPatientParams) error
 	TouchSecondFactor(ctx context.Context, arg TouchSecondFactorParams) error
 	TouchStaff(ctx context.Context, arg TouchStaffParams) error

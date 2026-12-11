@@ -1,0 +1,37 @@
+{{define "body"}}
+<style>
+.gallery { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.shot { display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; background: none; text-align: start; border-radius: 12px; }
+.shot img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); background: #0b0c10; }
+.shot:hover img { border-color: var(--faint-foreground); }
+.lightbox { position: fixed; inset: 0; background: rgb(11 12 16 / .88); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; cursor: zoom-out; z-index: 10; }
+.lightbox img { max-width: 100%; max-height: 80vh; border-radius: 10px; }
+.lightbox span { color: #f8f8f8; font-size: 13px; }
+</style>
+<section class="card" aria-label="Imaging">
+  <div class="head">
+    <div>
+      <p class="title">Imaging</p>
+      <div class="meta">{{.Patient.FirstName}} {{.Patient.LastName}} · {{.Age}} {{.Patient.Sex}} · MRN <span class="mono">{{.Patient.MRN}}</span> · {{len .Images}} images</div>
+    </div>
+    {{if .Placeholder}}<span class="chip watch" title="Real images come from the patient's files later">Placeholder images</span>{{end}}
+  </div>
+  {{if not .Images}}
+    <p class="faint">No images of this kind for this patient.</p>
+  {{else}}
+  <div class="gallery">
+    {{range .Images}}
+    <button type="button" class="shot" data-saga-zoom data-caption="{{.Caption}} · {{date .TakenAt}}" aria-label="Open {{.Caption}}">
+      <img src="{{.Src}}" alt="{{.Caption}}">
+      <span>{{.Caption}}</span>
+      <span class="faint">{{.Modality}} · {{date .TakenAt}}</span>
+    </button>
+    {{end}}
+  </div>
+  {{end}}
+</section>
+<div class="lightbox" data-saga-lightbox hidden tabindex="-1" role="dialog" aria-label="Image">
+  <img alt="">
+  <span data-saga-caption></span>
+</div>
+{{end}}

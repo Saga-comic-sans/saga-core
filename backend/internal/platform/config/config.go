@@ -29,6 +29,11 @@ type Node struct {
 	DevEndpoints bool
 	SessionTTL   time.Duration
 	FilesDir     string
+
+	GridAPIKey       string
+	GridBaseURL      string
+	GridModel        string
+	AssistantTimeout time.Duration
 }
 
 type Peer struct {
@@ -52,6 +57,11 @@ func LoadNode() (Node, error) {
 		DevEndpoints: r.Bool("DEV_ENDPOINTS", false),
 		SessionTTL:   r.Duration("SESSION_TTL", 12*time.Hour),
 		FilesDir:     r.String("FILES_DIR", "./.data/files"),
+
+		GridAPIKey:       r.String("GRID_API_KEY", ""),
+		GridBaseURL:      r.String("GRID_BASE_URL", "https://app.ai-grid.io/v1"),
+		GridModel:        r.String("GRID_MODEL", "Qwen/Qwen3.8-27B"),
+		AssistantTimeout: r.Duration("ASSISTANT_TIMEOUT", 90*time.Second),
 	}
 	peers := r.String("PEERS", "")
 	if err := r.Err(); err != nil {

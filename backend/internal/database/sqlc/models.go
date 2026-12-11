@@ -23,12 +23,13 @@ type AccessRequest struct {
 }
 
 type AssistantMessage struct {
-	ID       uuid.UUID
-	ThreadID uuid.UUID
-	Role     string
-	Text     string
-	Sources  []byte
-	At       time.Time
+	ID         uuid.UUID
+	ThreadID   uuid.UUID
+	Role       string
+	Text       string
+	Sources    []byte
+	At         time.Time
+	Components []byte
 }
 
 type AssistantThread struct {

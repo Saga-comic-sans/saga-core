@@ -159,7 +159,7 @@ A background job escalates runs past `due_at` (`escalated`, notification to `esc
 |---|---|---|---|
 | GET | `/api/v1/assistant/threads` | `listThreads` | Current user's |
 | GET | `/api/v1/assistant/threads/{id}` | `getThread` | |
-| POST | `/api/v1/assistant/ask` | `ask` | `{question, threadId?, patientId?, dept}` → `AssistantThread`. Answers from node data only (port `mocks/assistant-engine.ts` first); audit when patients are cited |
+| POST | `/api/v1/assistant/ask` | `ask` | `{question, threadId?, patientId?, dept}` → `AssistantThread`. Answers from node data only, through the agent's retrieval tools (fixed sqlc queries); answers may carry `components` (HTML shown in a sandboxed iframe); audit when patients are cited |
 | PATCH | `/api/v1/assistant/threads/{id}` | `renameThread` | `{title}` |
 | DELETE | `/api/v1/assistant/threads/{id}` | `deleteThread` | |
 

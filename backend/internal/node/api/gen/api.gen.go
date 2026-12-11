@@ -959,13 +959,27 @@ type AskRequest struct {
 	ThreadId  *string `json:"threadId,omitempty"`
 }
 
+// AssistantComponent One UI component of an answer: a self-contained HTML document rendered by the node (inline styles and scripts, no network access). The web app shows it in a sandboxed iframe; the component talks to the page only through postMessage (`saga:resize`, `saga:submit`). New types are added on the node without a spec change.
+type AssistantComponent struct {
+	// Html Full HTML document for the iframe's srcdoc.
+	Html  string `json:"html"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+
+	// Type Component type, e.g. patient_form, vitals_analysis, patient_images.
+	Type string `json:"type"`
+}
+
 // AssistantMessage defines model for AssistantMessage.
 type AssistantMessage struct {
-	At      time.Time            `json:"at"`
-	Id      string               `json:"id"`
-	Role    AssistantMessageRole `json:"role"`
-	Sources *[]AssistantSource   `json:"sources,omitempty"`
-	Text    string               `json:"text"`
+	At time.Time `json:"at"`
+
+	// Components UI components the answer shows below its text (assistant messages only).
+	Components *[]AssistantComponent `json:"components,omitempty"`
+	Id         string                `json:"id"`
+	Role       AssistantMessageRole  `json:"role"`
+	Sources    *[]AssistantSource    `json:"sources,omitempty"`
+	Text       string                `json:"text"`
 }
 
 // AssistantMessageRole defines model for AssistantMessage.Role.
