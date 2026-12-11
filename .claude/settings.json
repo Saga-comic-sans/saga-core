@@ -14,16 +14,16 @@
       "Bash(gh pr diff:*)",
       "Bash(gh pr checks:*)",
       "Bash(make check)",
-      "Bash(make check-*)",
+      "Bash(make check-ai)",
+      "Bash(make check-arch)",
       "Bash(make fmt-check)",
       "Bash(make web-check)",
       "Bash(make test)",
-      "Bash(make new-feature NAME=*)",
       "Bash(go vet ./...)",
       "Bash(go test ./...)",
       "Bash(go build ./...)",
-      "Bash(gofmt -l *)",
-      "Bash(node scripts/check-ai-environment.mjs*)"
+      "Bash(gofmt -l .)",
+      "Bash(node scripts/check-ai-environment.mjs)"
     ],
     "deny": [
       "Read(./.env)",

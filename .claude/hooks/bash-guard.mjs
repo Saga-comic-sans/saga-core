@@ -2,7 +2,7 @@
 // deny = a rule says never; ask = allowed only with the owner's yes. Lists live in protected.mjs.
 // Self-test: node .claude/hooks/bash-guard.mjs --test  (run by check:ai)
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { globSync, readFileSync } from 'node:fs'
 import { basename, isAbsolute, resolve } from 'node:path'
 
 import { repoPath } from './paths.mjs'
@@ -202,16 +202,39 @@ function gitDecision(words, branch) {
 }
 
 const ENV_IN_TEXT = /(^|[\s/'"=:(<>|;&`{,])\.env(?!\.example\b)(?![\w-])(\.[\w-]+)?/
-const globMatchesSecret = (word) => {
-  if (!/[*?[]/.test(word)) return false
+/** Shell glob -> anchored RegExp: `*`, `?`, `[...]` / `[!...]` classes, `{a,b}` braces; everything else literal. */
+function globToRegExp(glob) {
+  let out = ''
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i]
+    if (c === '*') out += '[^/]*'
+    else if (c === '?') out += '[^/]'
+    else if (c === '[' && glob.indexOf(']', i + 2) > 0) {
+      const close = glob.indexOf(']', i + 2)
+      const body = glob.slice(i + 1, close).replace(/^!/, '^').replace(/[\\\]]/g, '\\$&')
+      out += `[${body}]`
+      i = close
+    } else if (c === '{' && glob.indexOf('}', i) > 0) {
+      const close = glob.indexOf('}', i)
+      out += `(?:${glob.slice(i + 1, close).split(',').map((p) => globToRegExp(p).source.slice(1, -1)).join('|')})`
+      i = close
+    } else out += c.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
+  }
+  return new RegExp(`^${out}$`)
+}
+const SECRET_NAMES = ['.env', '.env.local', '.env.production', '.env.development', '.env.test', '.env.testing', '.env.staging']
+/** A glob word that can expand to a secret: by name (even if absent) or by what it matches on disk. */
+const globMatchesSecret = (word, at) => {
+  if (!/[*?[{]/.test(word)) return false
   const base = word.split('/').at(-1) ?? word
-  const re = new RegExp(
-    `^${base
-      .replace(/[.+^${}()|\\]/g, '\\$&')
-      .replace(/\*/g, '.*')
-      .replace(/\?/g, '.')}$`,
-  )
-  return ['.env', '.env.local', '.env.production', '.env.testing'].some((name) => re.test(name))
+  if (SECRET_NAMES.some((name) => globToRegExp(base).test(name))) return true
+  const rel = word.replace(/^\.\//, '')
+  if (globToRegExp(rel).test('deploy/pki/out/x') || globToRegExp(rel).test('deploy/pki/out/ca.key')) return true
+  try {
+    return globSync(word, { cwd: projectDir }).some((f) => matchesPath(SECRET, at(f)))
+  } catch {
+    return true // cannot tell: fail closed
+  }
 }
 
 const INTERPRETERS = new Set(['node', 'python', 'python3', 'perl', 'ruby', 'php'])
@@ -248,6 +271,11 @@ export function decide(command, branch = currentBranch()) {
       'deny',
       'A .env file holds secrets: never read, print, copy or write it from an AI session. Use .env.example.',
     ]
+  // code fed to an interpreter through a heredoc or a pipe is scanned like `-c` code
+  const fedCode = []
+  for (const m of command.matchAll(/(?:^|[\s;&|(])(?:node|python3?|perl|ruby|php)\b[^\n]*?<<-?\s*['"]?([\w-]+)['"]?[^\n]*\n([\s\S]*?)(?:\n[\t ]*\1(?=\n|$)|$)/g))
+    fedCode.push(m[2])
+  if (/\|\s*(?:sudo\s+)?(?:node|python3?|perl|ruby|php)(?:\s+-)?\s*(?:$|[;&|)\n])/.test(command)) fedCode.push(command)
   let ask = null
   let cwd = projectDir // `cd` is followed so `cd .githooks && echo x > p` is seen as a write to .githooks/p
   const at = (raw) => toRel(isAbsolute(raw) ? raw : resolve(cwd, raw))
@@ -258,7 +286,7 @@ export function decide(command, branch = currentBranch()) {
     if (head === 'cd' || head === 'pushd') cwd = plain[1] && plain[1].w !== '-' ? resolve(cwd, plain[1].w) : cwd
 
     for (const raw of all) {
-      if (globMatchesSecret(raw))
+      if (globMatchesSecret(raw, at))
         return ['deny', `${raw} can expand to a .env file (secrets). Name the files you need explicitly.`]
       if (matchesPath(SECRET, at(raw)))
         return [
@@ -311,6 +339,7 @@ export function decide(command, branch = currentBranch()) {
         })
     })
     // code given to python/node/perl/...: any protected path it names is refused, read or write (use the Read tool)
+    if (fedCode.length) code.push(...fedCode.splice(0))
     for (const token of code.join(' ').match(/[^\s'"`()[\],;={}:]+/g) ?? []) {
       const rel = at(token)
       const rule = PROTECTED.find(([p]) => matchesPath(p, rel))
@@ -441,9 +470,13 @@ if (process.argv.includes('--test')) {
   }
   if (!process.argv.includes('--quiet')) console.log('bash-guard self-test passed')
 } else {
-  const input = JSON.parse(readFileSync(0, 'utf8'))
-  const command = input.tool_input?.command
-  const result = command ? decide(command) : null
+  let result
+  try {
+    const command = JSON.parse(readFileSync(0, 'utf8')).tool_input?.command
+    result = command ? decide(command) : null
+  } catch (error) {
+    result = ['deny', `bash-guard could not check this command (${error.message}); refusing it. Simplify the command.`]
+  }
   if (result) {
     process.stdout.write(
       JSON.stringify({

@@ -68,8 +68,8 @@ hooks: ## Enable the git hooks (pre-commit, commit-msg) for this clone
 	git config core.hooksPath .githooks
 
 new-feature: ## Create a web feature, e.g. NAME=patients
-	@test -n "$(NAME)" || (echo "usage: make new-feature NAME=<kebab-name>"; exit 1)
-	node web/scripts/new-feature.mjs $(NAME)
+	@printf '%s' "$$NAME" | grep -Eqx '[a-z][a-z0-9-]*' || { echo "usage: make new-feature NAME=<kebab-name>"; exit 1; }
+	node web/scripts/new-feature.mjs "$$NAME"
 
 ## ---------------------------------------------------------------- build/run
 certs: ## Generate DEV-ONLY mTLS certs into deploy/pki/out (idempotent)

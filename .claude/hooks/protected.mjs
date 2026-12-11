@@ -237,4 +237,12 @@ export const CASES = [
   ['gh api repos/o/r/pulls/3/merge -X PUT', 'deny'],
   ['cat {.env,x}', 'deny'],
   ['cat $(echo .en)v', 'deny'],
+  ['ls [', null],
+  ['cat .[e]nv', 'deny'],
+  ['cat {.e,}nv', 'deny'],
+  ['cat deploy/pki/o*/ca.key', 'deny'],
+  ["python3 <<'EOF'\nopen('web/src/routeTree.gen.ts','w').write('x')\nEOF", 'deny'],
+  ["echo \"open('.githooks/pre-commit','w')\" | python3", 'deny'],
+  ["python3 <<'EOF'\nprint(1)\nEOF", null],
+  ['node scripts/check-ai-environment.mjs', null],
 ]
