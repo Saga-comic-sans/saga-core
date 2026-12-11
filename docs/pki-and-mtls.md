@@ -167,21 +167,76 @@ certificate needs to be reissued. Node removal is described in
 
 ## Development
 
-`deploy/pki/pki.sh` builds the hierarchy locally, one node at a time, in
-`deploy/pki/out/` (gitignored). Dev keys must never be used outside local
-development.
+`deploy/pki/pki.sh` builds the hierarchy one node at a time. Its commands are
+split by the machine they run on. Each side reads and writes only its own
+directory, plus the files passed to it explicitly.
 
-| Command | Make target | Does |
-|---|---|---|
-| `pki.sh init-root` | `make certs` (when missing) | Root key in `out/offline/root.key`, `out/root.crt` (10 years, `pathlen:1`) |
-| `pki.sh new-node <node>` | `make certs`, `make certs-node NODE=<node>` | Intermediate for `<node>` (5 years, `pathlen:0`, permitted `DNS:<node>.saga`), and the age backup key pair when `age` is installed |
-| `pki.sh issue <node>` | `make certs`, `make certs-node` | `grpc`, `nats`, `pd`, `backup` certs (30 days) with `DNS:<svc>.<node>.saga` and `URI:spiffe://saga/<node>/<svc>`, chain files, `openssl verify` of each |
-| `pki.sh renew <node>` | `make certs-renew` | New service certs, same intermediate |
-| `pki.sh list` | `make certs-list` | Expiry of the root, each intermediate and each service cert |
+- **Node side:** `--node-dir`, default `deploy/pki/out/`.
+- **Offline side:** `--offline-dir`, default `deploy/pki/out/offline/`.
 
-`out/offline/` stands in for the offline machine and is never mounted into a
-container. Admitting a node signs only that node's intermediate; existing
-nodes are untouched.
+In development both directories are on one machine and are gitignored. Dev
+keys must never be used outside local development.
+
+| Side | Command | Make target | Does |
+|---|---|---|---|
+| offline | `init-root` | `make certs` (when missing) | Root key and `root.crt` in the offline dir (10 years, `pathlen:1`); in dev also copies `root.crt` to the node dir |
+| node | `node-csr <node>` | | Intermediate key `<node>/ca.key` (stays on the node) and `<node>/ca.csr`; prints the CSR fingerprint |
+| offline | `sign-node <node> <ca.csr>` | | Checks the CSR's signature and subject (`CN=<node> CA`), asks to confirm its fingerprint (`--yes` skips), signs it (5 years, `pathlen:0`, permitted `DNS:<node>.saga`), generates the age backup key pair (private key stays offline), writes `<node>-admission.tar` and logs the node in `issued.json`; refuses a node it already signed unless `--force` |
+| offline | `offline-list` | | Nodes signed by this root, with fingerprint and expiry |
+| node | `node-install <node> <bundle>` | | Accepts only `ca.crt`, `root.crt`, `backup.pub` and `manifest.json`. Refuses unless all of these hold: `ca.crt` matches the local `ca.key`, chains to the bundled root, has subject `CN=<node> CA`, `pathlen:0`, exactly the constraint `DNS:<node>.saga`, and matches the manifest; the manifest names this node; the root is the one already installed. Then installs it |
+| node | `issue <node>` | `make certs`, `make certs-node` | `grpc`, `nats`, `pd`, `backup` certs (30 days) with `DNS:<svc>.<node>.saga` and `URI:spiffe://saga/<node>/<svc>`, chain files, `openssl verify` of each |
+| node | `renew <node>` | `make certs-renew` | New service certs, same intermediate |
+| node | `list` | `make certs-list` | Expiry of the root, each intermediate and each service cert |
+| dev | `new-node <node>` | `make certs`, `make certs-node NODE=<node>` | `node-csr`, then `sign-node --yes`, then `node-install`, on one machine |
+
+The admission bundle holds only public files:
+
+- `ca.crt`, the signed intermediate;
+- `root.crt`;
+- `backup.pub`, the age public key, when age is installed;
+- `manifest.json`: node id, CA and CSR fingerprints, validity, `issued_at`,
+  and whether a backup key was made.
+
+Admitting a node signs only that node's intermediate; existing nodes are
+untouched. `deploy/pki/pki_test.sh` (`make certs-test`) runs the two-machine
+flow in temporary directories, checks where every private key ended up, the
+refusals, and the dev make targets.
+
+### Production admission runbook
+
+The dev `new-node` command (`make certs`, `make certs-node`) runs all of this
+on one machine with the root key next to the node keys. **Never use it for
+real nodes.**
+
+1. **Offline machine, once.** Run `pki.sh --offline-dir <dir> init-root`.
+   - Keep `root.key` on encrypted offline media; it never touches a networked
+     machine.
+   - Distribute `root.crt` (public) and its fingerprint, printed by
+     `init-root`.
+2. **New node.** On the node, run `pki.sh --node-dir <dir> node-csr <node>`.
+   - Send `<node>/ca.csr` (public) to the admins by any channel.
+   - `ca.key` stays on the node.
+3. **Confirm and sign.** The admins and the node operator compare the CSR
+   fingerprint out of band, for example by phone.
+   - The admins then run `pki.sh --offline-dir <dir> sign-node <node> ca.csr`
+     on the offline machine and confirm the fingerprint at the prompt.
+   - Signing is the admission.
+4. **Install.** Carry `<node>-admission.tar` back to the node by USB or any
+   channel; it holds only public data. Then run
+   `pki.sh --node-dir <dir> node-install <node> <node>-admission.tar` and
+   `pki.sh --node-dir <dir> issue <node>`.
+5. **Renewal.** Run `pki.sh --node-dir <dir> renew <node>` before the 30 days
+   run out. It is manual for now; a per-node step-ca is Planned.
+
+| File | Created on | Never leaves | Moves (public) |
+|---|---|---|---|
+| `root.key` | offline machine | offline machine | |
+| `backup-<node>.key` (age private key) | offline machine | offline machine | |
+| `<node>/ca.key` (intermediate key) | node | node | |
+| `<node>/<svc>.key` (service keys) | node | node | |
+| `<node>/ca.csr` | node | | node → offline machine |
+| `<node>-admission.tar` (`ca.crt`, `root.crt`, `backup.pub`, `manifest.json`) | offline machine | | offline machine → node |
+| `issued.json` | offline machine | offline machine (record of signed nodes) | |
 
 ### Identities per node
 

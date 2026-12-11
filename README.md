@@ -42,6 +42,11 @@ Each node's `/healthz` shows its NATS, its `OUT_` stream and every peer (reachab
 | `make certs` | Dev-only per-node PKI: root, an intermediate for each node in `NODES` (default `node-a node-b node-c`), service certs |
 | `make certs-node NODE=node-d` | Admit one more node and issue its certs |
 | `make certs-renew` / `make certs-list` / `make certs-clean` | Reissue service certs / show expiries / delete `deploy/pki/out` |
+| `make certs-test` | Test `deploy/pki/pki.sh` in temporary directories: two-machine admission, key locations, refusals, dev targets |
+
+The `certs*` targets are the dev shortcut: node and offline sides run on one machine. For real nodes, follow the
+production admission runbook in [docs/pki-and-mtls.md](docs/pki-and-mtls.md#production-admission-runbook)
+(`pki.sh node-csr`, `sign-node`, `node-install`, `issue` on separate machines).
 | `make build` | `go build ./...` in `backend/` and build all Docker images |
 | `make up` / `make down` | Start (and wait for healthy) / stop the stack, keeping volumes |
 | `make clean` | Stop and **delete all volumes** |
