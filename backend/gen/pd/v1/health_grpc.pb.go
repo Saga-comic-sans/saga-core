@@ -19,11 +19,13 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	PDService_Ping_FullMethodName      = "/pd.v1.PDService/Ping"
-	PDService_SetConfig_FullMethodName = "/pd.v1.PDService/SetConfig"
-	PDService_GetConfig_FullMethodName = "/pd.v1.PDService/GetConfig"
-	PDService_Status_FullMethodName    = "/pd.v1.PDService/Status"
-	PDService_Members_FullMethodName   = "/pd.v1.PDService/Members"
+	PDService_Ping_FullMethodName          = "/pd.v1.PDService/Ping"
+	PDService_SetConfig_FullMethodName     = "/pd.v1.PDService/SetConfig"
+	PDService_GetConfig_FullMethodName     = "/pd.v1.PDService/GetConfig"
+	PDService_Status_FullMethodName        = "/pd.v1.PDService/Status"
+	PDService_Members_FullMethodName       = "/pd.v1.PDService/Members"
+	PDService_Join_FullMethodName          = "/pd.v1.PDService/Join"
+	PDService_UpdateProfile_FullMethodName = "/pd.v1.PDService/UpdateProfile"
 )
 
 // PDServiceClient is the client API for PDService service.
@@ -35,6 +37,8 @@ type PDServiceClient interface {
 	GetConfig(ctx context.Context, in *GetConfigRequest, opts ...grpc.CallOption) (*GetConfigResponse, error)
 	Status(ctx context.Context, in *StatusRequest, opts ...grpc.CallOption) (*StatusResponse, error)
 	Members(ctx context.Context, in *MembersRequest, opts ...grpc.CallOption) (*MembersResponse, error)
+	Join(ctx context.Context, in *JoinRequest, opts ...grpc.CallOption) (*JoinResponse, error)
+	UpdateProfile(ctx context.Context, in *UpdateProfileRequest, opts ...grpc.CallOption) (*UpdateProfileResponse, error)
 }
 
 type pDServiceClient struct {
@@ -95,6 +99,26 @@ func (c *pDServiceClient) Members(ctx context.Context, in *MembersRequest, opts 
 	return out, nil
 }
 
+func (c *pDServiceClient) Join(ctx context.Context, in *JoinRequest, opts ...grpc.CallOption) (*JoinResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(JoinResponse)
+	err := c.cc.Invoke(ctx, PDService_Join_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pDServiceClient) UpdateProfile(ctx context.Context, in *UpdateProfileRequest, opts ...grpc.CallOption) (*UpdateProfileResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateProfileResponse)
+	err := c.cc.Invoke(ctx, PDService_UpdateProfile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PDServiceServer is the server API for PDService service.
 // All implementations must embed UnimplementedPDServiceServer
 // for forward compatibility.
@@ -104,6 +128,8 @@ type PDServiceServer interface {
 	GetConfig(context.Context, *GetConfigRequest) (*GetConfigResponse, error)
 	Status(context.Context, *StatusRequest) (*StatusResponse, error)
 	Members(context.Context, *MembersRequest) (*MembersResponse, error)
+	Join(context.Context, *JoinRequest) (*JoinResponse, error)
+	UpdateProfile(context.Context, *UpdateProfileRequest) (*UpdateProfileResponse, error)
 	mustEmbedUnimplementedPDServiceServer()
 }
 
@@ -128,6 +154,12 @@ func (UnimplementedPDServiceServer) Status(context.Context, *StatusRequest) (*St
 }
 func (UnimplementedPDServiceServer) Members(context.Context, *MembersRequest) (*MembersResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Members not implemented")
+}
+func (UnimplementedPDServiceServer) Join(context.Context, *JoinRequest) (*JoinResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Join not implemented")
+}
+func (UnimplementedPDServiceServer) UpdateProfile(context.Context, *UpdateProfileRequest) (*UpdateProfileResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateProfile not implemented")
 }
 func (UnimplementedPDServiceServer) mustEmbedUnimplementedPDServiceServer() {}
 func (UnimplementedPDServiceServer) testEmbeddedByValue()                   {}
@@ -240,6 +272,42 @@ func _PDService_Members_Handler(srv interface{}, ctx context.Context, dec func(i
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PDService_Join_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(JoinRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PDServiceServer).Join(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PDService_Join_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PDServiceServer).Join(ctx, req.(*JoinRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PDService_UpdateProfile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateProfileRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PDServiceServer).UpdateProfile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PDService_UpdateProfile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PDServiceServer).UpdateProfile(ctx, req.(*UpdateProfileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PDService_ServiceDesc is the grpc.ServiceDesc for PDService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -266,6 +334,14 @@ var PDService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Members",
 			Handler:    _PDService_Members_Handler,
+		},
+		{
+			MethodName: "Join",
+			Handler:    _PDService_Join_Handler,
+		},
+		{
+			MethodName: "UpdateProfile",
+			Handler:    _PDService_UpdateProfile_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
