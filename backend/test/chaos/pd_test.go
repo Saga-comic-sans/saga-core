@@ -54,6 +54,7 @@ func pdLeader(t *testing.T, within time.Duration, among ...string) string {
 	t.Helper()
 	if len(among) == 0 {
 		among = []string{"node-a", "node-b", "node-c"}
+		ensurePDVoters(t)
 	}
 	var leader string
 	eventually(t, within, "one PD leader that the others agree on", func() bool {
