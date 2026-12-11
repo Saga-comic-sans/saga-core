@@ -299,7 +299,11 @@ func (n *Node) applyConfSingle(idx uint64, typ raftpb.ConfChangeType, id uint64,
 			n.fsm.SetVoter(idx, id, voter)
 		}
 	case raftpb.ConfChangeType_ConfChangeRemoveNode:
-		n.fsm.RemoveMember(idx, id)
+		if cctx.Member != nil && cctx.Member.RaftID == id {
+			n.fsm.SetVoter(idx, id, false)
+		} else {
+			n.fsm.RemoveMember(idx, id)
+		}
 	default:
 		n.fsm.MarkApplied(idx)
 	}

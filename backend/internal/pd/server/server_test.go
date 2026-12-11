@@ -587,3 +587,33 @@ func TestRestartUpdatesOwnAddresses(t *testing.T) {
 		return m.BackupAddr == "backup.node-b.saga:9443"
 	})
 }
+
+func TestReadmitWithNewIntermediate(t *testing.T) {
+	c := newCluster(t)
+	a, b, _ := c.threeVoters()
+	old, _ := a.member("node-b")
+	if code, body := c.adminPost(a, "/members/node-b/revoke-intermediate", ""); code != http.StatusOK {
+		t.Fatalf("revoke-intermediate: %d %s", code, body)
+	}
+	if who, ok := a.srv.FSM().Revoked(old.CAFingerprint); !ok || who != "node-b" {
+		t.Fatal("old intermediate not revoked")
+	}
+	if m, _ := a.member("node-b"); m.Status != fsm.StatusApproved {
+		t.Fatalf("member status %s, want approved (only the intermediate is revoked)", m.Status)
+	}
+	b.stop()
+	_ = os.RemoveAll(b.dataDir)
+	b.dataDir = t.TempDir()
+	b.tls = c.root.pdCert(t, "node-b")
+	b.seeds = []config.Seed{{NodeID: "node-a", Addr: a.addr}}
+	b.mustStart()
+	eventually(t, "node-b re-admitted with its new intermediate", func() bool {
+		m, _ := a.member("node-b")
+		return m.CAFingerprint != old.CAFingerprint && m.Status == fsm.StatusApproved && slices.Contains(c.learners(a), "node-b")
+	})
+	if code, body := c.adminPost(a, "/members/node-b/promote", ""); code != http.StatusOK {
+		t.Fatalf("promote back: %d %s", code, body)
+	}
+	eventually(t, "3 voters again", func() bool { return len(c.voters(a)) == 3 })
+	eventually(t, "node-b caught up", func() bool { return b.srv.Node().Applied() >= a.srv.Node().Applied()-1 })
+}
