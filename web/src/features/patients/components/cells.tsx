@@ -8,17 +8,18 @@ import { Checkbox } from "@/components/ui/fields";
 import { Menu, MenuItem, MenuSeparator, Popover } from "@/components/ui/overlays";
 import { Spinner } from "@/components/ui/feedback";
 import { IconButton } from "@/components/ui/button";
-import { useShareRecord, useStaff, useUpdatePatient } from "@/hooks/queries";
-import { STATUS, STATUS_ORDER } from "@/lib/patients";
-import { fullName } from "@/api/patients";
 import { cx } from "@/lib/cx";
-import type { Column, Patient, PatientStatus } from "@/mocks/types";
+import { fullName } from "@/shared/lib/patient";
+import { useStaff } from "../api/queries";
+import { useUpdatePatient } from "../api/mutations";
+import { STATUS, STATUS_ORDER } from "../lib/patients";
+import type { Column, PatientStatus, PatientSummary } from "../types";
 
 /**
  * Inline-editable data-grid cell. Click (or Enter) to edit, Enter to save, Esc to
  * cancel. Saves go to the local node first, so they feel instant.
  */
-export function EditableCell({ patient, field, column, display, value }: { patient: Patient; field: "ward" | "custom"; column?: Column; display: ReactNode; value: string }) {
+export function EditableCell({ patient, field, column, display, value }: { patient: PatientSummary; field: "ward" | "custom"; column?: Column; display: ReactNode; value: string }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const update = useUpdatePatient();
@@ -37,7 +38,7 @@ export function EditableCell({ patient, field, column, display, value }: { patie
       <Checkbox
         aria-label={column.label}
         isSelected={!!patient.custom[column.id]}
-        onChange={(on) => update.mutate({ id: patient.id, patch: { custom: { [column.id]: on } } })}
+        onChange={(on) => update.mutate({ patient, patch: { custom: { [column.id]: on } } })}
       />
     );
   }
@@ -47,10 +48,10 @@ export function EditableCell({ patient, field, column, display, value }: { patie
     if (draft === value) return;
     if (field === "ward") {
       const [ward, bed] = draft.split("·").map((s) => s.trim());
-      update.mutate({ id: patient.id, patch: { ward: ward || patient.ward, bed: bed || null } }, { onSuccess: () => toast.success("Ward updated", { description: `${fullName(patient)} → ${draft} · saved on node-03` }) });
+      update.mutate({ patient, patch: { ward: ward || patient.ward, bed: bed || null } }, { onSuccess: () => toast.success("Ward updated", { description: `${fullName(patient)} → ${draft} · saved on this node` }) });
     } else if (column) {
       const v = column.type === "number" ? (draft === "" ? null : column.id === "cnas" ? draft : Number(draft)) : draft || null;
-      update.mutate({ id: patient.id, patch: column.id === "cnas" ? { cnas: draft } : { custom: { [column.id]: v } } });
+      update.mutate({ patient, patch: column.id === "cnas" ? { cnas: draft } : { custom: { [column.id]: v } } });
     }
   };
   const onKey = (e: React.KeyboardEvent) => {
@@ -98,7 +99,7 @@ export function EditableCell({ patient, field, column, display, value }: { patie
   );
 }
 
-export function StatusCell({ patient }: { patient: Patient }) {
+export function StatusCell({ patient }: { patient: PatientSummary }) {
   const update = useUpdatePatient();
   const s = STATUS[patient.status];
   return (
@@ -109,7 +110,7 @@ export function StatusCell({ patient }: { patient: Patient }) {
       <Popover placement="bottom start" className="w-48">
         <Menu
           aria-label="Set status"
-          onAction={(k) => update.mutate({ id: patient.id, patch: { status: k as PatientStatus } }, { onSuccess: () => toast.success(`${fullName(patient)} · ${STATUS[k as PatientStatus].label}`) })}
+          onAction={(k) => update.mutate({ patient, patch: { status: k as PatientStatus } }, { onSuccess: () => toast.success(`${fullName(patient)} · ${STATUS[k as PatientStatus].label}`) })}
         >
           {STATUS_ORDER.map((st) => (
             <MenuItem key={st} id={st} textValue={STATUS[st].label}>
@@ -122,9 +123,8 @@ export function StatusCell({ patient }: { patient: Patient }) {
   );
 }
 
-export function RowActions({ patient }: { patient: Patient }) {
+export function RowActions({ patient }: { patient: PatientSummary }) {
   const navigate = useNavigate();
-  const share = useShareRecord(patient.id);
   const update = useUpdatePatient();
   return (
     <MenuTrigger>
@@ -134,16 +134,17 @@ export function RowActions({ patient }: { patient: Patient }) {
           aria-label="Patient actions"
           onAction={(k) => {
             if (k === "open") navigate({ to: "/patients/$id", params: { id: patient.id } });
-            if (k === "share") share.mutate("oran");
+            // Sharing needs a hospital, a purpose and an expiry (D-24): the record page asks for them.
+            if (k === "share") navigate({ to: "/patients/$id", params: { id: patient.id }, search: { share: 1 } });
             if (k === "copy") {
               navigator.clipboard?.writeText(patient.mrn);
               toast("MRN copied", { description: patient.mrn });
             }
-            if (k === "discharge") update.mutate({ id: patient.id, patch: { status: "discharged", ward: "Discharged", bed: null } }, { onSuccess: () => toast.success(`${fullName(patient)} discharged`, { description: "The bed is free again in Resources." }) });
+            if (k === "discharge") update.mutate({ patient, patch: { status: "discharged", ward: "Discharged", bed: null } }, { onSuccess: () => toast.success(`${fullName(patient)} discharged`, { description: "The bed is free again in Resources." }) });
           }}
         >
           <MenuItem id="open" icon={ArrowSquareOutIcon}>Open medical record</MenuItem>
-          <MenuItem id="share" icon={ShareNetworkIcon}>Share with CHU Oran</MenuItem>
+          <MenuItem id="share" icon={ShareNetworkIcon}>Share with a hospital…</MenuItem>
           <MenuItem id="copy" icon={CopyIcon} shortcut="MRN">Copy MRN</MenuItem>
           <MenuSeparator />
           <MenuItem id="discharge" icon={SignOutIcon} isDisabled={patient.status === "discharged"}>Discharge</MenuItem>

@@ -1,4 +1,4 @@
-import type { RecordEvent } from "@/mocks/types";
+import type { RecordEvent } from "../types";
 import { TimelineList } from "./vitals";
 
 export function Timeline({ events }: { events: RecordEvent[] }) {

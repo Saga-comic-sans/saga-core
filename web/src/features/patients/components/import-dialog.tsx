@@ -4,14 +4,16 @@ import { CheckCircleIcon, DownloadSimpleIcon, FileCsvIcon, WarningCircleIcon } f
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { MarkSpinner } from "@/components/brand/loader";
-import { useImportPatients } from "@/hooks/queries";
-import { useMe } from "@/features/auth";
 import { useDepartment } from "@/stores/ui";
 import { deptName } from "@/lib/departments";
-import { downloadCsv, parseCsv } from "@/lib/csv";
 import { cx } from "@/lib/cx";
-import type { NewPatient } from "@/api/patients";
-import { WARDS } from "./new-patient";
+import { isApiError } from "@/shared/api/errors";
+import { downloadCsv } from "@/shared/lib/download";
+import { useMe } from "../api/queries";
+import { useImportPatients } from "../api/mutations";
+import { parseCsv } from "../lib/csv";
+import { wardsOf } from "../lib/patients";
+import type { NewPatient } from "../types";
 
 type Field = "firstName" | "lastName" | "sex" | "dob" | "bloodType" | "ward" | "bed" | "reason" | "allergies" | "cnas";
 
@@ -82,10 +84,19 @@ export function ImportDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpen
   const [error, setError] = useState<string | null>(null);
   const parsed = useMemo(() => (file ? readRows(file.table) : null), [file]);
   const valid = parsed?.rows.filter((r) => !r.errors.length) ?? [];
+  // The node checks every row and refuses the whole file (422 `rows.<i>.<field>`, i = index of the sent row).
+  const refused = isApiError(run.error, 422) ? (run.error.fields ?? {}) : {};
+  const nodeErrors = (line: number) => {
+    const i = valid.findIndex((r) => r.line === line);
+    const prefix = `rows.${i}.`;
+    return i < 0 ? [] : Object.entries(refused).filter(([k]) => k.startsWith(prefix)).map(([k, m]) => `${k.slice(prefix.length)}: ${m}`);
+  };
+  const refusedCount = valid.filter((r) => nodeErrors(r.line).length).length;
 
   const reset = () => {
     setFile(null);
     setError(null);
+    run.reset();
   };
   const load = async (f: File) => {
     if (!/\.csv$/i.test(f.name) && f.type !== "text/csv") return setError(`${f.name} is not a CSV file.`);
@@ -97,20 +108,21 @@ export function ImportDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpen
   };
 
   const submit = (close: () => void) => {
-    const wards = WARDS[dept];
+    const wards = wardsOf(dept);
     const rows: NewPatient[] = valid.map(({ data: d }) => ({
-      firstName: d.firstName!,
-      lastName: d.lastName!,
+      firstName: d.firstName ?? "",
+      lastName: d.lastName ?? "",
       sex: (d.sex?.toUpperCase() === "M" ? "M" : "F") as "F" | "M",
-      dob: toIsoDate(d.dob!)!,
+      dob: toIsoDate(d.dob ?? "") ?? "",
       bloodType: d.bloodType?.replace("−", "-").toUpperCase() ?? "Unknown",
-      ward: d.ward && wards.includes(d.ward) ? d.ward : wards[0],
-      bed: d.bed ?? "",
+      ward: d.ward && wards.includes(d.ward) ? d.ward : (wards[0] ?? ""),
+      bed: d.bed ?? null,
       attendingId: me?.id ?? "",
       reason: d.reason ?? "Imported admission",
       allergies: d.allergies ? d.allergies.split(/[;|]/).map((a) => a.trim()).filter(Boolean) : [],
       cnas: d.cnas ?? "",
       departmentId: dept,
+      custom: { cnas: d.cnas ?? null },
     }));
     run.mutate(rows, {
       onSuccess: () => {
@@ -144,7 +156,7 @@ export function ImportDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpen
       {run.isPending ? (
         <div className="flex flex-col items-center gap-4 py-12" role="status">
           <MarkSpinner size={40} label="Importing" />
-          <p className="text-body text-muted-foreground">Admitting {valid.length} patients on node-03…</p>
+          <p className="text-body text-muted-foreground">Admitting {valid.length} patients on this node…</p>
         </div>
       ) : !parsed ? (
         <div className="flex flex-col gap-4">
@@ -178,7 +190,7 @@ export function ImportDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpen
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-3 text-body">
             <FileCsvIcon size={20} />
-            <span className="font-medium">{file!.name}</span>
+            <span className="font-medium">{file?.name}</span>
             <span className="text-meta text-faint-foreground">{parsed.rows.length} rows · {parsed.mapped.length} columns recognised</span>
           </div>
           <div className="max-h-[340px] overflow-auto rounded-panel border border-border">
@@ -187,7 +199,7 @@ export function ImportDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpen
                 <tr>{["", "Line", "Name", "Sex", "Born", "Blood", "Ward", "Reason"].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>)}</tr>
               </thead>
               <tbody className="divide-y divide-separator">
-                {parsed.rows.map((r) => (
+                {parsed.rows.map((r) => ({ ...r, errors: [...r.errors, ...nodeErrors(r.line)] })).map((r) => (
                   <tr key={r.line} className={r.errors.length ? "bg-alert-soft/40" : undefined}>
                     <td className="px-3 py-2">{r.errors.length ? <WarningCircleIcon size={16} className="text-alert" aria-label="Has errors" /> : <CheckCircleIcon size={16} weight="fill" className="text-foreground" aria-label="Ready" />}</td>
                     <td className="px-3 py-2 text-mono text-faint-foreground">{r.line}</td>
@@ -198,13 +210,19 @@ export function ImportDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpen
                     <td className="px-3 py-2">{r.data.sex ?? "—"}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-mono">{r.data.dob ?? "—"}</td>
                     <td className="px-3 py-2">{r.data.bloodType ?? "—"}</td>
-                    <td className="whitespace-nowrap px-3 py-2">{r.data.ward ?? WARDS[dept][0]}</td>
+                    <td className="whitespace-nowrap px-3 py-2">{r.data.ward ?? wardsOf(dept)[0] ?? "—"}</td>
                     <td className="px-3 py-2 text-muted-foreground">{r.data.reason ?? "—"}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          {refusedCount > 0 && (
+            <p role="alert" className="flex items-center gap-2 text-body text-alert">
+              <WarningCircleIcon size={16} className="shrink-0" />
+              Nothing was imported: the node refused {refusedCount} row{refusedCount === 1 ? "" : "s"}. Fix {refusedCount === 1 ? "it" : "them"} in the file and import it again.
+            </p>
+          )}
           <p className="text-meta text-faint-foreground">
             {valid.length} ready · {parsed.rows.length - valid.length} skipped. Rows with errors are not imported; fix them in the file and import again.
           </p>

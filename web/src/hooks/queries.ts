@@ -1,19 +1,14 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import * as patients from "@/api/patients";
 import * as resources from "@/api/resources";
 import * as network from "@/api/network";
 import * as workflows from "@/api/workflows";
 import * as insights from "@/api/insights";
-import * as settings from "@/api/settings";
 import { search } from "@/api/search";
 import * as assistant from "@/api/assistant";
-import type { Column, DepartmentId, Workflow } from "@/mocks/types";
+import type { DepartmentId, Workflow } from "@/mocks/types";
 
 export const keys = {
-  patients: (q: patients.PatientQuery) => ["patients", q] as const,
-  patient: (id: string) => ["patient", id] as const,
-  columns: (dept: DepartmentId) => ["columns", dept] as const,
   resources: (dept: DepartmentId) => ["resources", dept] as const,
   hospitals: ["hospitals"] as const,
   workflows: ["workflows"] as const,
@@ -21,104 +16,12 @@ export const keys = {
   requests: ["requests"] as const,
   analytics: (dept: DepartmentId) => ["analytics", dept] as const,
   notifications: ["notifications"] as const,
-  staff: ["staff"] as const,
   search: (q: string, dept: DepartmentId) => ["search", q, dept] as const,
   threads: ["threads"] as const,
   thread: (id: string) => ["thread", id] as const,
 };
 
 const fail = (title: string) => (e: unknown) => toast.error(title, { description: e instanceof Error ? e.message : "Try again in a moment." });
-
-/* ----- Patients ----- */
-export const usePatients = (q: patients.PatientQuery) => useQuery({ queryKey: keys.patients(q), queryFn: () => patients.listPatients(q), placeholderData: keepPreviousData });
-export const usePatient = (id: string) => useQuery({ queryKey: keys.patient(id), queryFn: () => patients.getPatient(id), enabled: !!id });
-export const useColumns = (dept: DepartmentId) => useQuery({ queryKey: keys.columns(dept), queryFn: () => patients.getColumns(dept) });
-
-export function useUpdatePatient() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: patients.PatientPatch }) => patients.updatePatient(id, patch),
-    onSuccess: (p) => {
-      qc.invalidateQueries({ queryKey: ["patients"] });
-      qc.setQueryData(keys.patient(p.id), p);
-    },
-    onError: fail("Could not save the change"),
-  });
-}
-
-export function useCreatePatient() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: patients.createPatient,
-    onSuccess: (p) => {
-      qc.invalidateQueries({ queryKey: ["patients"] });
-      toast.success(`${p.firstName} ${p.lastName} admitted`, { description: `MRN ${p.mrn} · saved on node-03` });
-    },
-    onError: fail("Could not admit the patient"),
-  });
-}
-
-export function useImportPatients() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: patients.importPatients,
-    onSuccess: (ps) => {
-      qc.invalidateQueries({ queryKey: ["patients"] });
-      toast.success(`${ps.length} patients imported`, { description: "Saved on node-03 · they sync to the network on the next cycle" });
-    },
-    onError: fail("Import failed"),
-  });
-}
-
-export function useAddColumn(dept: DepartmentId) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (c: Omit<Column, "id" | "builtIn" | "visible">) => patients.addColumn(dept, c),
-    onSuccess: (c) => {
-      qc.invalidateQueries({ queryKey: keys.columns(dept) });
-      qc.invalidateQueries({ queryKey: ["patients"] });
-      toast.success(`Column “${c.label}” added`, { description: c.shared ? "Shared with the network on the next sync." : "Kept on this hospital only." });
-    },
-    onError: fail("Could not add the column"),
-  });
-}
-
-export function useUpdateColumn(dept: DepartmentId) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: Partial<Column> }) => patients.updateColumn(dept, id, patch),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.columns(dept) }),
-  });
-}
-
-export function useRemoveColumn(dept: DepartmentId) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => patients.removeColumn(dept, id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.columns(dept) }),
-  });
-}
-
-export function useSaveRecord(id: string) {
-  const qc = useQueryClient();
-  return useMutation({ mutationFn: (html: string) => patients.saveRecord(id, html), onSuccess: () => qc.invalidateQueries({ queryKey: keys.patient(id) }), onError: fail("Could not save the record") });
-}
-
-export function useAddComment(id: string) {
-  const qc = useQueryClient();
-  return useMutation({ mutationFn: (body: string) => patients.addComment(id, body), onSuccess: () => qc.invalidateQueries({ queryKey: keys.patient(id) }) });
-}
-
-export function useShareRecord(id: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (hospitalId: string) => patients.shareRecord(id, hospitalId),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: keys.patient(id) });
-      toast.success("Record shared read-only", { description: "The hospital can open it until the link expires in 7 days." });
-    },
-  });
-}
 
 /* ----- Resources & network ----- */
 export const useResources = (dept: DepartmentId) => useQuery({ queryKey: keys.resources(dept), queryFn: () => resources.listResources(dept) });
@@ -219,8 +122,6 @@ export function useMarkRead() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: insights.markNotificationsRead, onSuccess: () => qc.invalidateQueries({ queryKey: keys.notifications }) });
 }
-
-export const useStaff = () => useQuery({ queryKey: keys.staff, queryFn: settings.listStaff });
 
 export const useSearch = (q: string, dept: DepartmentId) => useQuery({ queryKey: keys.search(q, dept), queryFn: () => search(q, dept), enabled: q.trim().length > 0, placeholderData: keepPreviousData });
 

@@ -1,6 +1,6 @@
 import { StatusDot } from "@/components/ui/badges";
 import { SectionLabel } from "@/components/ui/card";
-import type { RecordEvent, Vital } from "@/mocks/types";
+import type { RecordEvent, Vital } from "../types";
 import { ago, time } from "@/lib/format";
 import { CloudCheckIcon, FlaskIcon, NotePencilIcon, ShareNetworkIcon, SignInIcon, ChatCircleIcon, ArrowsLeftRightIcon, type Icon } from "@phosphor-icons/react";
 

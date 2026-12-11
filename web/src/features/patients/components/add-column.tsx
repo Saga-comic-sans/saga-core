@@ -4,12 +4,13 @@ import { ColumnsPlusRightIcon, XIcon } from "@phosphor-icons/react";
 import { Button, IconButton } from "@/components/ui/button";
 import { Switch, TextField, FieldRow } from "@/components/ui/fields";
 import { Popover, Tooltip } from "@/components/ui/overlays";
-import { useAddColumn } from "@/hooks/queries";
 import { useDepartment } from "@/stores/ui";
+import { TYPE_ICON } from "@/shared/lib/field-type-icon";
 import { deptName } from "@/lib/departments";
 import { cx } from "@/lib/cx";
-import type { ColumnType } from "@/mocks/types";
-import { TYPE_ICON } from "./patients-table";
+import { isApiError } from "@/shared/api/errors";
+import { useAddColumn } from "../api/mutations";
+import type { ColumnType } from "../types";
 
 const TYPES: { id: ColumnType; label: string }[] = [
   { id: "text", label: "Text" },
@@ -24,6 +25,7 @@ const TYPES: { id: ColumnType; label: string }[] = [
 export function AddColumnButton() {
   const { dept } = useDepartment();
   const add = useAddColumn(dept);
+  const fields = isApiError(add.error, 422) ? (add.error.fields ?? {}) : {};
   const [label, setLabel] = useState("");
   const [type, setType] = useState<ColumnType>("text");
   const [format, setFormat] = useState("");
@@ -37,6 +39,7 @@ export function AddColumnButton() {
     setOptions("");
     setRequired(false);
     setShared(true);
+    add.reset();
   };
 
   return (
@@ -72,7 +75,7 @@ export function AddColumnButton() {
                 </div>
                 <IconButton icon={XIcon} aria-label="Close" size="sm" onPress={close} className="-mr-1.5 -mt-1" />
               </div>
-              <TextField label="Column name" placeholder="e.g. Referring GP" value={label} onChange={setLabel} isRequired autoFocus />
+              <TextField label="Column name" placeholder="e.g. Referring GP" value={label} onChange={setLabel} isRequired autoFocus isInvalid={!!fields.label} errorMessage={fields.label} />
               <fieldset className="flex flex-col">
                 <legend className="mb-1.5 text-body-strong">Field type</legend>
                 <div className="grid grid-cols-3 gap-2">
@@ -98,9 +101,9 @@ export function AddColumnButton() {
                 </div>
               </fieldset>
               {type === "select" ? (
-                <TextField label="Options" description="Separate with commas" placeholder="CNAS, CASNOS, Private, None" value={options} onChange={setOptions} />
+                <TextField label="Options" description="Separate with commas" placeholder="CNAS, CASNOS, Private, None" value={options} onChange={setOptions} isInvalid={!!fields.options} errorMessage={fields.options} />
               ) : (
-                (type === "text" || type === "number") && <TextField label="Format (optional)" placeholder="## #### #### ##" value={format} onChange={setFormat} inputClassName="font-mono" />
+                (type === "text" || type === "number") && <TextField label="Format (optional)" placeholder="## #### #### ##" value={format} onChange={setFormat} inputClassName="font-mono" isInvalid={!!fields.format} errorMessage={fields.format} />
               )}
               <FieldRow title="Required" hint="New patients cannot be saved without it" control={<Switch aria-label="Required" isSelected={required} onChange={setRequired} />} />
               <FieldRow title="Share with network" hint="Sent with records exchanged between hospitals" control={<Switch aria-label="Share with network" isSelected={shared} onChange={setShared} />} />

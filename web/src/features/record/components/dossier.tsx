@@ -5,32 +5,25 @@ import { TableKit } from "@tiptap/extension-table";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Button as AriaButton } from "react-aria-components";
 import { toast } from "sonner";
-import {
-  CloudCheckIcon,
-  FilePdfIcon,
-  ImageIcon,
-  ListBulletsIcon,
-  PaperclipIcon,
-  TextBIcon,
-  TextHThreeIcon,
-  TextItalicIcon,
-  WarningCircleIcon,
-  type Icon,
-} from "@phosphor-icons/react";
+import { CloudCheckIcon, ListBulletsIcon, LockSimpleIcon, PaperclipIcon, TextBIcon, TextHThreeIcon, TextItalicIcon, WarningCircleIcon, type Icon } from "@phosphor-icons/react";
 import { LogoMark } from "@/components/brand/logo";
 import { SegmentedControl } from "@/components/ui/tabs";
 import { Select } from "@/components/ui/fields";
 import { Spinner } from "@/components/ui/feedback";
 import { Tooltip } from "@/components/ui/overlays";
-import { useSaveRecord } from "@/hooks/queries";
 import { ago, day } from "@/lib/format";
 import { deptName } from "@/lib/departments";
-import { ageOf, fullName } from "@/api/patients";
 import { cx } from "@/lib/cx";
-import type { Patient, Staff } from "@/mocks/types";
+import { useT } from "@/i18n";
+import { isApiError } from "@/shared/api/errors";
+import { ageOf, fullName } from "@/shared/lib/patient";
+import { usePatient } from "../api/queries";
+import { useSaveRecord } from "../api/mutations";
+import type { Patient, Staff } from "../types";
 import { RemotePresence } from "./presence";
 import { Vitals } from "./vitals";
 import { Timeline } from "./timeline";
+import { FilesPanel } from "./files-panel";
 
 function ToolButton({ icon: I, label, active, onPress }: { icon: Icon; label: string; active?: boolean; onPress: () => void }) {
   return (
@@ -44,21 +37,69 @@ function ToolButton({ icon: I, label, active, onPress }: { icon: Icon; label: st
 
 /** The live medical record (Figma: Patient record › Dossier). Autosaves to the node. */
 export function Dossier({ patient, attending }: { patient: Patient; attending?: Staff }) {
+  const t = useT();
   const [view, setView] = useState("dossier");
   const save = useSaveRecord(patient.id);
-  const [savedAt, setSavedAt] = useState(patient.versions[0]?.at ?? patient.updatedAt);
+  const { refetch } = usePatient(patient.id);
+  // The live version this editor's text builds on; sent as baseVersion, moved by every own save.
+  const base = useRef(patient.recordVersion);
+  const [isConflict, setConflict] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const isSaving = useRef(false);
+
+  // One save at a time, so each one builds on the version the previous one created.
+  const flush = (e: { getHTML: () => string }) => {
+    if (isSaving.current) {
+      timer.current = setTimeout(() => flush(e), 400);
+      return;
+    }
+    isSaving.current = true;
+    save
+      .mutateAsync({ html: e.getHTML(), baseVersion: base.current })
+      .then(
+        (r) => {
+          base.current = r.version;
+        },
+        (err: unknown) => {
+          if (isApiError(err, 409)) setConflict(true);
+        },
+      )
+      .finally(() => {
+        isSaving.current = false;
+      });
+  };
 
   const editor = useEditor({
     extensions: [StarterKit.configure({ heading: { levels: [3] } }), TableKit.configure({ table: { resizable: false } }), Placeholder.configure({ placeholder: "Write the clinical note…" }), RemotePresence],
     content: patient.recordHtml,
+    editable: !patient.recordSigned,
     editorProps: { attributes: { class: "record-doc", "aria-label": "Medical record" } },
     onUpdate: ({ editor: e }) => {
       clearTimeout(timer.current);
-      timer.current = setTimeout(() => save.mutate(e.getHTML(), { onSuccess: (r) => setSavedAt(r.savedAt) }), 1200);
+      timer.current = setTimeout(() => flush(e), 1200);
     },
   });
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  // A newer live version from elsewhere (a restore, another user's save after a reload) replaces the
+  // text; signing locks the editor. Own saves already moved `base`, so they do not reset the cursor.
+  useEffect(() => {
+    if (!editor) return;
+    editor.setEditable(!patient.recordSigned && !isConflict);
+    if (patient.recordVersion > base.current) {
+      base.current = patient.recordVersion;
+      editor.commands.setContent(patient.recordHtml, { emitUpdate: false });
+    }
+  }, [editor, patient.recordVersion, patient.recordHtml, patient.recordSigned, isConflict]);
+
+  const reload = async () => {
+    clearTimeout(timer.current);
+    const { data } = await refetch();
+    if (!data || !editor) return;
+    base.current = data.recordVersion;
+    editor.commands.setContent(data.recordHtml, { emitUpdate: false });
+    setConflict(false);
+  };
 
   const state = useEditorState({
     editor,
@@ -87,13 +128,26 @@ export function Dossier({ patient, attending }: { patient: Patient; attending?: 
             </>
           )}
           <span className="flex items-center gap-1.5 px-1.5 text-meta text-muted-foreground" aria-live="polite">
-            {save.isPending ? <Spinner size={14} /> : <CloudCheckIcon size={16} className="text-primary" />}
-            {save.isPending ? "Saving on node-03…" : `Saved on this node · synced ${ago(savedAt)}`}
+            {save.isPending ? <Spinner size={14} /> : patient.recordSigned ? <LockSimpleIcon size={16} /> : <CloudCheckIcon size={16} className="text-primary" />}
+            {save.isPending
+              ? t("record.saving")
+              : patient.recordSigned
+                ? t("record.signedLocked")
+                : t("record.savedSynced", { ago: ago(save.data?.savedAt ?? patient.recordSavedAt) })}
           </span>
           <Select aria-label="Version" className="w-36" selectedKey={patient.versions[0]?.id} options={patient.versions.map((v) => ({ id: v.id, label: v.label }))} onSelectionChange={(k) => k !== patient.versions[0]?.id && toast("Viewing an older version is read-only", { description: "Open Versions in the side panel to restore it." })} />
         </div>
       </div>
 
+      {isConflict ? (
+        <div role="alert" className="no-print flex flex-wrap items-center gap-3 border-b border-separator bg-alert-soft px-4 py-2.5">
+          <WarningCircleIcon size={16} weight="bold" className="shrink-0 text-alert" />
+          <span className="flex-1 text-body">{t("record.conflict")}</span>
+          <AriaButton onPress={reload} className="rounded-control px-2.5 py-1 text-body-strong outline-none data-[hovered]:bg-subtle data-[focus-visible]:outline-2 data-[focus-visible]:outline-ring">
+            {t("record.reload")}
+          </AriaButton>
+        </div>
+      ) : null}
       <div className="flex-1 overflow-y-auto bg-muted px-6 pt-6">
         {view === "dossier" && (
           <article className="mx-auto mb-6 flex max-w-[780px] flex-col gap-5 rounded-panel border border-border bg-card px-5 py-6 shadow-island animate-fade-up sm:px-10 sm:py-8">
@@ -131,24 +185,7 @@ export function Dossier({ patient, attending }: { patient: Patient; attending?: 
           </article>
         )}
         {view === "timeline" && <Timeline events={patient.events} />}
-        {view === "files" && (
-          <ul className="mx-auto mb-6 grid max-w-[780px] grid-cols-2 gap-3 animate-fade-up">
-            {[
-              [FilePdfIcon, "ECG 12-lead · 10 Dec 08:12.pdf", "412 KB · from the cardiology cart"],
-              [ImageIcon, "Coronary angiography · LAD.dcm", "48 MB · PACS link, stays on node-03"],
-              [FilePdfIcon, "Discharge letter draft.pdf", "96 KB · not signed"],
-              [FilePdfIcon, "Lab report · troponin.pdf", "88 KB · Biochemistry"],
-            ].map(([I, n, m]) => {
-              const Ic = I as Icon;
-              return (
-                <li key={n as string} className="flex items-center gap-3 rounded-panel border border-border bg-card p-3.5">
-                  <span className="flex size-10 items-center justify-center rounded-[8px] bg-subtle"><Ic size={20} /></span>
-                  <span className="flex min-w-0 flex-col"><span className="truncate text-body-strong">{n as string}</span><span className="truncate text-meta text-faint-foreground">{m as string}</span></span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        {view === "files" && <FilesPanel patientId={patient.id} />}
       </div>
     </section>
   );

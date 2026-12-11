@@ -1,24 +1,21 @@
 import { Link } from "@tanstack/react-router";
-import { CaretUpDownIcon, CaretUpIcon, CaretDownIcon, HashIcon, TextTIcon, CalendarBlankIcon, ListBulletsIcon, UserIcon, PaperclipIcon, CheckSquareIcon, UsersIcon, WarningCircleIcon, type Icon } from "@phosphor-icons/react";
+import { CaretUpDownIcon, CaretUpIcon, CaretDownIcon, UsersIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { Avatar } from "@/components/ui/avatar";
-import { StatusDot } from "@/components/ui/badges";
 import { Checkbox } from "@/components/ui/fields";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/feedback";
-import { STATUS } from "@/lib/patients";
-import { ageOf, fullName, type PatientQuery } from "@/api/patients";
 import { ago } from "@/lib/format";
 import { cx } from "@/lib/cx";
-import type { Column, ColumnType, Patient, Staff } from "@/mocks/types";
+import { ageOf, fullName } from "@/shared/lib/patient";
+import { TYPE_ICON } from "@/shared/lib/field-type-icon";
+import type { Column, PatientSort, PatientSummary, SortDir, Staff } from "../types";
 import { EditableCell, RowActions, StatusCell } from "./cells";
 import { AddColumnButton } from "./add-column";
 
-export const TYPE_ICON: Record<ColumnType, Icon> = { text: TextTIcon, number: HashIcon, date: CalendarBlankIcon, select: ListBulletsIcon, person: UserIcon, file: PaperclipIcon, checkbox: CheckSquareIcon };
-
 const WIDTH: Record<string, number> = { mrn: 116, patient: 280, ageSex: 92, blood: 72, ward: 150, attending: 180, status: 136, allergies: 170 };
-const SORTABLE: Record<string, PatientQuery["sort"]> = { mrn: "mrn", patient: "name", ageSex: "age", ward: "ward", attending: "attending", status: "status" };
+const SORTABLE: Record<string, PatientSort> = { mrn: "mrn", patient: "name", ageSex: "age", ward: "ward", attending: "attending", status: "status" };
 
-export interface TableProps {
-  rows: Patient[] | undefined;
+export interface PatientsTableProps {
+  rows: PatientSummary[] | undefined;
   columns: Column[];
   staff: Staff[];
   isLoading: boolean;
@@ -26,14 +23,16 @@ export interface TableProps {
   onRetry: () => void;
   selected: Set<string>;
   onSelect: (ids: Set<string>) => void;
-  sort?: PatientQuery["sort"];
-  dir?: "asc" | "desc";
-  onSort: (s: PatientQuery["sort"]) => void;
+  sort?: PatientSort;
+  dir?: SortDir;
+  onSort: (s: PatientSort) => void;
   pageSize: number;
+  /** Next action shown under "No patients match" (clear the filters). */
+  emptyAction?: React.ReactNode;
 }
 
 /** Board UI data-grid on SAGA tokens: Snow header, 56 px rows, inline-editable cells. */
-export function PatientsTable({ rows, columns, staff, isLoading, isError, onRetry, selected, onSelect, sort, dir, onSort, pageSize }: TableProps) {
+export function PatientsTable({ rows, columns, staff, isLoading, isError, onRetry, selected, onSelect, sort, dir, onSort, pageSize, emptyAction }: PatientsTableProps) {
   const PLACEHOLDER: Column[] = ["mrn", "patient", "ageSex", "blood", "ward", "attending", "status", "allergies"].map((id) => ({ id, label: "", type: "text", builtIn: true, visible: true }));
   const visible = columns.length ? columns.filter((c) => c.visible) : PLACEHOLDER;
   const allOnPage = rows?.length ? rows.every((r) => selected.has(r.id)) : false;
@@ -103,7 +102,7 @@ export function PatientsTable({ rows, columns, staff, isLoading, isError, onRetr
           {!isLoading && rows?.length === 0 && (
             <tr>
               <td colSpan={visible.length + 2}>
-                <EmptyState icon={UsersIcon} title="No patients match" description="Change the search or the filters. New admissions on this node appear here instantly." />
+                <EmptyState icon={UsersIcon} title="No patients match" description="Change the search or the filters. New admissions on this node appear here instantly." action={emptyAction} />
               </td>
             </tr>
           )}
@@ -140,7 +139,7 @@ export function PatientsTable({ rows, columns, staff, isLoading, isError, onRetr
   );
 }
 
-function renderCell(c: Column, p: Patient, doctor: string, staff: Staff[]) {
+function renderCell(c: Column, p: PatientSummary, doctor: string, staff: Staff[]) {
   switch (c.id) {
     case "mrn":
       return <span className="text-mono text-muted-foreground">{p.mrn}</span>;
@@ -187,4 +186,3 @@ export function formatCustom(c: Column, v: unknown, staff: Staff[]) {
   return String(v);
 }
 
-export { StatusDot, STATUS };
