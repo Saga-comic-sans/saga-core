@@ -2052,6 +2052,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
   /departments/{dept}/analytics.csv:
     get:
       operationId: exportAnalytics
@@ -2072,6 +2074,12 @@ paths:
       responses:
         '200':
           description: OK
+          headers:
+            Content-Disposition:
+              description: attachment; filename=saga-<dept>-analytics-<period>.csv
+              required: true
+              schema:
+                type: string
           content:
             text/csv:
               schema:
@@ -2080,6 +2088,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
 components:
   securitySchemes:
     sessionCookie:
@@ -3255,8 +3265,8 @@ components:
         status:
           type: string
           enum:
+          - pending
           - queued
-          - sent
           - granted
           - denied
         createdAt:

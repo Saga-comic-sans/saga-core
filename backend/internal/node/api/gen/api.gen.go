@@ -22,8 +22,8 @@ import (
 const (
 	AccessRequestStatusDenied  AccessRequestStatus = "denied"
 	AccessRequestStatusGranted AccessRequestStatus = "granted"
+	AccessRequestStatusPending AccessRequestStatus = "pending"
 	AccessRequestStatusQueued  AccessRequestStatus = "queued"
-	AccessRequestStatusSent    AccessRequestStatus = "sent"
 )
 
 // Valid indicates whether the value is a known member of the AccessRequestStatus enum.
@@ -33,9 +33,9 @@ func (e AccessRequestStatus) Valid() bool {
 		return true
 	case AccessRequestStatusGranted:
 		return true
-	case AccessRequestStatusQueued:
+	case AccessRequestStatusPending:
 		return true
-	case AccessRequestStatusSent:
+	case AccessRequestStatusQueued:
 		return true
 	default:
 		return false
@@ -5465,6 +5465,20 @@ func (response GetAnalytics404JSONResponse) VisitGetAnalyticsResponse(w http.Res
 	return err
 }
 
+type GetAnalytics422JSONResponse struct{ ValidationJSONResponse }
+
+func (response GetAnalytics422JSONResponse) VisitGetAnalyticsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ExportAnalyticsRequestObject struct {
 	Dept   Dept `json:"dept"`
 	Params ExportAnalyticsParams
@@ -5474,8 +5488,13 @@ type ExportAnalyticsResponseObject interface {
 	VisitExportAnalyticsResponse(w http.ResponseWriter) error
 }
 
+type ExportAnalytics200ResponseHeaders struct {
+	ContentDisposition string
+}
+
 type ExportAnalytics200TextcsvResponse struct {
 	Body          io.Reader
+	Headers       ExportAnalytics200ResponseHeaders
 	ContentLength int64
 }
 
@@ -5484,6 +5503,13 @@ func (response ExportAnalytics200TextcsvResponse) VisitExportAnalyticsResponse(w
 	w.Header().Set("Content-Type", "text/csv")
 	if response.ContentLength != 0 {
 		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+		}
+		w.Header().Set("Content-Disposition", v)
 	}
 	w.WriteHeader(200)
 
@@ -5518,6 +5544,20 @@ func (response ExportAnalytics404JSONResponse) VisitExportAnalyticsResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAnalytics422JSONResponse struct{ ValidationJSONResponse }
+
+func (response ExportAnalytics422JSONResponse) VisitExportAnalyticsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }

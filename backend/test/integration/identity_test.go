@@ -26,14 +26,18 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hikiuzrx/saga/internal/node/api"
+	analyticsapi "github.com/hikiuzrx/saga/internal/node/api/analytics"
 	identityapi "github.com/hikiuzrx/saga/internal/node/api/identity"
 	patientsapi "github.com/hikiuzrx/saga/internal/node/api/patients"
 	platformapi "github.com/hikiuzrx/saga/internal/node/api/platform"
 	recordsapi "github.com/hikiuzrx/saga/internal/node/api/records"
+	searchapi "github.com/hikiuzrx/saga/internal/node/api/search"
 	"github.com/hikiuzrx/saga/internal/node/domain"
+	"github.com/hikiuzrx/saga/internal/node/domain/analytics"
 	"github.com/hikiuzrx/saga/internal/node/domain/identity"
 	"github.com/hikiuzrx/saga/internal/node/domain/patients"
 	"github.com/hikiuzrx/saga/internal/node/domain/platform"
+	"github.com/hikiuzrx/saga/internal/node/domain/search"
 	"github.com/hikiuzrx/saga/internal/node/seed"
 	"github.com/hikiuzrx/saga/internal/node/store"
 	"github.com/hikiuzrx/saga/internal/platform/ids"
@@ -77,10 +81,12 @@ func setup(t *testing.T) *env {
 	})
 	patSvc := patients.NewService(db, db, db, clock, ids.UUIDv7{}, store.Files{Dir: t.TempDir(), IDs: ids.UUIDv7{}})
 	server := &api.Server{
-		Identity: identityapi.New(idSvc, clock),
-		Platform: platformapi.New(platSvc, clock, func(ctx context.Context) error { return pool.Ping(ctx) }),
-		Patients: patientsapi.New(patSvc),
-		Records:  recordsapi.New(patSvc),
+		Identity:  identityapi.New(idSvc, clock),
+		Platform:  platformapi.New(platSvc, clock, func(ctx context.Context) error { return pool.Ping(ctx) }),
+		Patients:  patientsapi.New(patSvc),
+		Records:   recordsapi.New(patSvc),
+		Palette:   searchapi.New(search.NewService(db, db.SearchRepo(), db, clock, ids.UUIDv7{})),
+		Analytics: analyticsapi.New(analytics.NewService(db.AnalyticsRepo(), clock), platSvc),
 	}
 	srv := httptest.NewServer(api.Handler(server, idSvc, slog.New(slog.NewTextHandler(io.Discard, nil))))
 	t.Cleanup(srv.Close)

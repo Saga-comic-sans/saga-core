@@ -6,11 +6,13 @@ import (
 	"log/slog"
 	"net/http"
 
+	analyticsapi "github.com/hikiuzrx/saga/internal/node/api/analytics"
 	"github.com/hikiuzrx/saga/internal/node/api/gen"
 	identityapi "github.com/hikiuzrx/saga/internal/node/api/identity"
 	patientsapi "github.com/hikiuzrx/saga/internal/node/api/patients"
 	platformapi "github.com/hikiuzrx/saga/internal/node/api/platform"
 	recordsapi "github.com/hikiuzrx/saga/internal/node/api/records"
+	searchapi "github.com/hikiuzrx/saga/internal/node/api/search"
 	"github.com/hikiuzrx/saga/internal/node/domain"
 )
 
@@ -26,6 +28,8 @@ type Server struct {
 	*platformapi.Platform
 	*patientsapi.Patients
 	*recordsapi.Records
+	*searchapi.Palette
+	*analyticsapi.Analytics
 	fallback
 }
 
