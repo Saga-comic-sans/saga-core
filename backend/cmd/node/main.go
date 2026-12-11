@@ -31,6 +31,7 @@ import (
 	"github.com/hikiuzrx/saga/internal/node/domain/platform"
 	"github.com/hikiuzrx/saga/internal/node/domain/resources"
 	"github.com/hikiuzrx/saga/internal/node/domain/search"
+	"github.com/hikiuzrx/saga/internal/node/outbox"
 	"github.com/hikiuzrx/saga/internal/node/seed"
 	"github.com/hikiuzrx/saga/internal/node/store"
 	"github.com/hikiuzrx/saga/internal/platform/config"
@@ -93,6 +94,12 @@ func main() {
 	defer nc.Close()
 
 	clock := domain.SystemClock{}
+	hlcClock, err := outbox.SeedClock(ctx, pool, time.Now)
+	if err != nil {
+		logger.Error("hlc seed", "err", err)
+		os.Exit(1)
+	}
+	emitter := outbox.NewEmitter(cfg.NodeID, hlcClock, ids.UUIDv7{}, time.Now, outbox.DefaultRegistry)
 	health := func(ctx context.Context) error {
 		if err := pool.Ping(ctx); err != nil {
 			return err
@@ -104,8 +111,10 @@ func main() {
 	}
 	idSvc := identity.NewService(db, db, db, clock, ids.UUIDv7{}, identity.Config{SessionTTL: cfg.SessionTTL, Demo: cfg.Demo})
 	platSvc := platform.NewService(db, db, db, clock, platform.Config{
-		Demo:   cfg.Demo,
-		Reseed: func(ctx context.Context) error { return seed.Run(ctx, db, seedEnv) },
+		Demo:         cfg.Demo,
+		Reseed:       func(ctx context.Context) error { return seed.Run(ctx, db, seedEnv) },
+		DevEndpoints: cfg.DevEndpoints,
+		Events:       store.NewEvents(emitter),
 	})
 
 	listener := store.NewListener(pool, logger)
@@ -140,15 +149,23 @@ func main() {
 			natsStatus = nc.Status().String()
 		}
 
+		var outboxStatus any
+		if st, err := outbox.ReadStats(hctx, pool, time.Now()); err != nil {
+			outboxStatus = map[string]string{"error": "unavailable"}
+		} else {
+			outboxStatus = st
+		}
+
 		code, status := http.StatusOK, "ok"
 		if dbStatus != "ok" || natsStatus != "ok" {
 			code, status = http.StatusServiceUnavailable, "degraded"
 		}
-		json.Write(w, code, map[string]string{
+		json.Write(w, code, map[string]any{
 			"status":  status,
 			"node_id": cfg.NodeID,
 			"db":      dbStatus,
 			"nats":    natsStatus,
+			"outbox":  outboxStatus,
 		})
 	})
 

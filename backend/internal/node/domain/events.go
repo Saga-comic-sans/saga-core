@@ -65,3 +65,22 @@ const (
 type Notifier interface {
 	Notify(ctx context.Context, tx Tx, n Notice) error
 }
+
+const EventTypePing = "ping"
+
+type PeerEvent struct {
+	Type        string
+	Aggregate   string
+	AggregateID uuid.UUID
+	To          []string
+	Data        any
+}
+
+type EmittedEvent struct {
+	ID       uuid.UUID
+	Subjects []string
+}
+
+type Emitter interface {
+	Emit(ctx context.Context, tx Tx, e PeerEvent) (EmittedEvent, error)
+}

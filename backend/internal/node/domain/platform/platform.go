@@ -66,8 +66,10 @@ type Repo interface {
 }
 
 type Config struct {
-	Demo   bool
-	Reseed func(ctx context.Context) error
+	Demo         bool
+	Reseed       func(ctx context.Context) error
+	DevEndpoints bool
+	Events       domain.Emitter
 }
 
 type Service struct {
@@ -253,6 +255,38 @@ func (s *Service) Reset(ctx context.Context) error {
 		return domain.ErrNotFound
 	}
 	return s.cfg.Reseed(ctx)
+}
+
+func (s *Service) Ping(ctx context.Context, to string) (domain.EmittedEvent, error) {
+	if _, err := domain.ActorFrom(ctx); err != nil {
+		return domain.EmittedEvent{}, err
+	}
+	if !s.cfg.DevEndpoints || s.cfg.Events == nil {
+		return domain.EmittedEvent{}, domain.ErrNotFound
+	}
+	a, err := domain.RequireAdmin(ctx, s.txr, s.audit, s.clock, "ping a peer")
+	if err != nil {
+		return domain.EmittedEvent{}, err
+	}
+	to = strings.TrimSpace(to)
+	if to == "" {
+		return domain.EmittedEvent{}, domain.Invalid("to", "required")
+	}
+	var out domain.EmittedEvent
+	err = s.txr.InTx(ctx, func(ctx context.Context, tx domain.Tx) error {
+		ev, err := s.cfg.Events.Emit(ctx, tx, domain.PeerEvent{
+			Type: domain.EventTypePing, Aggregate: "node", To: []string{to}, Data: map[string]string{"message": "ping"},
+		})
+		if err != nil {
+			return err
+		}
+		out = ev
+		return s.audit.Record(ctx, tx, a.Entry(s.clock.Now(), "pinged", to))
+	})
+	if err != nil {
+		return domain.EmittedEvent{}, err
+	}
+	return out, nil
 }
 
 func set[T any](dst *T, v *T) {
