@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import { NavRail } from "./nav-rail";
 import { CommandPalette } from "./command-palette";
 import { ShortcutsDialog, useShortcutsKey } from "./shortcuts";
@@ -33,10 +33,12 @@ function useGoShortcuts() {
 export function AppShell({ children }: { children: ReactNode }) {
   useGoShortcuts();
   useShortcutsKey();
+  // Re-key on the page (not its search params) so each page eases in once when you arrive.
+  const page = useLocation({ select: (l) => l.pathname });
   return (
     <div className="min-h-dvh bg-background">
       <NavRail />
-      <main className="pb-10 ps-[106px] pe-9 pt-6">{children}</main>
+      <main key={page} className="pb-10 ps-[106px] pe-9 pt-6 animate-page-in">{children}</main>
       <CommandPalette />
       <ShortcutsDialog />
     </div>
