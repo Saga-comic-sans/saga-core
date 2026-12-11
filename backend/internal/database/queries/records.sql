@@ -88,9 +88,6 @@ INSERT INTO shares (id, patient_id, peer_id, purpose, granted_by, granted_at, ex
 -- name: RevokeShare :exec
 UPDATE shares SET revoked_at = $2 WHERE id = $1;
 
--- name: InsertNotification :exec
-INSERT INTO notifications (id, staff_id, kind, title, body, href, at) VALUES ($1, $2, $3, $4, $5, $6, $7);
-
 -- name: InsertOutbox :exec
 INSERT INTO outbox (event_id, aggregate, aggregate_id, version, hlc, type, schema_version, data, to_peer_ids, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);

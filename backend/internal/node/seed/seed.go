@@ -66,12 +66,16 @@ func Run(ctx context.Context, st *store.Store, env Env) error {
 		}{
 			{"truncate patients", func() error { return q.TruncatePatients(ctx) }},
 			{"truncate platform", func() error { return q.TruncatePlatform(ctx) }},
+			{"truncate notifications", func() error { return q.TruncateNotifications(ctx) }},
+			{"truncate resources", func() error { return q.TruncateResources(ctx) }},
 			{"truncate identity", func() error { return q.TruncateIdentity(ctx) }},
 			{"platform", func() error { return SeedPlatform(ctx, q, &env, self) }},
 			{"identity", func() error { return SeedIdentity(ctx, q, &env) }},
 			{"patients", func() error { return SeedPatients(ctx, q, &env, self) }},
 			{"records", func() error { return SeedRecords(ctx, q, &env, self) }},
 			{"audit", func() error { return SeedAudit(ctx, st, tx, &env) }},
+			{"resources", func() error { return SeedResources(ctx, q, &env) }},
+			{"notifications", func() error { return SeedNotifications(ctx, q, &env) }},
 		}
 		for _, s := range steps {
 			if err := s.run(); err != nil {

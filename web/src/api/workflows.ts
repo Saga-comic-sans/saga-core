@@ -102,9 +102,7 @@ export function executeWorkflow(id: string, values: Record<string, string>, targ
         r.status = "accepted";
         r.responder = db.hospitals.find((h) => h.id === to[0])?.name ?? "Partner hospital";
         r.respondedAt = new Date().toISOString();
-        db.notifications.unshift({ id: `n-${Date.now()}`, kind: "request", title: `${r.responder} accepted your request`, body: r.title, at: r.respondedAt, read: false, href: "/workflows?tab=outgoing" });
-        commit();
-        window.dispatchEvent(new CustomEvent("saga:sync"));
+        commit(); // the requests list picks this up on its next refetch
       }
     }, 6000);
     return req;

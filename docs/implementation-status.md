@@ -6,13 +6,13 @@ Read-only inspection; nothing was changed except this file.
 ## Update: schema and config alignment (issue #23)
 
 Since the audit below, [ADR-005](adr/005-no-replicas-targeted-sends.md)
-dropped replicas, and migration `00010_no_replicas_origin_peer.sql` aligned the
+dropped replicas, and migration `00012_no_replicas_origin_peer.sql` aligned the
 schema with it. The audit text below is kept as it was; where it disagrees,
 this section wins.
 
 | Item | Status | Evidence |
 |---|---|---|
-| No replica columns | **Done** | `last_synced_at`, `sync_state`, business-table `hlc`, `home_peer_id`, `peers.is_coordinator`, `node_settings.sync_interval_sec` dropped (`00010`). |
+| No replica columns | **Done** | `last_synced_at`, `sync_state`, business-table `hlc`, `home_peer_id`, `peers.is_coordinator`, `node_settings.sync_interval_sec` dropped (`00012`). |
 | `origin_peer_id` on business tables | **Done** | `patients`, `record_versions`, `resources`, `workflows`: nullable FK to `peers` (NULL = created here); `staff.home_peer_id` renamed `origin_peer_id`. `mrn`/`code` unique among local rows and per sender. |
 | Local `version` (optimistic locking) | **Done** | `bigint` on the four tables; `workflows.version` renamed `published_version`. `UpdatePatient` and `SignRecordVersion` use `WHERE id = $1 AND version = $2` and return a conflict on 0 rows. |
 | `NODE_ID` (`node-a`, `node-b`, `node-c`) | **Done** | `internal/platform/config`, compose, `.env.example`, seeder, `peers.node_id`, `node_settings.node_id`. |

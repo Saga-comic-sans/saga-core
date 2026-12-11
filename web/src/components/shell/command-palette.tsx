@@ -23,14 +23,15 @@ import {
 import { Avatar } from "@/components/ui/avatar";
 import { Kbd } from "@/components/ui/badges";
 import { Spinner } from "@/components/ui/feedback";
-import { useHospitals, useSearch } from "@/hooks/queries";
+import { useHospitals } from "@/features/settings";
+import { toRemoteRequest, useRequestAccess, useSearchHits, type SearchHit } from "@/features/search";
+import { useT } from "@/i18n";
 import { deptIcon } from "@/lib/departments";
 import { useDepartments } from "@/features/auth";
 import type { DepartmentId } from "@/mocks/types";
 import { useDepartment, usePalette, useTheme } from "@/stores/ui";
 import { cx } from "@/lib/cx";
 import { useShortcuts } from "./shortcuts";
-import type { SearchHit } from "@/api/search";
 
 interface Item {
   id: string;
@@ -53,11 +54,18 @@ export function CommandPalette() {
   const { dept, setDept } = useDepartment();
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
-  const { data: hits, isFetching } = useSearch(q, dept);
+  const t = useT();
+  const { hits, isFetching, isError: searchError } = useSearchHits(q, dept);
+  const requestAccess = useRequestAccess({
+    title: t("search.requested"),
+    queued: (hospital) => t("search.requestedQueued", { hospital }),
+    pending: (hospital) => t("search.requestedPending", { hospital }),
+    error: t("search.requestError"),
+  });
   const { data: hospitals } = useHospitals();
   const { data: departments = [] } = useDepartments();
   const listRef = useRef<HTMLDivElement>(null);
-  const reachable = hospitals ? hospitals.filter((h) => h.status !== "offline").length : 7;
+  const reachable = hospitals ? hospitals.filter((h) => h.status !== "offline").length - 1 : 0;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -122,7 +130,12 @@ export function CommandPalette() {
       detail: h.detail,
       icon: h.kind === "patient" ? undefined : KIND_ICON[h.kind],
       avatar: h.kind === "patient" ? h.title : undefined,
-      run: go(h.href),
+      run: () => {
+        const request = toRemoteRequest(h, hits ?? []);
+        if (!request) return go(h.href)();
+        setOpen(false);
+        requestAccess.mutate(request);
+      },
     }));
     const filter = (xs: Item[]) => (s ? xs.filter((x) => x.title.toLowerCase().includes(s)) : xs);
     return [...(s ? fromSearch : []), ...filter(actions), ...filter(pages), ...(s.length > 2 ? [askItem] : [])];
@@ -161,7 +174,7 @@ export function CommandPalette() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={onKeyDown}
-              placeholder={mode === "departments" ? "Find a department…" : "Search patients, records, hospitals, actions…"}
+              placeholder={mode === "departments" ? "Find a department…" : t("search.placeholder")}
               aria-label="Search"
               className="h-full min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-faint-foreground"
             />
@@ -171,6 +184,7 @@ export function CommandPalette() {
             <Kbd>esc</Kbd>
           </div>
           <div ref={listRef} role="listbox" aria-label="Results" className="flex-1 overflow-y-auto p-1.5">
+            {searchError && <div role="alert" className="px-2.5 py-2 text-meta text-muted-foreground">{t("search.error")}</div>}
             {items.length === 0 && (
               <div className="flex min-h-28 flex-col items-center justify-center gap-1 text-center">
                 <span className="text-body-strong">No results for “{q}”</span>
@@ -209,7 +223,7 @@ export function CommandPalette() {
               {mode !== "root" && <span className="flex items-center gap-1.5"><Kbd>⌫</Kbd> Back</span>}
             </span>
             <span className="flex items-center gap-1.5">
-              <CloudCheckIcon size={14} className="text-primary" /> {reachable - 1} of {(hospitals?.length ?? 8) - 1} hospitals reachable
+              <CloudCheckIcon size={14} className="text-primary" /> {hospitals ? t("search.reachable", { n: reachable, total: hospitals.length - 1 }) : "…"}
             </span>
           </div>
         </Dialog>

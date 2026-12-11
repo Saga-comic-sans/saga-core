@@ -18,14 +18,23 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hikiuzrx/saga/internal/node/api"
+	analyticsapi "github.com/hikiuzrx/saga/internal/node/api/analytics"
+	eventsapi "github.com/hikiuzrx/saga/internal/node/api/events"
 	identityapi "github.com/hikiuzrx/saga/internal/node/api/identity"
+	notificationsapi "github.com/hikiuzrx/saga/internal/node/api/notifications"
 	patientsapi "github.com/hikiuzrx/saga/internal/node/api/patients"
 	platformapi "github.com/hikiuzrx/saga/internal/node/api/platform"
 	recordsapi "github.com/hikiuzrx/saga/internal/node/api/records"
+	resourcesapi "github.com/hikiuzrx/saga/internal/node/api/resources"
+	searchapi "github.com/hikiuzrx/saga/internal/node/api/search"
 	"github.com/hikiuzrx/saga/internal/node/domain"
+	"github.com/hikiuzrx/saga/internal/node/domain/analytics"
 	"github.com/hikiuzrx/saga/internal/node/domain/identity"
+	"github.com/hikiuzrx/saga/internal/node/domain/notifications"
 	"github.com/hikiuzrx/saga/internal/node/domain/patients"
 	"github.com/hikiuzrx/saga/internal/node/domain/platform"
+	"github.com/hikiuzrx/saga/internal/node/domain/resources"
+	"github.com/hikiuzrx/saga/internal/node/domain/search"
 	"github.com/hikiuzrx/saga/internal/node/seed"
 	"github.com/hikiuzrx/saga/internal/node/store"
 	"github.com/hikiuzrx/saga/internal/platform/config"
@@ -44,10 +53,12 @@ const (
 )
 
 type env struct {
-	t    *testing.T
-	pool *pgxpool.Pool
-	srv  *httptest.Server
-	seed func()
+	t      *testing.T
+	pool   *pgxpool.Pool
+	srv    *httptest.Server
+	seed   func()
+	db     *store.Store
+	notify *notifications.Service
 }
 
 func setup(t *testing.T) *env {
@@ -73,17 +84,30 @@ func setup(t *testing.T) *env {
 	platSvc := platform.NewService(db, db, db, clock, platform.Config{
 		Demo: true, Reseed: func(ctx context.Context) error { return seed.Run(ctx, db, senv) },
 	})
-	patSvc := patients.NewService(db, db, db, clock, ids.UUIDv7{}, store.Files{Dir: t.TempDir(), IDs: ids.UUIDv7{}})
+	listenCtx, stopListening := context.WithCancel(ctx)
+	listener := store.NewListener(pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	go listener.Run(listenCtx)
+	notifySvc := notifications.NewService(db, db, db, db, clock, ids.UUIDv7{})
+	resSvc := resources.NewService(resources.Deps{
+		Tx: db, Repo: db, Audit: db, Outbox: db, Publish: db, Notifier: notifySvc, Clock: clock, IDs: ids.UUIDv7{},
+	})
+	patSvc := patients.NewService(db, db, db, clock, ids.UUIDv7{}, store.Files{Dir: t.TempDir(), IDs: ids.UUIDv7{}}, notifySvc)
 	server := &api.Server{
-		Identity: identityapi.New(idSvc, clock),
-		Platform: platformapi.New(platSvc, clock, func(ctx context.Context) error { return pool.Ping(ctx) }),
-		Patients: patientsapi.New(patSvc),
-		Records:  recordsapi.New(patSvc),
+		Identity:      identityapi.New(idSvc, clock),
+		Platform:      platformapi.New(platSvc, clock, func(ctx context.Context) error { return pool.Ping(ctx) }),
+		Patients:      patientsapi.New(patSvc),
+		Records:       recordsapi.New(patSvc),
+		Resources:     resourcesapi.New(resSvc),
+		Notifications: notificationsapi.New(notifySvc),
+		Events:        eventsapi.New(listener, time.Second),
+		Palette:       searchapi.New(search.NewService(db, db.SearchRepo(), db, clock, ids.UUIDv7{})),
+		Analytics:     analyticsapi.New(analytics.NewService(db.AnalyticsRepo(), clock), platSvc),
 	}
 	srv := httptest.NewServer(api.Handler(server, idSvc, slog.New(slog.NewTextHandler(io.Discard, nil))))
 	t.Cleanup(srv.Close)
+	t.Cleanup(stopListening) // runs before srv.Close: open streams end first
 
-	e := &env{t: t, pool: pool, srv: srv}
+	e := &env{t: t, pool: pool, srv: srv, db: db, notify: notifySvc}
 	e.seed = func() {
 		if err := seed.Run(ctx, db, senv); err != nil {
 			t.Fatal(err)
@@ -443,7 +467,7 @@ func TestIdentity(t *testing.T) {
 	t.Run("sign-out, reset and not implemented", func(t *testing.T) {
 		e.seed()
 		c := e.signedIn(t, admin)
-		st, b := c.do("GET", "/notifications", nil)
+		st, b := c.do("GET", "/assistant/threads", nil)
 		want(t, st, b, 501, "not_implemented")
 		st, b = c.do("POST", "/dev/reset", nil)
 		want(t, st, b, 204, "")

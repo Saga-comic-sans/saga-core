@@ -311,7 +311,7 @@ Other targets: `make certs`, `make gen` (sqlc and buf through Docker images),
 | Standalone NATS per node, direct mTLS links, `verify_and_map` | Planned | — |
 | Stream `OUT_<NODE>`, targeted subjects, `to-<self>` consumers | Planned | — |
 | `NODE_ID`, `PEERS` config | Implemented | `internal/platform/config`; `store.SyncPeers` fills `peers` at startup; addresses not dialled yet |
-| No-replica schema (`origin_peer_id`, local `version`) | Implemented | Migration `00010`, [ADR-005](adr/005-no-replicas-targeted-sends.md) |
+| No-replica schema (`origin_peer_id`, local `version`) | Implemented | Migration `00012`, [ADR-005](adr/005-no-replicas-targeted-sends.md) |
 | Postgres + goose migrate | Scaffolded | Runs, no migrations yet |
 | sqlc | Scaffolded | Config only, no queries |
 | node | Scaffolded | `/healthz` with DB and NATS status |

@@ -42,7 +42,7 @@ carried the replica model and three node id formats (`hospital_a` in config,
   city, coordinates) and gRPC requests (live capacity: beds, units,
   ventilators).
 
-Implemented by migration `00010_no_replicas_origin_peer.sql`, `NODE_ID` and
+Implemented by migration `00012_no_replicas_origin_peer.sql`, `NODE_ID` and
 `PEERS` in `internal/platform/config`, and `store.SyncPeers` at node startup.
 
 ## Alternatives considered

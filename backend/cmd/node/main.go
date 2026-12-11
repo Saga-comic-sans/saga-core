@@ -14,14 +14,23 @@ import (
 	"github.com/nats-io/nats.go"
 
 	"github.com/hikiuzrx/saga/internal/node/api"
+	analyticsapi "github.com/hikiuzrx/saga/internal/node/api/analytics"
+	eventsapi "github.com/hikiuzrx/saga/internal/node/api/events"
 	identityapi "github.com/hikiuzrx/saga/internal/node/api/identity"
+	notificationsapi "github.com/hikiuzrx/saga/internal/node/api/notifications"
 	patientsapi "github.com/hikiuzrx/saga/internal/node/api/patients"
 	platformapi "github.com/hikiuzrx/saga/internal/node/api/platform"
 	recordsapi "github.com/hikiuzrx/saga/internal/node/api/records"
+	resourcesapi "github.com/hikiuzrx/saga/internal/node/api/resources"
+	searchapi "github.com/hikiuzrx/saga/internal/node/api/search"
 	"github.com/hikiuzrx/saga/internal/node/domain"
+	"github.com/hikiuzrx/saga/internal/node/domain/analytics"
 	"github.com/hikiuzrx/saga/internal/node/domain/identity"
+	"github.com/hikiuzrx/saga/internal/node/domain/notifications"
 	"github.com/hikiuzrx/saga/internal/node/domain/patients"
 	"github.com/hikiuzrx/saga/internal/node/domain/platform"
+	"github.com/hikiuzrx/saga/internal/node/domain/resources"
+	"github.com/hikiuzrx/saga/internal/node/domain/search"
 	"github.com/hikiuzrx/saga/internal/node/seed"
 	"github.com/hikiuzrx/saga/internal/node/store"
 	"github.com/hikiuzrx/saga/internal/platform/config"
@@ -98,10 +107,22 @@ func main() {
 		Demo:   cfg.Demo,
 		Reseed: func(ctx context.Context) error { return seed.Run(ctx, db, seedEnv) },
 	})
-	patSvc := patients.NewService(db, db, db, clock, ids.UUIDv7{}, store.Files{Dir: cfg.FilesDir, IDs: ids.UUIDv7{}})
+	// One LISTEN connection feeds every open event stream; it stops with ctx.
+	listener := store.NewListener(pool, logger)
+	go listener.Run(ctx)
+	notifySvc := notifications.NewService(db, db, db, db, clock, ids.UUIDv7{})
+	resSvc := resources.NewService(resources.Deps{
+		Tx: db, Repo: db, Audit: db, Outbox: db, Publish: db, Notifier: notifySvc, Clock: clock, IDs: ids.UUIDv7{},
+	})
+	patSvc := patients.NewService(db, db, db, clock, ids.UUIDv7{}, store.Files{Dir: cfg.FilesDir, IDs: ids.UUIDv7{}}, notifySvc)
+	searchSvc := search.NewService(db, db.SearchRepo(), db, clock, ids.UUIDv7{})
+	analyticsSvc := analytics.NewService(db.AnalyticsRepo(), clock)
 	server := &api.Server{
 		Identity: identityapi.New(idSvc, clock), Platform: platformapi.New(platSvc, clock, health),
 		Patients: patientsapi.New(patSvc), Records: recordsapi.New(patSvc),
+		Resources: resourcesapi.New(resSvc), Notifications: notificationsapi.New(notifySvc),
+		Events:  eventsapi.New(listener, 0),
+		Palette: searchapi.New(searchSvc), Analytics: analyticsapi.New(analyticsSvc, platSvc),
 	}
 
 	mux := http.NewServeMux()

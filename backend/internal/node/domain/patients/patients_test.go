@@ -237,8 +237,10 @@ func (f *fakeRepo) InsertShare(_ context.Context, _ domain.Tx, s patients.Share)
 	f.shares[s.ID] = s
 	return nil
 }
-func (f *fakeRepo) InsertNotification(_ context.Context, _ domain.Tx, n patients.Notification) error {
-	f.notes = append(f.notes, n)
+
+// Notify fakes domain.Notifier.
+func (f *fakeRepo) Notify(_ context.Context, _ domain.Tx, n domain.Notice) error {
+	f.notes = append(f.notes, patients.Notification{StaffID: n.StaffID, Kind: n.Kind, Title: n.Title, Body: n.Body, Href: n.Href})
 	return nil
 }
 func (f *fakeRepo) InsertOutbox(_ context.Context, _ domain.Tx, e patients.OutboxEvent) error {
@@ -284,7 +286,7 @@ func newFixture() fixture {
 	head := domain.Actor{StaffID: uuid.New(), Name: "Dr. Yacine Haddad"}
 	nurse := domain.Actor{StaffID: uuid.New(), Name: "Rania Djebbar"}
 	repo.staff = []patients.Person{{ID: head.StaffID, Name: head.Name}, {ID: nurse.StaffID, Name: nurse.Name}}
-	svc := patients.NewService(tx, repo, tx, fixedClock{now}, newIDs{}, nil)
+	svc := patients.NewService(tx, repo, tx, fixedClock{now}, newIDs{}, nil, repo)
 	return fixture{svc: svc, repo: repo, tx: tx, now: now, head: head, nurse: nurse}
 }
 
