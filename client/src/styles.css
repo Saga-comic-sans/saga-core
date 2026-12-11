@@ -3,6 +3,8 @@
 @import "@fontsource-variable/geist-mono";
 @import "./styles/tokens.css";
 @import "./styles/typography.css";
+@import "./styles/glass.css";
+@import "./styles/motion.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
