@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cx } from "@/lib/cx";
 
 /* Lightweight SVG charts on SAGA tokens (DESIGN.md §9): one green highlight per
@@ -64,9 +64,9 @@ export function MonthlyBars({ data, height = 220, highlight }: { data: { month: 
             return (
               <g key={d.month} onMouseEnter={() => setHover(i)}>
                 <rect x={gut + slot * i} y={top} width={slot} height={base - top} fill={active ? "var(--muted)" : "transparent"} rx={8} />
-                <rect x={cx0 - bw - 1} y={y(d.lastYear)} width={bw} height={base - y(d.lastYear)} rx={3} fill="var(--input)" />
-                <rect x={cx0 + 1} y={y(d.thisYear)} width={bw} height={base - y(d.thisYear)} rx={3} fill={i === highlight ? "var(--primary)" : "var(--foreground)"} />
-                {i === highlight && <text x={cx0 + 1 + bw / 2} y={y(d.thisYear) - 6} textAnchor="middle" className="fill-foreground text-[11px] font-medium">{d.thisYear}</text>}
+                <rect x={cx0 - bw - 1} y={y(d.lastYear)} width={bw} height={base - y(d.lastYear)} rx={3} fill="var(--input)" className="grow-bar" style={{ "--i": i } as CSSProperties} />
+                <rect x={cx0 + 1} y={y(d.thisYear)} width={bw} height={base - y(d.thisYear)} rx={3} fill={i === highlight ? "var(--primary)" : "var(--foreground)"} className="grow-bar" style={{ "--i": i + 0.5 } as CSSProperties} />
+                {i === highlight && <text x={cx0 + 1 + bw / 2} y={y(d.thisYear) - 6} textAnchor="middle" className="fill-foreground text-[11px] font-medium animate-fade-in [animation-delay:700ms]">{d.thisYear}</text>}
                 <text x={cx0} y={base + 18} textAnchor="middle" className={cx("text-[11px]", active ? "fill-foreground" : "fill-faint-foreground")}>{d.month}</text>
               </g>
             );
@@ -104,11 +104,11 @@ export function Histogram({ data, highlight, height = 200, label }: { data: { bi
           ))}
           {data.map((d, i) => (
             <g key={d.bin} onMouseEnter={() => setHover(i)}>
-              <rect x={gut + i * slot + 2} y={y(d.count)} width={slot - 4} height={base - y(d.count)} rx={4} fill={i === highlight ? "var(--primary)" : hover === i ? "var(--faint-foreground)" : "var(--input)"} />
+              <rect x={gut + i * slot + 2} y={y(d.count)} width={slot - 4} height={base - y(d.count)} rx={4} fill={i === highlight ? "var(--primary)" : hover === i ? "var(--faint-foreground)" : "var(--input)"} className="grow-bar transition-[fill]" style={{ "--i": i } as CSSProperties} />
               <text x={gut + i * slot + slot / 2} y={base + 16} textAnchor="middle" className="fill-faint-foreground text-[10px]">{d.bin}</text>
             </g>
           ))}
-          <text x={gut + highlight * slot + slot / 2} y={y(data[highlight].count) - 6} textAnchor="middle" className="fill-foreground text-[11px] font-medium">Median · {data[highlight].bin} d</text>
+          <text x={gut + highlight * slot + slot / 2} y={y(data[highlight].count) - 6} textAnchor="middle" className="fill-foreground text-[11px] font-medium animate-fade-in [animation-delay:600ms]">Median · {data[highlight].bin} d</text>
         </svg>
       )}
       {hover !== null && (
@@ -125,14 +125,14 @@ export function Histogram({ data, highlight, height = 200, label }: { data: { bi
 export function LevelBars({ rows }: { rows: { label: string; used: number; total: number }[] }) {
   return (
     <ul className="flex flex-col gap-4">
-      {rows.map((r) => {
+      {rows.map((r, i) => {
         const pct = Math.round((r.used / r.total) * 100);
         const full = pct >= 90;
         return (
           <li key={r.label} className="grid grid-cols-[96px_1fr_52px_44px] items-center gap-3" title={`${r.label}: ${r.used} of ${r.total} beds`}>
             <span className="truncate text-body">{r.label}</span>
             <span className="h-2 overflow-hidden rounded-full bg-subtle">
-              <span className={cx("block h-full rounded-full transition-[width] duration-700 ease-out", full ? "bg-alert" : "bg-foreground")} style={{ width: `${pct}%` }} />
+              <span className={cx("grow-row block h-full rounded-full transition-[width] duration-700 ease-out", full ? "bg-alert" : "bg-foreground")} style={{ width: `${pct}%`, "--i": i } as CSSProperties} />
             </span>
             <span className="text-right text-mono text-muted-foreground">{r.used}/{r.total}</span>
             <span className={cx("text-right text-body-strong tabular-nums", full && "text-alert")}>{pct}%</span>
@@ -148,9 +148,9 @@ export function BarList({ rows, max }: { rows: { key: string; label: ReactNode; 
   const m = max ?? Math.max(...rows.map((r) => r.value));
   return (
     <ul className="flex flex-col gap-2.5">
-      {rows.map((r) => (
+      {rows.map((r, i) => (
         <li key={r.key} className="relative flex h-9 items-center justify-between gap-3">
-          <span className="absolute inset-y-0 left-0 rounded-[6px] bg-subtle transition-[width] duration-700 ease-out" style={{ width: `calc((100% - 72px) * ${r.value / m})` }} aria-hidden />
+          <span className="grow-row absolute inset-y-0 start-0 rounded-[6px] bg-subtle transition-[width] duration-700 ease-out" style={{ width: `calc((100% - 72px) * ${r.value / m})`, "--i": i } as CSSProperties} aria-hidden />
           <span className="relative z-[1] flex min-w-0 items-center gap-2 px-2.5 text-body">{r.label}</span>
           <span className="relative z-[1] flex items-center gap-2 text-body-strong tabular-nums">{r.value}{r.hint}</span>
         </li>
@@ -166,8 +166,8 @@ export function Sparkline({ values, width = 120, height = 40, label }: { values:
   const last = pts[pts.length - 1];
   return (
     <svg width={width} height={height} role="img" aria-label={label} className="shrink-0 overflow-visible">
-      <polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke="var(--foreground)" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={last[0]} cy={last[1]} r={4} fill="var(--primary)" stroke="var(--card)" strokeWidth={2} />
+      <polyline points={pts.map((p) => p.join(",")).join(" ")} pathLength={1} fill="none" stroke="var(--foreground)" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" className="animate-draw [stroke-dasharray:1]" />
+      <circle cx={last[0]} cy={last[1]} r={4} fill="var(--primary)" stroke="var(--card)" strokeWidth={2} className="animate-fade-in [animation-delay:900ms]" />
     </svg>
   );
 }
