@@ -3,34 +3,15 @@ set -eu
 
 : "${NODE_ID:?NODE_ID is required}"
 PEERS="${PEERS:-}"
-CONF=/tmp/nats.conf
+USERS_DIR="${USERS_DIR:-/nats-users}"
+PID=/tmp/nats.pid
 
 stream() { echo "OUT_$(echo "$1" | tr 'a-z-' 'A-Z_')"; }
 
 SELF_STREAM=$(stream "$NODE_ID")
 
-{
+static_users() {
   cat <<EOF
-server_name: $NODE_ID
-listen: 0.0.0.0:4222
-http: 0.0.0.0:8222
-ping_interval: "5s"
-ping_max: 3
-
-jetstream {
-  store_dir: /data
-  domain: $NODE_ID
-}
-
-tls {
-  cert_file: "/certs/nats.chain.crt"
-  key_file: "/certs/nats.key"
-  ca_file: "/certs/root.crt"
-  min_version: "1.3"
-  verify_and_map: true
-  timeout: 2
-}
-
 authorization {
   users = [
     { user: "grpc.$NODE_ID.saga" }
@@ -61,6 +42,60 @@ EOF
   ]
 }
 EOF
-} > "$CONF"
+}
+
+mkdir -p "$USERS_DIR"
+USERS="$USERS_DIR/users.conf"
+if [ -n "$PEERS" ]; then
+  static_users > "$USERS"
+elif [ ! -s "$USERS" ]; then
+  PEERS="" static_users > "$USERS"
+fi
+chown 65532:65532 "$USERS_DIR" "$USERS"
+chmod 0755 "$USERS_DIR"
+CONF="$USERS_DIR/nats.conf"
+
+cat > "$CONF" <<EOF
+server_name: $NODE_ID
+listen: 0.0.0.0:4222
+http: 0.0.0.0:8222
+pid_file: "$PID"
+ping_interval: "5s"
+ping_max: 3
+
+jetstream {
+  store_dir: /data
+  domain: $NODE_ID
+}
+
+tls {
+  cert_file: "/certs/nats.chain.crt"
+  key_file: "/certs/nats.key"
+  ca_file: "/certs/root.crt"
+  min_version: "1.3"
+  verify_and_map: true
+  timeout: 2
+}
+
+include "users.conf"
+EOF
+
+if [ -z "$PEERS" ]; then
+  (
+    last=$(cksum "$USERS")
+    while sleep 2; do
+      [ -f "$PID" ] || continue
+      now=$(cksum "$USERS" 2>/dev/null || echo missing)
+      [ "$now" = "$last" ] && continue
+      if nats-server -c "$CONF" -t >/dev/null 2>&1; then
+        kill -HUP "$(cat "$PID")" && echo "nats entrypoint: peer users changed, reloaded"
+        last=$now
+      else
+        echo "nats entrypoint: new peer users file is invalid, keeping the running config" >&2
+        last=$now
+      fi
+    done
+  ) &
+fi
 
 exec nats-server --config "$CONF" "$@"
