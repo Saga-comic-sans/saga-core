@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://saga.local/events/v1/run.fulfilled.schema.json",
+  "title": "run.fulfilled data",
+  "description": "The requester marked the run fulfilled. Sent to the hospitals that accepted.",
+  "type": "object",
+  "required": [
+    "runId",
+    "at"
+  ],
+  "properties": {
+    "runId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

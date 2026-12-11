@@ -1729,7 +1729,7 @@ paths:
   /workflows/{id}/publish:
     post:
       operationId: publishWorkflow
-      summary: 'Publish: status active, version + 1 (outbox workflow.published)'
+      summary: 'Publish: status active, publishedVersion + 1 (outbox workflow.published)'
       tags:
       - workflows
       parameters:
@@ -1795,7 +1795,7 @@ paths:
   /workflows/{id}/runs:
     post:
       operationId: executeWorkflow
-      summary: Launch a workflow; due time is now + responseMinutes (outbox run.created)
+      summary: 'Launch a workflow; due time is now + responseMinutes (outbox run.created). Executors only: the workflow''s roles, or an administrator'
       tags:
       - workflows
       parameters:
@@ -1822,6 +1822,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -1843,6 +1845,32 @@ paths:
                   $ref: '#/components/schemas/NetworkRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+  /requests/{id}/log:
+    get:
+      operationId: getRequestLog
+      summary: Everything this run did on this node, oldest first
+      tags:
+      - workflows
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RunLogEntry'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /requests/{id}/respond:
     post:
       operationId: respondToRequest
@@ -1873,6 +1901,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -3924,6 +3954,7 @@ components:
           - approval
           - notify
           - response
+          - action
         x:
           type: number
         y:
@@ -3997,7 +4028,14 @@ components:
           $ref: '#/components/schemas/WorkflowStatus'
         definedBy:
           type: string
+          description: Name of the staff member who last saved or published it.
+        hospitalId:
+          type: string
           format: uuid
+          description: The defining hospital.
+        own:
+          type: boolean
+          description: Defined by this hospital; only own workflows can be edited.
         updatedAt:
           type: string
           format: date-time
@@ -4005,10 +4043,19 @@ components:
           type: integer
         version:
           $ref: '#/components/schemas/Version'
+        publishedVersion:
+          type: integer
+          description: Published version shown as v3; 0 for a draft never published. Publish adds 1.
         nodes:
           type: array
           items:
             $ref: '#/components/schemas/FlowNode'
+        scope:
+          $ref: '#/components/schemas/WorkflowScope'
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkflowAction'
       required:
       - id
       - code
@@ -4029,10 +4076,102 @@ components:
       - banner
       - status
       - definedBy
+      - hospitalId
+      - own
       - updatedAt
       - runs
       - version
+      - publishedVersion
       - nodes
+      - scope
+      - actions
+    WorkflowScope:
+      type: string
+      description: external asks other hospitals, internal asks this hospital's executors, both does the two.
+      enum:
+      - external
+      - internal
+      - both
+    WorkflowAction:
+      type: object
+      description: |
+        A step that changes this node's data when the run reaches a moment. Text values may name a
+        run field as {{fieldId}}; {{requester}} is the launching hospital. Steps run through the
+        domain services (validation, audit, versions), in the transaction of the launch, answer or fulfil.
+        A workflow defined by another hospital may only run resource and notify steps here.
+      properties:
+        id:
+          type: string
+        on:
+          type: string
+          enum:
+          - launch
+          - accept
+          - fulfil
+          description: launch and fulfil run at the launching hospital, accept at the hospital that accepts.
+        kind:
+          type: string
+          enum:
+          - resource
+          - patient
+          - notify
+          - row
+        op:
+          type: string
+          description: 'resource: status, decrease, increase or lend. patient: status, ward, bed, attending or custom.'
+        resource:
+          type: string
+          description: Resource code, e.g. BLO-0042.
+        patient:
+          type: string
+          description: Patient MRN; default {{mrn}}.
+        field:
+          type: string
+          description: 'patient custom: the column key. row: the column.'
+        table:
+          type: string
+          description: 'row: the table.'
+        row:
+          type: string
+          description: 'row: the row id.'
+        value:
+          type: string
+        role:
+          type: string
+          description: 'notify: the role told; empty tells the launcher.'
+        message:
+          type: string
+          description: 'notify: the text.'
+      required:
+      - id
+      - on
+      - kind
+    RunLogEntry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          example: delivered
+        hospital:
+          type: string
+          description: The other hospital concerned, empty when none.
+        actor:
+          type: string
+        message:
+          type: string
+      required:
+      - id
+      - at
+      - kind
+      - hospital
+      - actor
+      - message
     WorkflowStatusPatch:
       type: object
       properties:
@@ -4067,6 +4206,7 @@ components:
       - expired
       - escalated
       - queued
+      - cancelled
     NetworkRequest:
       type: object
       properties:
@@ -4112,6 +4252,12 @@ components:
         respondedAt:
           type: string
           format: date-time
+        note:
+          type: string
+          description: The answer's note (the reason, when declined).
+        internal:
+          type: boolean
+          description: This hospital's own executors answer it (scope internal or both).
       required:
       - id
       - workflowId
@@ -4125,6 +4271,7 @@ components:
       - createdAt
       - dueAt
       - values
+      - internal
     RespondRequest:
       type: object
       properties:

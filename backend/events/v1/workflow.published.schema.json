@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://saga.local/events/v1/workflow.published.schema.json",
+  "title": "workflow.published data",
+  "description": "A definition published, archived or restored by its hospital. Sent to its targets, or all.",
+  "type": "object",
+  "required": [
+    "id",
+    "node",
+    "code",
+    "title",
+    "danger",
+    "resourceType",
+    "targets",
+    "maxResponders",
+    "fields",
+    "responseMinutes",
+    "status",
+    "publishedVersion",
+    "updatedAt"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "node": {
+      "type": "string",
+      "pattern": "^node-[a-z0-9]+$",
+      "description": "Defining hospital."
+    },
+    "code": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "danger": {
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
+    "resource": {
+      "type": "string"
+    },
+    "resourceType": {
+      "enum": [
+        "bed",
+        "equipment",
+        "blood",
+        "pharmacy",
+        "records",
+        "staff"
+      ]
+    },
+    "targets": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^node-[a-z0-9]+$"
+      },
+      "description": "Empty: every peer."
+    },
+    "nearestFirst": {
+      "type": "boolean"
+    },
+    "maxResponders": {
+      "type": "integer"
+    },
+    "roles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "fields": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "type",
+          "required"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "text",
+              "number",
+              "select",
+              "date"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "responseMinutes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "escalate": {
+      "type": "boolean"
+    },
+    "escalateTo": {
+      "type": "string"
+    },
+    "notifySms": {
+      "type": "boolean"
+    },
+    "banner": {
+      "type": "boolean"
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "x",
+          "y"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "status": {
+      "enum": [
+        "active",
+        "draft",
+        "archived"
+      ]
+    },
+    "publishedVersion": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "definedBy": {
+      "type": "string"
+    },
+    "publishedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}
