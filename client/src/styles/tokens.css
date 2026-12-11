@@ -1,0 +1,125 @@
+/* SAGA design tokens. Values mirror the Figma "Color" variables (Light / Dark).
+   See DESIGN.md §2. One green, Ink text, red only for clinical risk. */
+
+:root {
+  --background: #ffffff;
+  --foreground: #16181f;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --muted: #f8f8f8;
+  --subtle: #f3f4f4;
+  --muted-foreground: #2f3032;
+  --faint-foreground: #707072;
+  --border: #e4e4e4;
+  --separator: #eeefef;
+  --input: #d8d8d8;
+  --ring: #16181f;
+
+  --primary: #00d084;
+  --primary-foreground: #16181f;
+  --alert: #c10007;
+  --alert-soft: #fff4f4;
+  --destructive: #d92d20;
+  --destructive-foreground: #ffffff;
+
+  --heat-0: #f1f2f2;
+  --heat-1: #d8d8d8;
+  --heat-2: #a3a3a5;
+  --heat-3: #707072;
+  --heat-4: #16181f;
+
+  --map-water: #e0e4e2;
+  --map-land: #f8f8f8;
+  --map-border: #d8d8d8;
+  --map-admin: #e8eae9;
+
+  --glass-tint: rgb(255 255 255 / 0.6);
+  --glass-tint-strong: rgb(255 255 255 / 0.82);
+  --glass-rim: rgb(22 24 31 / 0.08);
+  --glass-highlight: rgb(255 255 255 / 0.7);
+
+  --shadow-color: 228 13% 11%;
+  color-scheme: light;
+}
+
+.dark {
+  --background: #16181f;
+  --foreground: #f8f8f8;
+  --card: #1e2028;
+  --popover: #23252d;
+  --muted: #23252d;
+  --subtle: #2f3032;
+  --muted-foreground: #d8d8d8;
+  --faint-foreground: #a3a3a5;
+  --border: #2f3032;
+  --separator: #2f3032;
+  --input: #3a3c42;
+  --ring: #f8f8f8;
+
+  --primary: #00d084;
+  --primary-foreground: #16181f;
+  --alert: #ff6467;
+  --alert-soft: #3a1e20;
+  --destructive: #ff6467;
+  --destructive-foreground: #16181f;
+
+  --heat-0: #23252d;
+  --heat-1: #2f3032;
+  --heat-2: #4a4c52;
+  --heat-3: #a3a3a5;
+  --heat-4: #f8f8f8;
+
+  --map-water: #101217;
+  --map-land: #1e2028;
+  --map-border: #2f3032;
+  --map-admin: #23252d;
+
+  --glass-tint: rgb(30 32 40 / 0.55);
+  --glass-tint-strong: rgb(30 32 40 / 0.8);
+  --glass-rim: rgb(255 255 255 / 0.14);
+  --glass-highlight: rgb(255 255 255 / 0.12);
+
+  --shadow-color: 228 30% 2%;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-popover: var(--popover);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-faint-foreground: var(--faint-foreground);
+  --color-border: var(--border);
+  --color-separator: var(--separator);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-alert: var(--alert);
+  --color-alert-soft: var(--alert-soft);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-heat-0: var(--heat-0);
+  --color-heat-1: var(--heat-1);
+  --color-heat-2: var(--heat-2);
+  --color-heat-3: var(--heat-3);
+  --color-heat-4: var(--heat-4);
+  --color-map-water: var(--map-water);
+  --color-map-land: var(--map-land);
+  --color-map-border: var(--map-border);
+  --color-map-admin: var(--map-admin);
+
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SFMono-Regular", monospace;
+
+  --radius-control: 6px;
+  --radius-panel: 10px;
+  --radius-card: 30px;
+
+  --shadow-field: 0 1px 2px hsl(var(--shadow-color) / 0.06);
+  --shadow-island: 0 1px 2px hsl(var(--shadow-color) / 0.04), 0 10px 28px -14px hsl(var(--shadow-color) / 0.14);
+  --shadow-modal: 0 28px 72px -18px hsl(var(--shadow-color) / 0.28), 0 2px 6px hsl(var(--shadow-color) / 0.06);
+}
