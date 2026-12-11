@@ -106,8 +106,8 @@ this section wins.
 | Item | Status | Evidence |
 |---|---|---|
 | Raft Ready loop, WAL + snapshots, FSM | **Done** (#33) | `internal/pd/raftnode` (Ready loop, etcd WAL and snapshots, ReadIndex, compaction), `internal/pd/fsm` (versioned commands, members, config), `internal/pd/transport` (mTLS gRPC stream), `internal/pd/api`; static 3 voters. In-process tests (`raftnode/cluster_test.go`) and `backend/test/chaos/pd_test.go`. |
-| Bootstrap, join as learner, auto-approval, promotion | **Missing** | Not found. |
-| Leases, revocation list, admin API | **Partial** (#33) | Admin API: gRPC `PDService` and HTTP `/status`, `/members`. Leases and revocation list: PD-2 (#29). |
+| Bootstrap, join as learner, auto-approval, promotion | **Done** (#29) | `internal/pd/server` (startup decision, join through seeds with forwarding and chain re-verification, admin promote/demote with the 3-or-5 voter rule); `pki.sh sign-node --seeds/--seeds-from`, `node-install` installs `seeds.json`. In-process tests `internal/pd/server/server_test.go` with a Go test PKI. |
+| Leases, revocation list, admin API | **Done** (#29) | `renew_lease`, `revoke`, `decommission`, `update_profile` commands in `internal/pd/fsm`; revocation checked in every PD handshake; HTTPS admin endpoints behind `pki.sh new-admin` certificates. Compose: pd-a bootstraps, pd-b/pd-c join; the chaos suite promotes them through the admin endpoint. |
 
 ### Phase 4: discovery
 
