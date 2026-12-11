@@ -16,15 +16,16 @@ import (
 var nodeIDPattern = regexp.MustCompile(`^node-[a-z0-9]+$`)
 
 type Node struct {
-	NodeID      string
-	Peers       []Peer
-	DatabaseURL string
-	NATSURL     string
-	HTTPAddr    string
-	LogLevel    string
-	Demo        bool
-	SessionTTL  time.Duration
-	FilesDir    string
+	NodeID       string
+	Peers        []Peer
+	DatabaseURL  string
+	NATSURL      string
+	HTTPAddr     string
+	LogLevel     string
+	Demo         bool
+	DevEndpoints bool
+	SessionTTL   time.Duration
+	FilesDir     string
 }
 
 type Peer struct {
@@ -36,14 +37,15 @@ type Peer struct {
 func LoadNode() (Node, error) {
 	var r env.Reader
 	c := Node{
-		NodeID:      r.Required("NODE_ID"),
-		DatabaseURL: r.Required("DATABASE_URL"),
-		NATSURL:     r.Required("NATS_URL"),
-		HTTPAddr:    r.String("HTTP_ADDR", ":8080"),
-		LogLevel:    r.String("LOG_LEVEL", "info"),
-		Demo:        r.Bool("SAGA_DEMO", false),
-		SessionTTL:  r.Duration("SESSION_TTL", 12*time.Hour),
-		FilesDir:    r.String("FILES_DIR", "./.data/files"),
+		NodeID:       r.Required("NODE_ID"),
+		DatabaseURL:  r.Required("DATABASE_URL"),
+		NATSURL:      r.Required("NATS_URL"),
+		HTTPAddr:     r.String("HTTP_ADDR", ":8080"),
+		LogLevel:     r.String("LOG_LEVEL", "info"),
+		Demo:         r.Bool("SAGA_DEMO", false),
+		DevEndpoints: r.Bool("DEV_ENDPOINTS", false),
+		SessionTTL:   r.Duration("SESSION_TTL", 12*time.Hour),
+		FilesDir:     r.String("FILES_DIR", "./.data/files"),
 	}
 	peers := r.String("PEERS", "")
 	if err := r.Err(); err != nil {

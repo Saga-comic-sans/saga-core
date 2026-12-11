@@ -141,6 +141,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dev/ping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Emit a ping event to a peer through the outbox (only when DEV_ENDPOINTS=true)
+         * @description Developer aid to exercise the outbox and relay end to end. Admins only. 404 when the node does not run with DEV_ENDPOINTS=true; 422 when the target is not a known peer or is this node.
+         */
+        post: operations["pingPeer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dev/second-factor": {
         parameters: {
             query?: never;
@@ -1190,6 +1210,20 @@ export interface components {
         Health: {
             /** @example ok */
             status: string;
+            outbox?: components["schemas"]["OutboxHealth"];
+        };
+        /** @description Backlog of events not yet published to other nodes. Field names follow issue */
+        OutboxHealth: {
+            /**
+             * Format: int64
+             * @example 0
+             */
+            unpublished: number;
+            /**
+             * Format: double
+             * @example 0
+             */
+            oldest_age_seconds: number;
         };
         Error: {
             /**
@@ -1522,6 +1556,23 @@ export interface components {
              * @description When the member opened the record.
              */
             since: string;
+        };
+        PingRequest: {
+            /**
+             * @description Node id of the target peer
+             * @example node-b
+             */
+            to: string;
+        };
+        PingAccepted: {
+            /** Format: uuid */
+            eventId: string;
+            /**
+             * @example [
+             *       "saga.node-a.to.node-b.ping"
+             *     ]
+             */
+            subjects: string[];
         };
         DemoSecondFactorCode: {
             /** @example 492039 */
@@ -2248,6 +2299,35 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    pingPeer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PingRequest"];
+            };
+        };
+        responses: {
+            /** @description Event written to the outbox */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PingAccepted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Validation"];
         };
     };
     getDemoSecondFactorCode: {

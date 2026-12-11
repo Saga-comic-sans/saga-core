@@ -194,6 +194,37 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /dev/ping:
+    post:
+      operationId: pingPeer
+      summary: Emit a ping event to a peer through the outbox (only when DEV_ENDPOINTS=true)
+      tags:
+      - platform
+      description: Developer aid to exercise the outbox and relay end to end. Admins only. 404 when the node does not run with
+        DEV_ENDPOINTS=true; 422 when the target is not a known peer or is this node.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PingRequest'
+      responses:
+        '202':
+          description: Event written to the outbox
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PingAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
   /dev/second-factor:
     get:
       operationId: getDemoSecondFactorCode
@@ -2232,8 +2263,26 @@ components:
         status:
           type: string
           example: ok
+        outbox:
+          $ref: '#/components/schemas/OutboxHealth'
       required:
       - status
+    OutboxHealth:
+      type: object
+      description: Backlog of events not yet published to other nodes. Field names follow issue
+        #24 (snake_case), unlike the rest of the API.
+      properties:
+        unpublished:
+          type: integer
+          format: int64
+          example: 0
+        oldest_age_seconds:
+          type: number
+          format: double
+          example: 0
+      required:
+      - unpublished
+      - oldest_age_seconds
     Error:
       type: object
       properties:
@@ -3023,6 +3072,30 @@ components:
       - name
       - editing
       - since
+    PingRequest:
+      type: object
+      properties:
+        to:
+          type: string
+          description: Node id of the target peer
+          example: node-b
+      required:
+      - to
+    PingAccepted:
+      type: object
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        subjects:
+          type: array
+          items:
+            type: string
+          example:
+          - saga.node-a.to.node-b.ping
+      required:
+      - eventId
+      - subjects
     DemoSecondFactorCode:
       type: object
       properties:

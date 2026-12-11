@@ -136,3 +136,14 @@ func (h *Platform) ResetDemoData(ctx context.Context, _ gen.ResetDemoDataRequest
 	}
 	return gen.ResetDemoData204Response{}, nil
 }
+
+func (h *Platform) PingPeer(ctx context.Context, req gen.PingPeerRequestObject) (gen.PingPeerResponseObject, error) {
+	if req.Body == nil {
+		return nil, domain.Invalid("to", "required")
+	}
+	ev, err := h.svc.Ping(ctx, req.Body.To)
+	if err != nil {
+		return nil, err
+	}
+	return gen.PingPeer202JSONResponse{EventId: ev.ID.String(), Subjects: ev.Subjects}, nil
+}
