@@ -159,11 +159,23 @@ func newState() state {
 }
 
 type FSM struct {
-	mu sync.RWMutex
-	s  state
+	mu      sync.RWMutex
+	s       state
+	changed chan struct{}
 }
 
-func New() *FSM { return &FSM{s: newState()} }
+func New() *FSM { return &FSM{s: newState(), changed: make(chan struct{})} }
+
+func (f *FSM) Changed() <-chan struct{} {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	return f.changed
+}
+
+func (f *FSM) notify() {
+	close(f.changed)
+	f.changed = make(chan struct{})
+}
 
 func (f *FSM) Apply(index uint64, data []byte) (Result, error) {
 	f.mu.Lock()
@@ -172,6 +184,7 @@ func (f *FSM) Apply(index uint64, data []byte) (Result, error) {
 		return Result{Index: index}, nil
 	}
 	f.s.Applied = index
+	defer f.notify()
 	var c Command
 	if err := json.Unmarshal(data, &c); err != nil {
 		return Result{Index: index}, fmt.Errorf("%w: %v", ErrInvalidCommand, err)
@@ -247,6 +260,7 @@ func (f *FSM) MarkApplied(index uint64) {
 func (f *FSM) AddMember(index uint64, m Member, voter bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	defer f.notify()
 	if index > f.s.Applied {
 		f.s.Applied = index
 	}
@@ -268,6 +282,7 @@ func (f *FSM) AddMember(index uint64, m Member, voter bool) {
 func (f *FSM) SetVoter(index uint64, raftID uint64, voter bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	defer f.notify()
 	if index > f.s.Applied {
 		f.s.Applied = index
 	}
@@ -282,6 +297,7 @@ func (f *FSM) SetVoter(index uint64, raftID uint64, voter bool) {
 func (f *FSM) RemoveMember(index uint64, raftID uint64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	defer f.notify()
 	if index > f.s.Applied {
 		f.s.Applied = index
 	}
@@ -334,6 +350,16 @@ func (f *FSM) Revoked(fingerprint string) (string, bool) {
 	return n, ok
 }
 
+func (f *FSM) RevokedList() map[string]string {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	out := make(map[string]string, len(f.s.Revoked))
+	for k, v := range f.s.Revoked {
+		out[k] = v
+	}
+	return out
+}
+
 func (f *FSM) Transfers() []Transfer {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
@@ -365,5 +391,6 @@ func (f *FSM) Restore(data []byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.s = s
+	f.notify()
 	return nil
 }

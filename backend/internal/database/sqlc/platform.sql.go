@@ -159,6 +159,33 @@ func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventPara
 	return err
 }
 
+const insertOwnershipTransfer = `-- name: InsertOwnershipTransfer :execrows
+INSERT INTO ownership_transfers (pd_index, from_node, to_node, rows_moved, applied_at)
+VALUES ($1, $2, $3, $4, $5) ON CONFLICT (pd_index) DO NOTHING
+`
+
+type InsertOwnershipTransferParams struct {
+	PdIndex   int64
+	FromNode  string
+	ToNode    string
+	RowsMoved int32
+	AppliedAt time.Time
+}
+
+func (q *Queries) InsertOwnershipTransfer(ctx context.Context, arg InsertOwnershipTransferParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertOwnershipTransfer,
+		arg.PdIndex,
+		arg.FromNode,
+		arg.ToNode,
+		arg.RowsMoved,
+		arg.AppliedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const insertSelfPeer = `-- name: InsertSelfPeer :exec
 INSERT INTO peers (id, node_id, name, is_self, status, created_at, updated_at)
 VALUES ($1, $2, $2, true, 'local', $3, $3)
@@ -302,6 +329,119 @@ type MarkMissingPeersRemovedParams struct {
 func (q *Queries) MarkMissingPeersRemoved(ctx context.Context, arg MarkMissingPeersRemovedParams) error {
 	_, err := q.db.Exec(ctx, markMissingPeersRemoved, arg.At, arg.Keep)
 	return err
+}
+
+const markPeerRemoved = `-- name: MarkPeerRemoved :execrows
+UPDATE peers SET removed_at = $1, status = 'offline', updated_at = $1
+WHERE node_id = $2 AND NOT is_self AND removed_at IS NULL
+`
+
+type MarkPeerRemovedParams struct {
+	At     pgtype.Timestamptz
+	NodeID string
+}
+
+func (q *Queries) MarkPeerRemoved(ctx context.Context, arg MarkPeerRemovedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markPeerRemoved, arg.At, arg.NodeID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const moveOrigin = `-- name: MoveOrigin :one
+WITH p AS (UPDATE patients SET origin_peer_id = $1::uuid WHERE origin_peer_id = $2::uuid RETURNING 1),
+     r AS (UPDATE record_versions SET origin_peer_id = $1::uuid WHERE origin_peer_id = $2::uuid RETURNING 1),
+     s AS (UPDATE resources SET origin_peer_id = $1::uuid WHERE origin_peer_id = $2::uuid RETURNING 1),
+     w AS (UPDATE workflows SET origin_peer_id = $1::uuid WHERE origin_peer_id = $2::uuid RETURNING 1),
+     f AS (UPDATE staff SET origin_peer_id = $1::uuid WHERE origin_peer_id = $2::uuid RETURNING 1)
+SELECT ((SELECT count(*) FROM p) + (SELECT count(*) FROM r) + (SELECT count(*) FROM s) + (SELECT count(*) FROM w) + (SELECT count(*) FROM f))::int AS moved
+`
+
+type MoveOriginParams struct {
+	ToPeer   pgtype.UUID
+	FromPeer uuid.UUID
+}
+
+func (q *Queries) MoveOrigin(ctx context.Context, arg MoveOriginParams) (int32, error) {
+	row := q.db.QueryRow(ctx, moveOrigin, arg.ToPeer, arg.FromPeer)
+	var moved int32
+	err := row.Scan(&moved)
+	return moved, err
+}
+
+const ownershipTransferApplied = `-- name: OwnershipTransferApplied :one
+SELECT EXISTS (SELECT 1 FROM ownership_transfers WHERE pd_index = $1)
+`
+
+func (q *Queries) OwnershipTransferApplied(ctx context.Context, pdIndex int64) (bool, error) {
+	row := q.db.QueryRow(ctx, ownershipTransferApplied, pdIndex)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const peerIDByNode = `-- name: PeerIDByNode :one
+SELECT id, is_self FROM peers WHERE node_id = $1
+`
+
+type PeerIDByNodeRow struct {
+	ID     uuid.UUID
+	IsSelf bool
+}
+
+func (q *Queries) PeerIDByNode(ctx context.Context, nodeID string) (PeerIDByNodeRow, error) {
+	row := q.db.QueryRow(ctx, peerIDByNode, nodeID)
+	var i PeerIDByNodeRow
+	err := row.Scan(&i.ID, &i.IsSelf)
+	return i, err
+}
+
+const reconcilePeer = `-- name: ReconcilePeer :execrows
+INSERT INTO peers (id, node_id, name, city, lat, lng, grpc_addr, nats_url, status, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6,
+        $7, $8, $9, $10, $10)
+ON CONFLICT (node_id) DO UPDATE SET
+    name = EXCLUDED.name, city = EXCLUDED.city, lat = EXCLUDED.lat, lng = EXCLUDED.lng,
+    grpc_addr = EXCLUDED.grpc_addr, nats_url = EXCLUDED.nats_url, status = EXCLUDED.status,
+    profile_is_demo = false, removed_at = NULL, updated_at = EXCLUDED.updated_at
+WHERE NOT peers.is_self AND (
+    peers.name, peers.city, peers.lat, peers.lng, peers.grpc_addr, peers.nats_url, peers.status, peers.removed_at, peers.profile_is_demo
+) IS DISTINCT FROM (
+    EXCLUDED.name, EXCLUDED.city, EXCLUDED.lat, EXCLUDED.lng, EXCLUDED.grpc_addr, EXCLUDED.nats_url, EXCLUDED.status, NULL::timestamptz, false
+)
+`
+
+type ReconcilePeerParams struct {
+	ID       uuid.UUID
+	NodeID   string
+	Name     string
+	City     string
+	Lat      *float64
+	Lng      *float64
+	GrpcAddr string
+	NatsUrl  string
+	Status   string
+	At       time.Time
+}
+
+func (q *Queries) ReconcilePeer(ctx context.Context, arg ReconcilePeerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reconcilePeer,
+		arg.ID,
+		arg.NodeID,
+		arg.Name,
+		arg.City,
+		arg.Lat,
+		arg.Lng,
+		arg.GrpcAddr,
+		arg.NatsUrl,
+		arg.Status,
+		arg.At,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const renameSelfPeer = `-- name: RenameSelfPeer :execrows

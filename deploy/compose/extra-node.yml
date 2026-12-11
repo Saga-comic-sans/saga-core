@@ -1,0 +1,149 @@
+name: saga-extra
+
+x-certs: &certs
+  image: alpine:3.22
+  command: ["sh", "-c", "install -o 65532 -g 65532 -m 0644 /src/$${SVC}.chain.crt /src/root.crt /certs/ && install -o 65532 -g 65532 -m 0600 /src/$${SVC}.key /certs/"]
+  environment: { SVC: grpc }
+  network_mode: none
+  restart: "no"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: saga, POSTGRES_PASSWORD: saga, POSTGRES_DB: saga }
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saga -d saga"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    volumes: [pg:/var/lib/postgresql/data]
+    ports: ["5449:5432"]
+    networks: [hospital]
+
+  migrate:
+    image: saga/migrate:dev
+    environment: { GOOSE_DBSTRING: "postgres://saga:saga@postgres:5432/saga?sslmode=disable" }
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+    networks: [hospital]
+
+  certs:
+    <<: *certs
+    volumes:
+      - ../pki/out/${EXTRA_NODE}/grpc.chain.crt:/src/grpc.chain.crt:ro
+      - ../pki/out/${EXTRA_NODE}/grpc.key:/src/grpc.key:ro
+      - ../pki/out/root.crt:/src/root.crt:ro
+      - certs:/certs
+
+  certs-pd:
+    <<: *certs
+    environment: { SVC: pd }
+    volumes:
+      - ../pki/out/${EXTRA_NODE}/pd.chain.crt:/src/pd.chain.crt:ro
+      - ../pki/out/${EXTRA_NODE}/pd.key:/src/pd.key:ro
+      - ../pki/out/root.crt:/src/root.crt:ro
+      - certs-pd:/certs
+
+  nats:
+    image: nats:2.15.3-alpine
+    entrypoint: ["/bin/sh", "/etc/nats/entrypoint.sh"]
+    environment: { NODE_ID: "${EXTRA_NODE}" }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - ../nats/entrypoint.sh:/etc/nats/entrypoint.sh:ro
+      - ../pki/out/${EXTRA_NODE}/nats.chain.crt:/certs/nats.chain.crt:ro
+      - ../pki/out/${EXTRA_NODE}/nats.key:/certs/nats.key:ro
+      - ../pki/out/root.crt:/certs/root.crt:ro
+      - nats:/data
+      - nats-users:/nats-users
+    ports: ["4239:4222", "8239:8222"]
+    networks:
+      hospital: { aliases: ["nats.${EXTRA_NODE}.saga"] }
+      wan_ab: { aliases: ["nats.${EXTRA_NODE}.saga"] }
+      wan_ac: { aliases: ["nats.${EXTRA_NODE}.saga"] }
+      wan_bc: { aliases: ["nats.${EXTRA_NODE}.saga"] }
+
+  pd:
+    image: saga/pd:dev
+    environment:
+      PD_ID: "${EXTRA_NODE:?set EXTRA_NODE=node-<id>}"
+      PD_DATA_DIR: /data
+      PD_ADDR: ":7000"
+      PD_SEEDS: "pd.node-a.saga:7000,pd.node-b.saga:7000,pd.node-c.saga:7000"
+      PD_ADMIN_ADDR: ":7443"
+      PD_PROFILE_NAME: "Hospital ${EXTRA_NODE}"
+      PD_PROFILE_CITY: "Tlemcen"
+      PD_NODE_GRPC_ADDR: "grpc.${EXTRA_NODE}.saga:9090"
+      PD_NODE_NATS_URL: "tls://nats.${EXTRA_NODE}.saga:4222"
+      TLS_CERT_FILE: /certs/pd.chain.crt
+      TLS_KEY_FILE: /certs/pd.key
+      TLS_ROOT_FILE: /certs/root.crt
+    healthcheck:
+      test: ["CMD", "/pd", "healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes: [pd:/data, certs-pd:/certs:ro]
+    depends_on: { certs-pd: { condition: service_completed_successfully } }
+    ports: ["7089:7080", "7009:7000", "7449:7443"]
+    networks:
+      hospital: { aliases: ["pd.${EXTRA_NODE}.saga"] }
+      wan_ab: { aliases: ["pd.${EXTRA_NODE}.saga"] }
+      wan_ac: { aliases: ["pd.${EXTRA_NODE}.saga"] }
+      wan_bc: { aliases: ["pd.${EXTRA_NODE}.saga"] }
+
+  node:
+    image: saga/node:dev
+    environment:
+      NODE_ID: "${EXTRA_NODE}"
+      DATABASE_URL: "postgres://saga:saga@postgres:5432/saga?sslmode=disable"
+      NATS_URL: "tls://nats.${EXTRA_NODE}.saga:4222"
+      NATS_USERS_FILE: /nats-users/users.conf
+      PD_ADDR: "pd.${EXTRA_NODE}.saga:7000"
+      TLS_CERT_FILE: /certs/grpc.chain.crt
+      TLS_KEY_FILE: /certs/grpc.key
+      TLS_ROOT_FILE: /certs/root.crt
+      FILES_DIR: /data/files
+    healthcheck:
+      test: ["CMD", "/node", "healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes: [files:/data/files, certs:/certs:ro, nats-users:/nats-users, cluster:/var/lib/saga/cluster]
+    depends_on:
+      postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+      certs: { condition: service_completed_successfully }
+      nats: { condition: service_healthy }
+    ports: ["8089:8080"]
+    networks:
+      hospital: { aliases: ["grpc.${EXTRA_NODE}.saga"] }
+      wan_ab: { aliases: ["grpc.${EXTRA_NODE}.saga"] }
+      wan_ac: { aliases: ["grpc.${EXTRA_NODE}.saga"] }
+      wan_bc: { aliases: ["grpc.${EXTRA_NODE}.saga"] }
+
+volumes:
+  pg:
+  nats:
+  nats-users:
+  pd:
+  files:
+  certs:
+  certs-pd:
+  cluster:
+
+networks:
+  hospital:
+  wan_ab:
+    external: true
+    name: saga-wan-ab
+  wan_ac:
+    external: true
+    name: saga-wan-ac
+  wan_bc:
+    external: true
+    name: saga-wan-bc

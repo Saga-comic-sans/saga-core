@@ -26,6 +26,7 @@ const (
 	PDService_Members_FullMethodName       = "/pd.v1.PDService/Members"
 	PDService_Join_FullMethodName          = "/pd.v1.PDService/Join"
 	PDService_UpdateProfile_FullMethodName = "/pd.v1.PDService/UpdateProfile"
+	PDService_Watch_FullMethodName         = "/pd.v1.PDService/Watch"
 )
 
 // PDServiceClient is the client API for PDService service.
@@ -39,6 +40,7 @@ type PDServiceClient interface {
 	Members(ctx context.Context, in *MembersRequest, opts ...grpc.CallOption) (*MembersResponse, error)
 	Join(ctx context.Context, in *JoinRequest, opts ...grpc.CallOption) (*JoinResponse, error)
 	UpdateProfile(ctx context.Context, in *UpdateProfileRequest, opts ...grpc.CallOption) (*UpdateProfileResponse, error)
+	Watch(ctx context.Context, in *WatchRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchResponse], error)
 }
 
 type pDServiceClient struct {
@@ -119,6 +121,25 @@ func (c *pDServiceClient) UpdateProfile(ctx context.Context, in *UpdateProfileRe
 	return out, nil
 }
 
+func (c *pDServiceClient) Watch(ctx context.Context, in *WatchRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &PDService_ServiceDesc.Streams[0], PDService_Watch_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[WatchRequest, WatchResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type PDService_WatchClient = grpc.ServerStreamingClient[WatchResponse]
+
 // PDServiceServer is the server API for PDService service.
 // All implementations must embed UnimplementedPDServiceServer
 // for forward compatibility.
@@ -130,6 +151,7 @@ type PDServiceServer interface {
 	Members(context.Context, *MembersRequest) (*MembersResponse, error)
 	Join(context.Context, *JoinRequest) (*JoinResponse, error)
 	UpdateProfile(context.Context, *UpdateProfileRequest) (*UpdateProfileResponse, error)
+	Watch(*WatchRequest, grpc.ServerStreamingServer[WatchResponse]) error
 	mustEmbedUnimplementedPDServiceServer()
 }
 
@@ -160,6 +182,9 @@ func (UnimplementedPDServiceServer) Join(context.Context, *JoinRequest) (*JoinRe
 }
 func (UnimplementedPDServiceServer) UpdateProfile(context.Context, *UpdateProfileRequest) (*UpdateProfileResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateProfile not implemented")
+}
+func (UnimplementedPDServiceServer) Watch(*WatchRequest, grpc.ServerStreamingServer[WatchResponse]) error {
+	return status.Error(codes.Unimplemented, "method Watch not implemented")
 }
 func (UnimplementedPDServiceServer) mustEmbedUnimplementedPDServiceServer() {}
 func (UnimplementedPDServiceServer) testEmbeddedByValue()                   {}
@@ -308,6 +333,17 @@ func _PDService_UpdateProfile_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PDService_Watch_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(WatchRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(PDServiceServer).Watch(m, &grpc.GenericServerStream[WatchRequest, WatchResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type PDService_WatchServer = grpc.ServerStreamingServer[WatchResponse]
+
 // PDService_ServiceDesc is the grpc.ServiceDesc for PDService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -344,6 +380,12 @@ var PDService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _PDService_UpdateProfile_Handler,
 		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "Watch",
+			Handler:       _PDService_Watch_Handler,
+			ServerStreams: true,
+		},
+	},
 	Metadata: "pd/v1/health.proto",
 }
