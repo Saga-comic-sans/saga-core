@@ -216,3 +216,35 @@ func TestBackupNewNodeTakesOver(t *testing.T) {
 		mustf(t, heldCount(t, r, owner) > 0, "%s holds nothing for %s after the handover", r, owner)
 	}
 }
+
+func runScript(t *testing.T, script string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("bash", append([]string{"deploy/recovery/" + script}, args...)...)
+	cmd.Dir = repoRoot
+	out, err := cmd.CombinedOutput()
+	t.Logf("%s", out)
+	if err != nil {
+		t.Fatalf("%s: %v", script, err)
+	}
+}
+
+// R12. Decommission drill: a node that holds backups is decommissioned; revocation, transfer and RF recover.
+func TestDecommissionDrill(t *testing.T) {
+	waitHealthy(t)
+	cands := []backup.Candidate{{NodeID: "node-a", City: "Algiers"}, {NodeID: "node-b", City: "Oran"}, {NodeID: "node-c", City: "Constantine"}}
+	var id, owner string
+	for i := 0; id == ""; i++ {
+		x := fmt.Sprintf("node-x%d", (time.Now().UnixNano()+int64(i))%1_000_000_000)
+		all := append(slices.Clone(cands), backup.Candidate{NodeID: x, City: "Tlemcen"})
+		for _, o := range []string{"node-a", "node-b", "node-c"} {
+			if slices.Contains(backup.Place(o, all, 2, true).Replicas, x) {
+				id, owner = x, o
+				break
+			}
+		}
+	}
+	startExtraNamed(t, id)
+	switchWAL(t, owner, "decommission-drill")
+	eventually(t, 120*time.Second, id+" holds "+owner+"'s backups", func() bool { return heldCount(t, id, owner) > 0 })
+	runScript(t, "drill-decommission.sh", id, "node-a")
+}
