@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hikiuzrx/saga/internal/node/api"
+	analyticsapi "github.com/hikiuzrx/saga/internal/node/api/analytics"
 	eventsapi "github.com/hikiuzrx/saga/internal/node/api/events"
 	identityapi "github.com/hikiuzrx/saga/internal/node/api/identity"
 	notificationsapi "github.com/hikiuzrx/saga/internal/node/api/notifications"
@@ -33,12 +34,15 @@ import (
 	platformapi "github.com/hikiuzrx/saga/internal/node/api/platform"
 	recordsapi "github.com/hikiuzrx/saga/internal/node/api/records"
 	resourcesapi "github.com/hikiuzrx/saga/internal/node/api/resources"
+	searchapi "github.com/hikiuzrx/saga/internal/node/api/search"
 	"github.com/hikiuzrx/saga/internal/node/domain"
+	"github.com/hikiuzrx/saga/internal/node/domain/analytics"
 	"github.com/hikiuzrx/saga/internal/node/domain/identity"
 	"github.com/hikiuzrx/saga/internal/node/domain/notifications"
 	"github.com/hikiuzrx/saga/internal/node/domain/patients"
 	"github.com/hikiuzrx/saga/internal/node/domain/platform"
 	"github.com/hikiuzrx/saga/internal/node/domain/resources"
+	"github.com/hikiuzrx/saga/internal/node/domain/search"
 	"github.com/hikiuzrx/saga/internal/node/seed"
 	"github.com/hikiuzrx/saga/internal/node/store"
 	"github.com/hikiuzrx/saga/internal/platform/ids"
@@ -98,6 +102,8 @@ func setup(t *testing.T) *env {
 		Resources:     resourcesapi.New(resSvc),
 		Notifications: notificationsapi.New(notifySvc),
 		Events:        eventsapi.New(listener, time.Second),
+		Palette:       searchapi.New(search.NewService(db, db.SearchRepo(), db, clock, ids.UUIDv7{})),
+		Analytics:     analyticsapi.New(analytics.NewService(db.AnalyticsRepo(), clock), platSvc),
 	}
 	srv := httptest.NewServer(api.Handler(server, idSvc, slog.New(slog.NewTextHandler(io.Discard, nil))))
 	t.Cleanup(srv.Close)

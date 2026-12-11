@@ -15,6 +15,18 @@ type Querier interface {
 	ActiveMedicationByName(ctx context.Context, arg ActiveMedicationByNameParams) (Medication, error)
 	// Existing patients of the department get null for a new column.
 	AddCustomKey(ctx context.Context, arg AddCustomKeyParams) error
+	AnalyticsByHospital(ctx context.Context, arg AnalyticsByHospitalParams) ([]AnalyticsByHospitalRow, error)
+	AnalyticsDiagnoses(ctx context.Context, arg AnalyticsDiagnosesParams) ([]AnalyticsDiagnosesRow, error)
+	AnalyticsFlow(ctx context.Context, arg AnalyticsFlowParams) ([]AnalyticsFlowRow, error)
+	AnalyticsFunnel(ctx context.Context, arg AnalyticsFunnelParams) (AnalyticsFunnelRow, error)
+	// Analytics module: department widgets, all read-only and bounded by the
+	// department and a date range. "Self" is this node's peer row.
+	AnalyticsMonthly(ctx context.Context, arg AnalyticsMonthlyParams) ([]AnalyticsMonthlyRow, error)
+	AnalyticsRequests(ctx context.Context, arg AnalyticsRequestsParams) (AnalyticsRequestsRow, error)
+	AnalyticsStay(ctx context.Context, arg AnalyticsStayParams) ([]AnalyticsStayRow, error)
+	// Bed groups read "Beds · Cardio B"; the ward is the part after the prefix.
+	AnalyticsWards(ctx context.Context, dept string) ([]AnalyticsWardsRow, error)
+	AnalyticsWindow(ctx context.Context, arg AnalyticsWindowParams) (AnalyticsWindowRow, error)
 	// Walks the chain in append order (UUIDv7 ids are time-ordered), one page at a time.
 	AuditChainPage(ctx context.Context, arg AuditChainPageParams) ([]AuditEvent, error)
 	CloseLoan(ctx context.Context, arg CloseLoanParams) error
@@ -49,6 +61,7 @@ type Querier interface {
 	GetShare(ctx context.Context, arg GetShareParams) (Share, error)
 	GetStaff(ctx context.Context, id uuid.UUID) (GetStaffRow, error)
 	GetStaffByEmail(ctx context.Context, email string) (GetStaffByEmailRow, error)
+	InsertAccessRequest(ctx context.Context, arg InsertAccessRequestParams) error
 	InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) error
 	InsertColumn(ctx context.Context, arg InsertColumnParams) error
 	InsertComment(ctx context.Context, arg InsertCommentParams) error
@@ -108,6 +121,7 @@ type Querier interface {
 	ListWards(ctx context.Context, departmentID string) ([]string, error)
 	// Run on a dedicated connection; notifications then arrive on it.
 	ListenEvents(ctx context.Context) error
+	LiveVersions(ctx context.Context, patientIds []uuid.UUID) ([]LiveVersionsRow, error)
 	// Serialises audit writers: the chain has one head, so appends take turns.
 	LockAuditChain(ctx context.Context) error
 	// Serialises MRN allocation: two admissions never take the same number.
@@ -132,6 +146,13 @@ type Querier interface {
 	RevokeOtherSessions(ctx context.Context, arg RevokeOtherSessionsParams) error
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) (int64, error)
 	RevokeShare(ctx context.Context, arg RevokeShareParams) error
+	// Search module: ⌘K search over patients, record versions, replicas, resources
+	// and workflows, and access requests to other hospitals. Patterns arrive
+	// lower-cased and escaped by the domain.
+	SearchPatients(ctx context.Context, arg SearchPatientsParams) ([]SearchPatientsRow, error)
+	SearchReplicas(ctx context.Context, nin string) ([]SearchReplicasRow, error)
+	SearchResources(ctx context.Context, arg SearchResourcesParams) ([]SearchResourcesRow, error)
+	SearchWorkflows(ctx context.Context, arg SearchWorkflowsParams) ([]SearchWorkflowsRow, error)
 	SelfPeerID(ctx context.Context) (uuid.UUID, error)
 	SetCommentResolved(ctx context.Context, arg SetCommentResolvedParams) error
 	SignRecordVersion(ctx context.Context, arg SignRecordVersionParams) error

@@ -11,11 +11,6 @@ import (
 // Written from gen.StrictServerInterface; add a method when the spec grows.
 type unimplemented struct{}
 
-// RequestAccess is not built yet.
-func (unimplemented) RequestAccess(context.Context, gen.RequestAccessRequestObject) (gen.RequestAccessResponseObject, error) {
-	return nil, ErrNotImplemented
-}
-
 // AskAssistant is not built yet.
 func (unimplemented) AskAssistant(context.Context, gen.AskAssistantRequestObject) (gen.AskAssistantResponseObject, error) {
 	return nil, ErrNotImplemented
@@ -78,16 +73,6 @@ func (unimplemented) SignOut(context.Context, gen.SignOutRequestObject) (gen.Sig
 
 // ListDepartments is not built yet.
 func (unimplemented) ListDepartments(context.Context, gen.ListDepartmentsRequestObject) (gen.ListDepartmentsResponseObject, error) {
-	return nil, ErrNotImplemented
-}
-
-// GetAnalytics is not built yet.
-func (unimplemented) GetAnalytics(context.Context, gen.GetAnalyticsRequestObject) (gen.GetAnalyticsResponseObject, error) {
-	return nil, ErrNotImplemented
-}
-
-// ExportAnalytics is not built yet.
-func (unimplemented) ExportAnalytics(context.Context, gen.ExportAnalyticsRequestObject) (gen.ExportAnalyticsResponseObject, error) {
 	return nil, ErrNotImplemented
 }
 
@@ -308,11 +293,6 @@ func (unimplemented) SetResourceShared(context.Context, gen.SetResourceSharedReq
 
 // ListRoles is not built yet.
 func (unimplemented) ListRoles(context.Context, gen.ListRolesRequestObject) (gen.ListRolesResponseObject, error) {
-	return nil, ErrNotImplemented
-}
-
-// Search is not built yet.
-func (unimplemented) Search(context.Context, gen.SearchRequestObject) (gen.SearchResponseObject, error) {
 	return nil, ErrNotImplemented
 }
 

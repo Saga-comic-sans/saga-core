@@ -115,7 +115,7 @@ its sqlc queries in `backend/internal/database/queries/<module>.sql`.
 | GET | `/api/v1/files/{id}` | — | Download; audited as a read |
 | POST | `/api/v1/patients/{id}/shares` | `shareRecord` | `{hospitalId, purpose, expiresAt}` (D-24; default 7 days) → `Patient`; outbox `share.granted` |
 | DELETE | `/api/v1/patients/{id}/shares/{shareId}` | — | Revoke; outbox `share.revoked` |
-| POST | `/api/v1/access-requests` | ⌘K "Request access" | `{hospitalId, patientRef, reason}`; `queued` when the peer is offline |
+| POST | `/api/v1/access-requests` | ⌘K "Request access" | `{hospitalId, patientRef, reason}` → `202` with `queued` when the peer is offline, else `pending`; writes an `access_requests` row, an `access.requested` outbox row and an audit row |
 
 ### 5. Resources
 
@@ -166,14 +166,14 @@ A background job escalates runs past `due_at` (`escalated`, notification to `esc
 
 | Method | Path | Front-end | Notes |
 |---|---|---|---|
-| GET | `/api/v1/search` | `search` | `q`, `dept` → `SearchHit[]`: patients (name, MRN, CNAS), records, network copies and hospitals, resources, workflows |
+| GET | `/api/v1/search` | `search` | `q` (2 characters or more, else `[]`), `dept` → `SearchHit[]`: patients (name, MRN, CNAS; at most 4, current department first), records (2), network copies and hospitals (3), resources (3), workflows (3). One `searched` audit row per query that found patients |
 
 ### 10. Analytics
 
 | Method | Path | Front-end | Notes |
 |---|---|---|---|
-| GET | `/api/v1/departments/{dept}/analytics` | `getAnalytics` | `period=week|month|year` → `Analytics` |
-| GET | `/api/v1/departments/{dept}/analytics.csv` | "Export report" | |
+| GET | `/api/v1/departments/{dept}/analytics` | `getAnalytics` | `period=week|month|year` (default `month`; windows of 7, 30 and 365 days against the window before) → `Analytics`; `422` on another period |
+| GET | `/api/v1/departments/{dept}/analytics.csv` | "Export report" | Same data, one section per widget; `Content-Disposition: attachment; filename=saga-<dept>-analytics-<period>.csv` |
 
 ## Between hospitals (outbox events)
 
