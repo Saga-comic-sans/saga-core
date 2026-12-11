@@ -420,8 +420,8 @@ func TestFSMDeterminism(t *testing.T) {
 	}
 	run := func() string {
 		f := fsm.New()
-		f.AddMember(1, fsm.Member{RaftID: 3, NodeID: "node-c"})
-		f.AddMember(2, fsm.Member{RaftID: 1, NodeID: "node-a"})
+		f.AddMember(1, fsm.Member{RaftID: 3, NodeID: "node-c"}, true)
+		f.AddMember(2, fsm.Member{RaftID: 1, NodeID: "node-a"}, true)
 		for i, e := range log {
 			if _, err := f.Apply(uint64(i+3), e); err != nil {
 				t.Fatal(err)

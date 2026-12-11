@@ -35,8 +35,14 @@ var (
 )
 
 type Peer struct {
-	NodeID string `json:"node_id"`
-	Addr   string `json:"addr"`
+	NodeID string      `json:"node_id"`
+	Addr   string      `json:"addr"`
+	Member *fsm.Member `json:"-"`
+}
+
+type ConfContext struct {
+	RequestID uint64      `json:"request_id,omitempty"`
+	Member    *fsm.Member `json:"member,omitempty"`
 }
 
 type Transport interface {
@@ -56,6 +62,8 @@ type Config struct {
 	MaxSizePerMsg   uint64
 	MaxInflightMsgs int
 	Logger          *slog.Logger
+	Join            bool
+	OnConfChange    func()
 }
 
 func (c *Config) defaults() {
@@ -116,6 +124,8 @@ type Node struct {
 	snapDir     string
 
 	confState     *raftpb.ConfState
+	cs            atomic.Pointer[raftpb.ConfState]
+	restarted     bool
 	snapshotIndex uint64
 	appliedIndex  atomic.Uint64
 
@@ -149,6 +159,8 @@ func New(cfg Config, f *fsm.FSM) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
+	n.restarted = restart
+	n.cs.Store(n.confState)
 	rc := &raft.Config{
 		ID:                        n.id,
 		ElectionTick:              cfg.ElectionTick,
@@ -160,22 +172,118 @@ func New(cfg Config, f *fsm.FSM) (*Node, error) {
 		MaxUncommittedEntriesSize: 1 << 30,
 		PreVote:                   true,
 		CheckQuorum:               true,
+		StepDownOnRemoval:         true,
 		Logger:                    raftLogger{n.log},
 	}
-	if restart {
+	switch {
+	case restart, cfg.Join:
 		n.node = raft.RestartNode(rc)
-	} else {
+	default:
 		peers := make([]raft.Peer, len(cfg.Peers))
 		for i, p := range cfg.Peers {
-			ctx, err := json.Marshal(p)
+			m := p.Member
+			if m == nil {
+				m = &fsm.Member{NodeID: p.NodeID, Addr: p.Addr}
+			}
+			m.RaftID = RaftID(p.NodeID)
+			ctx, err := json.Marshal(ConfContext{Member: m})
 			if err != nil {
 				return nil, err
 			}
-			peers[i] = raft.Peer{ID: RaftID(p.NodeID), Context: ctx}
+			peers[i] = raft.Peer{ID: m.RaftID, Context: ctx}
 		}
 		n.node = raft.StartNode(rc, peers)
 	}
 	return n, nil
+}
+
+func (n *Node) Restarted() bool { return n.restarted }
+
+func (n *Node) setConfState(cs *raftpb.ConfState) {
+	n.confState = cs
+	n.cs.Store(cs)
+}
+
+func (n *Node) ConfState() (voters, learners []uint64) {
+	cs := n.cs.Load()
+	if cs == nil {
+		return nil, nil
+	}
+	return append([]uint64(nil), cs.GetVoters()...), append([]uint64(nil), cs.GetLearners()...)
+}
+
+func (n *Node) TransferLeadership(ctx context.Context, to uint64) {
+	n.node.TransferLeadership(ctx, n.node.Status().Lead, to)
+}
+
+func (n *Node) ProposeConfChange(ctx context.Context, changes []*raftpb.ConfChangeSingle, member *fsm.Member) error {
+	if n.stopped.Load() {
+		return ErrStopped
+	}
+	id := randomID()
+	cctx, err := json.Marshal(ConfContext{RequestID: id, Member: member})
+	if err != nil {
+		return err
+	}
+	ch := make(chan applyResult, 1)
+	n.mu.Lock()
+	n.waiters[id] = ch
+	n.mu.Unlock()
+	defer func() {
+		n.mu.Lock()
+		delete(n.waiters, id)
+		n.mu.Unlock()
+	}()
+	cc := &raftpb.ConfChangeV2{Changes: changes, Context: cctx}
+	retry := time.NewTicker(confRetry)
+	defer retry.Stop()
+	for {
+		if err := n.node.ProposeConfChange(ctx, cc); err != nil && !errors.Is(err, raft.ErrProposalDropped) {
+			return err
+		}
+		select {
+		case r := <-ch:
+			return r.err
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-n.done:
+			return ErrStopped
+		case <-retry.C:
+		}
+	}
+}
+
+const confRetry = 500 * time.Millisecond
+
+func (n *Node) applyConfSingle(idx uint64, typ raftpb.ConfChangeType, id uint64, cctx ConfContext) {
+	switch typ {
+	case raftpb.ConfChangeType_ConfChangeAddNode, raftpb.ConfChangeType_ConfChangeAddLearnerNode:
+		voter := typ == raftpb.ConfChangeType_ConfChangeAddNode
+		if cctx.Member != nil && cctx.Member.RaftID == id {
+			n.fsm.AddMember(idx, *cctx.Member, voter)
+		} else {
+			n.fsm.SetVoter(idx, id, voter)
+		}
+	case raftpb.ConfChangeType_ConfChangeRemoveNode:
+		n.fsm.RemoveMember(idx, id)
+	default:
+		n.fsm.MarkApplied(idx)
+	}
+}
+
+func decodeConfContext(b []byte) ConfContext {
+	var c ConfContext
+	if len(b) == 0 {
+		return c
+	}
+	if json.Unmarshal(b, &c) == nil && (c.Member != nil || c.RequestID != 0) {
+		return c
+	}
+	var p Peer
+	if json.Unmarshal(b, &p) == nil && p.NodeID != "" {
+		c.Member = &fsm.Member{NodeID: p.NodeID, Addr: p.Addr}
+	}
+	return c
 }
 
 func (n *Node) ID() uint64 { return n.id }
@@ -248,7 +356,7 @@ func (n *Node) openStorage() (restart bool, err error) {
 			return false, err
 		}
 		md := snapshot.GetMetadata()
-		n.confState = md.GetConfState()
+		n.setConfState(md.GetConfState())
 		n.snapshotIndex = md.GetIndex()
 		n.appliedIndex.Store(md.GetIndex())
 	}
@@ -315,10 +423,13 @@ func (n *Node) handleReady(rd raft.Ready) error {
 			return err
 		}
 		md := rd.Snapshot.GetMetadata()
-		n.confState = md.GetConfState()
+		n.setConfState(md.GetConfState())
 		n.snapshotIndex = md.GetIndex()
 		n.appliedIndex.Store(md.GetIndex())
 		n.signalApplied()
+		if n.cfg.OnConfChange != nil {
+			n.cfg.OnConfChange()
+		}
 	}
 	if err := n.storage.Append(rd.Entries); err != nil {
 		return fmt.Errorf("append entries: %w", err)
@@ -350,6 +461,12 @@ func (n *Node) send(msgs []*raftpb.Message) {
 }
 
 func (n *Node) applyEntries(ents []*raftpb.Entry) error {
+	confChanged := false
+	defer func() {
+		if confChanged && n.cfg.OnConfChange != nil {
+			n.cfg.OnConfChange()
+		}
+	}()
 	for _, e := range ents {
 		idx := e.GetIndex()
 		if idx <= n.appliedIndex.Load() {
@@ -372,17 +489,29 @@ func (n *Node) applyEntries(ents []*raftpb.Entry) error {
 			if err := proto.Unmarshal(e.GetData(), &cc); err != nil {
 				return fmt.Errorf("conf change %d: %w", idx, err)
 			}
-			n.confState = n.node.ApplyConfChange(&cc)
-			switch cc.GetType() {
-			case raftpb.ConfChangeType_ConfChangeAddNode, raftpb.ConfChangeType_ConfChangeAddLearnerNode:
-				var p Peer
-				_ = json.Unmarshal(cc.GetContext(), &p)
-				n.fsm.AddMember(idx, fsm.Member{RaftID: cc.GetNodeId(), NodeID: p.NodeID, Addr: p.Addr})
-			case raftpb.ConfChangeType_ConfChangeRemoveNode:
-				n.fsm.RemoveMember(idx, cc.GetNodeId())
-			default:
+			n.setConfState(n.node.ApplyConfChange(&cc))
+			cctx := decodeConfContext(cc.GetContext())
+			if cctx.Member != nil && cctx.Member.RaftID == 0 {
+				cctx.Member.RaftID = cc.GetNodeId()
+			}
+			n.applyConfSingle(idx, cc.GetType(), cc.GetNodeId(), cctx)
+			n.notify(cctx.RequestID, applyResult{res: fsm.Result{Index: idx}})
+			confChanged = true
+		case raftpb.EntryType_EntryConfChangeV2:
+			var cc raftpb.ConfChangeV2
+			if err := proto.Unmarshal(e.GetData(), &cc); err != nil {
+				return fmt.Errorf("conf change v2 %d: %w", idx, err)
+			}
+			n.setConfState(n.node.ApplyConfChange(&cc))
+			cctx := decodeConfContext(cc.GetContext())
+			if len(cc.GetChanges()) == 0 {
 				n.fsm.MarkApplied(idx)
 			}
+			for _, ch := range cc.GetChanges() {
+				n.applyConfSingle(idx, ch.GetType(), ch.GetNodeId(), cctx)
+			}
+			n.notify(cctx.RequestID, applyResult{res: fsm.Result{Index: idx}})
+			confChanged = true
 		default:
 			n.fsm.MarkApplied(idx)
 		}
@@ -663,3 +792,5 @@ func randomID() uint64 {
 	}
 	return 1
 }
+
+func HasState(dataDir string) bool { return wal.Exist(filepath.Join(dataDir, "wal")) }
