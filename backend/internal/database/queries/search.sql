@@ -1,7 +1,3 @@
--- Search module: ⌘K search over patients, record versions, received patients, resources
--- and workflows, and access requests to other hospitals. Patterns arrive
--- lower-cased and escaped by the domain.
-
 -- name: SearchPatients :many
 SELECT id, first_name, last_name, mrn, nin, ward, bed, department_id
 FROM patients
@@ -19,7 +15,6 @@ WHERE patient_id = ANY(@patient_ids::uuid[])
 ORDER BY patient_id, number DESC;
 
 -- name: SearchReplicas :many
--- Patients received from other nodes with this national id (no replicas: ADR-005).
 SELECT p.id, p.origin_peer_id, p.admitted_at
 FROM patients p
 WHERE p.nin = @nin::text

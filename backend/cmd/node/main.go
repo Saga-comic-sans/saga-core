@@ -107,7 +107,7 @@ func main() {
 		Demo:   cfg.Demo,
 		Reseed: func(ctx context.Context) error { return seed.Run(ctx, db, seedEnv) },
 	})
-	// One LISTEN connection feeds every open event stream; it stops with ctx.
+
 	listener := store.NewListener(pool, logger)
 	go listener.Run(ctx)
 	notifySvc := notifications.NewService(db, db, db, db, clock, ids.UUIDv7{})

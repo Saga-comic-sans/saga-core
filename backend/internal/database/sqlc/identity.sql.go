@@ -437,13 +437,9 @@ func (q *Queries) ListActiveSessions(ctx context.Context, arg ListActiveSessions
 }
 
 const listDepartments = `-- name: ListDepartments :many
-
 SELECT id, name, head, beds, floor, created_at FROM departments ORDER BY name LIMIT 1000
 `
 
-// Identity module: departments, roles, staff, credentials, second factors,
-// sessions, invites, preferences. Every list is bounded by the size of one
-// hospital's staff (LIMIT 1000) and backed by a primary key or index.
 func (q *Queries) ListDepartments(ctx context.Context) ([]Department, error) {
 	rows, err := q.db.Query(ctx, listDepartments)
 	if err != nil {

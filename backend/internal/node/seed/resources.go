@@ -9,7 +9,6 @@ import (
 	"github.com/hikiuzrx/saga/internal/database/sqlc"
 )
 
-// resourceDepts and resourceWards are DEPTS and WARD of web/src/mocks/seed/resources.ts.
 var (
 	resourceDepts = []string{"cardiology", "emergency", "icu", "pediatrics", "maternity", "surgery", "oncology"}
 	resourceWards = map[string]string{
@@ -19,7 +18,6 @@ var (
 	firstWord = regexp.MustCompile(`\s.*`)
 )
 
-// mockResource is one resource of seedResources(), before it gets a UUID.
 type mockResource struct {
 	mockID, code, name, sub, typ, group, location, status, dept string
 	quantity, threshold                                         *int32
@@ -27,9 +25,6 @@ type mockResource struct {
 	updatedMin                                                  int
 }
 
-// mockResources is seedResources() of web/src/mocks/seed/resources.ts, with
-// the generator called in the same order (object fields top to bottom, &&
-// short-circuits). The mocks put no resource on loan, so there are no loans.
 func mockResources() []mockResource {
 	r := newRng(424242)
 	var out []mockResource
@@ -176,7 +171,6 @@ func mockResources() []mockResource {
 	return out
 }
 
-// SeedResources inserts the resources of the mocks, owned by this node.
 func SeedResources(ctx context.Context, q *sqlc.Queries, env *Env) error {
 	for _, m := range mockResources() {
 		at := env.minutesAgo(m.updatedMin)

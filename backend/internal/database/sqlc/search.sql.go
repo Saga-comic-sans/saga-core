@@ -75,7 +75,6 @@ func (q *Queries) LiveVersions(ctx context.Context, patientIds []uuid.UUID) ([]L
 }
 
 const searchPatients = `-- name: SearchPatients :many
-
 SELECT id, first_name, last_name, mrn, nin, ward, bed, department_id
 FROM patients
 WHERE merged_into_id IS NULL
@@ -103,9 +102,6 @@ type SearchPatientsRow struct {
 	DepartmentID string
 }
 
-// Search module: ⌘K search over patients, record versions, received patients, resources
-// and workflows, and access requests to other hospitals. Patterns arrive
-// lower-cased and escaped by the domain.
 func (q *Queries) SearchPatients(ctx context.Context, arg SearchPatientsParams) ([]SearchPatientsRow, error) {
 	rows, err := q.db.Query(ctx, searchPatients, arg.Pattern, arg.Dept, arg.MaxRows)
 	if err != nil {
@@ -150,7 +146,6 @@ type SearchReplicasRow struct {
 	AdmittedAt   time.Time
 }
 
-// Patients received from other nodes with this national id (no replicas: ADR-005).
 func (q *Queries) SearchReplicas(ctx context.Context, nin string) ([]SearchReplicasRow, error) {
 	rows, err := q.db.Query(ctx, searchReplicas, nin)
 	if err != nil {

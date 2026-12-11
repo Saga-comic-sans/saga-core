@@ -1,5 +1,3 @@
--- Resources module: resources and loans.
-
 -- name: ListDepartmentResources :many
 SELECT r.*, l.to_peer_id AS loaned_to
 FROM resources r
@@ -22,8 +20,6 @@ WHERE r.id = $1;
 SELECT 1 FROM resources WHERE id = $1 FOR UPDATE;
 
 -- name: ResourceKPIs :one
--- Beds, shared and on-loan of one department; ventilators of the node; O− of
--- the department, else the first O− of the node.
 SELECT
     (SELECT count(*) FROM resources WHERE department_id = @dept::text AND type = 'bed' AND status = 'available')::int AS beds_free,
     (SELECT count(*) FROM resources WHERE department_id = @dept::text AND type = 'bed')::int AS beds_total,
@@ -49,14 +45,12 @@ INSERT INTO resources (id, department_id, code, name, sub, type, "group", locati
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 1, $13, $13);
 
 -- name: UpdateResource :execrows
--- Writes the mutable fields when the stored version is still @version.
 UPDATE resources
 SET sub = @sub, location = @location, status = @status, quantity = @quantity, shared = @shared,
     version = version + 1, updated_at = @updated_at
 WHERE id = @id AND version = @version;
 
 -- name: RecountSelfCapacity :exec
--- This node's published capacity, derived from its shared resources.
 UPDATE peers SET
     shared_resources = (SELECT count(*) FROM resources WHERE origin_peer_id IS NULL AND shared),
     beds_free = (SELECT count(*) FROM resources WHERE origin_peer_id IS NULL AND shared AND type = 'bed' AND status = 'available'),

@@ -10,7 +10,6 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// ListNotifications implements notifications.Repo.
 func (s *Store) ListNotifications(ctx context.Context, tx domain.Tx, staffID uuid.UUID, limit int) ([]notifications.Notification, error) {
 	rows, err := s.Q(tx).ListNotificationsFor(ctx, sqlc.ListNotificationsForParams{StaffID: staffID, Lim: int32(limit)})
 	out := make([]notifications.Notification, len(rows))
@@ -26,7 +25,6 @@ func (s *Store) ListNotifications(ctx context.Context, tx domain.Tx, staffID uui
 	return out, mapErr(err)
 }
 
-// InsertNotification implements notifications.Repo.
 func (s *Store) InsertNotification(ctx context.Context, tx domain.Tx, n notifications.Notification) error {
 	var href *string
 	if n.Href != "" {
@@ -38,7 +36,6 @@ func (s *Store) InsertNotification(ctx context.Context, tx domain.Tx, n notifica
 	}))
 }
 
-// MarkRead implements notifications.Repo.
 func (s *Store) MarkRead(ctx context.Context, tx domain.Tx, staffID uuid.UUID, ids []uuid.UUID, now time.Time) (int, error) {
 	if ids == nil {
 		ids = []uuid.UUID{}

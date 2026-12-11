@@ -102,7 +102,7 @@ export function executeWorkflow(id: string, values: Record<string, string>, targ
         r.status = "accepted";
         r.responder = db.hospitals.find((h) => h.id === to[0])?.name ?? "Partner hospital";
         r.respondedAt = new Date().toISOString();
-        commit(); // the requests list picks this up on its next refetch
+        commit();
       }
     }, 6000);
     return req;

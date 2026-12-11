@@ -1,11 +1,8 @@
 import type { Analytics } from "../types";
 
-/** What the page derives from the report once, so components only render. */
 export interface AnalyticsView extends Analytics {
   flowTotal: number;
-  /** Index of the most common stay bin (the histogram's highlight). */
   stayPeak: number;
-  /** The fullest ward at 90% or more, if any. */
   fullWard?: { ward: string; pct: number };
 }
 

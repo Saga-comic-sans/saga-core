@@ -1,4 +1,3 @@
-# oapi-codegen config for `make gen-openapi`. Output is generated and protected: never edit it.
 package: gen
 output: internal/node/api/gen/api.gen.go
 generate:

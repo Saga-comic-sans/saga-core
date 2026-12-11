@@ -1,23 +1,4 @@
 #!/usr/bin/env bash
-# ============================================================================
-#  DEV ONLY - never use these keys outside local development.
-#  The root key is a plain file in out/offline/, which only simulates offline
-#  storage. Production keeps the root key on an air-gapped machine or a
-#  hardware key (docs/pki-and-mtls.md).
-# ============================================================================
-#
-# Per-node dev PKI: offline root CA -> one intermediate CA per node
-# (name-constrained to <node>.saga) -> short-lived service certificates.
-# Works for any node id; adding a node never touches existing nodes.
-#
-# Usage:
-#   pki.sh init-root [--force]         root key (out/offline/root.key) + out/root.crt
-#   pki.sh new-node <node> [--force]   node intermediate signed by the root + age key pair
-#   pki.sh issue <node>                grpc, nats, pd, backup certs + chain files, verified
-#   pki.sh renew <node>                reissue the service certs (keeps the intermediate)
-#   pki.sh list                        expiry of every intermediate and service cert
-#
-# Output: deploy/pki/out/ (gitignored), or $PKI_OUT when set.
 set -euo pipefail
 
 OUT="${PKI_OUT:-$(cd "$(dirname "$0")" && pwd)/out}"
@@ -33,7 +14,6 @@ check_node() {
   [[ "${1:-}" =~ ^node-[a-z0-9]+$ ]] || die "invalid node id '${1:-}' (expected ^node-[a-z0-9]+\$)"
 }
 
-# new_key <file>: ECDSA P-256 private key, readable by the owner only.
 new_key() {
   (umask 077 && openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$1" 2>/dev/null)
   chmod 600 "$1"
@@ -70,7 +50,6 @@ EOF
   echo "root: $OUT/root.crt (key in $OFFLINE/root.key)  [DEV ONLY]"
 }
 
-# new_age_key <node>: backup encryption key pair; skipped when age is missing.
 new_age_key() {
   local node=$1
   if ! command -v age-keygen >/dev/null 2>&1; then
@@ -95,11 +74,9 @@ new_node() {
   fi
   mkdir -p "$dir"
 
-  # Node side: the intermediate key never leaves the node; only the CSR does.
   new_key "$dir/ca.key"
   openssl req -new -key "$dir/ca.key" -subj "/CN=$node CA" -out "$dir/ca.csr"
 
-  # Offline side: the root signs the CSR. Signing is the admission.
   local ext
   ext=$(mktemp)
   cat > "$ext" <<EOF
@@ -150,7 +127,6 @@ EOF
   echo "node: $node service certs issued (${SERVICES[*]}), valid $SERVICE_DAYS days"
 }
 
-# verify <node>: every service cert chains to the root through the node's intermediate.
 verify() {
   local node=$1 dir="$OUT/$1" svc failed=0
   for svc in "${SERVICES[@]}"; do
@@ -189,5 +165,22 @@ case "$cmd" in
   new-node)  new_node "${1:-}" "${2:-}" ;;
   issue|renew) issue "${1:-}" ;;
   list)      list ;;
-  *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *)
+    cat <<'USAGE'
+DEV ONLY - never use these keys outside local development.
+
+Per-node dev PKI: offline root CA -> one intermediate CA per node
+(name-constrained to <node>.saga) -> short-lived service certificates.
+
+Usage:
+  pki.sh init-root [--force]         root key (out/offline/root.key) + out/root.crt
+  pki.sh new-node <node> [--force]   node intermediate signed by the root + age key pair
+  pki.sh issue <node>                grpc, nats, pd, backup certs + chain files, verified
+  pki.sh renew <node>                reissue the service certs (keeps the intermediate)
+  pki.sh list                        expiry of every intermediate and service cert
+
+Output: deploy/pki/out/ (gitignored), or $PKI_OUT when set.
+USAGE
+    exit 1
+    ;;
 esac

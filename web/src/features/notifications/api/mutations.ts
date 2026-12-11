@@ -1,6 +1,3 @@
-// Invalidation map.
-// | mutation                 | keys                    |
-// | useMarkNotificationsRead | notificationsKeys.all   |
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { translate, useLocale } from "@/i18n";

@@ -23,7 +23,6 @@ type AddCustomKeyParams struct {
 	DepartmentID string
 }
 
-// Existing patients of the department get null for a new column.
 func (q *Queries) AddCustomKey(ctx context.Context, arg AddCustomKeyParams) error {
 	_, err := q.db.Exec(ctx, addCustomKey, arg.Key, arg.DepartmentID)
 	return err
@@ -67,7 +66,6 @@ type CountPatientsByStatusRow struct {
 	N      int32
 }
 
-// Counts per status with every filter but the tab.
 func (q *Queries) CountPatientsByStatus(ctx context.Context, arg CountPatientsByStatusParams) ([]CountPatientsByStatusRow, error) {
 	rows, err := q.db.Query(ctx, countPatientsByStatus,
 		arg.DepartmentID,
@@ -137,13 +135,9 @@ func (q *Queries) GetColumn(ctx context.Context, arg GetColumnParams) (PatientCo
 }
 
 const getDepartment = `-- name: GetDepartment :one
-
 SELECT id, name, head, beds, floor, created_at FROM departments WHERE id = $1
 `
 
-// Patients module: patients, the per-department patient columns, MRNs.
-// Lists are paged or bounded by one department's size and backed by
-// patients_department, the primary keys or the patients_local_mrn key.
 func (q *Queries) GetDepartment(ctx context.Context, id string) (Department, error) {
 	row := q.db.QueryRow(ctx, getDepartment, id)
 	var i Department
@@ -497,7 +491,6 @@ type ListPatientsRow struct {
 	Patient Patient
 }
 
-// sort_key is chosen by the caller (name, mrn, dob, ward, status, attending, updated); ties go by id.
 func (q *Queries) ListPatients(ctx context.Context, arg ListPatientsParams) ([]ListPatientsRow, error) {
 	rows, err := q.db.Query(ctx, listPatients,
 		arg.DepartmentID,
@@ -585,7 +578,6 @@ const lockMRN = `-- name: LockMRN :exec
 SELECT pg_advisory_xact_lock(7340043)
 `
 
-// Serialises MRN allocation: two admissions never take the same number.
 func (q *Queries) LockMRN(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockMRN)
 	return err

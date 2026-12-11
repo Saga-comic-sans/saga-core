@@ -24,7 +24,6 @@ import { ResourceGrid } from "./resource-grid";
 
 const route = getRouteApi("/_app/resources");
 
-/** Resources of the working department: KPI cards, a type tab, search and status filters (all in the URL). */
 export function ResourcesPage() {
   const t = useT();
   const { dept } = useDepartment();
@@ -42,7 +41,7 @@ export function ResourcesPage() {
     );
   }, [data, tab, status, q]);
   const k = data?.kpis;
-  const kLoading = !k && !isError; // on error the cards show a dash and the grid offers the retry
+  const kLoading = !k && !isError;
   const counts = data && countByTab(data);
   const setSearch = (patch: { tab?: ResourceTab; q?: string; status?: ResourceStatus | undefined }) =>
     nav({ search: (s) => ({ ...s, ...patch }), replace: true });

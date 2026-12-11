@@ -19,7 +19,6 @@ func deref(s *string) string {
 	return *s
 }
 
-// SearchRepo implements search.Repo.
 func (s *Store) SearchRepo() search.Repo { return searchRepo{s} }
 
 type searchRepo struct{ *Store }

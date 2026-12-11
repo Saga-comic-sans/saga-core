@@ -1,4 +1,3 @@
-// Package search serves ⌘K search and the access request it can start.
 package search
 
 import (
@@ -10,13 +9,10 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// Palette implements the ⌘K search part of gen.StrictServerInterface.
 type Palette struct{ svc *search.Service }
 
-// New returns the search handlers.
 func New(svc *search.Service) *Palette { return &Palette{svc: svc} }
 
-// Search implements gen.StrictServerInterface.
 func (h *Palette) Search(ctx context.Context, req gen.SearchRequestObject) (gen.SearchResponseObject, error) {
 	hits, err := h.svc.Search(ctx, req.Params.Q, req.Params.Dept)
 	if err != nil {
@@ -29,7 +25,6 @@ func (h *Palette) Search(ctx context.Context, req gen.SearchRequestObject) (gen.
 	return out, nil
 }
 
-// RequestAccess implements gen.StrictServerInterface.
 func (h *Palette) RequestAccess(ctx context.Context, req gen.RequestAccessRequestObject) (gen.RequestAccessResponseObject, error) {
 	hid, err := uuid.Parse(req.Body.HospitalId)
 	if err != nil {

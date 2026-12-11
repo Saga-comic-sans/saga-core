@@ -4,7 +4,6 @@ import { Tooltip } from "@/components/ui/overlays";
 import { useT } from "@/i18n";
 import { useLiveStatus } from "@/shared/stores/live-store";
 
-/** Header sync state of the live-update stream (web/DESIGN.md: offline is a state, not an error). */
 export function LiveStatus() {
   const t = useT();
   const status = useLiveStatus((s) => s.status);

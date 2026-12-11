@@ -1,6 +1,3 @@
--- Analytics module: department widgets, all read-only and bounded by the
--- department and a date range. "Self" is this node's peer row.
-
 -- name: AnalyticsMonthly :many
 SELECT EXTRACT(YEAR FROM admitted_at)::int AS yr, EXTRACT(MONTH FROM admitted_at)::int AS mon, count(*)::int AS n
 FROM patients
@@ -45,7 +42,6 @@ WHERE department_id = @dept::text AND merged_into_id IS NULL
 GROUP BY status;
 
 -- name: AnalyticsWards :many
--- Bed groups read "Beds · Cardio B"; the ward is the part after the prefix.
 SELECT regexp_replace("group", '^Beds · ', '')::text AS ward,
        (count(*) FILTER (WHERE status = 'in-use'))::int AS used, count(*)::int AS total
 FROM resources

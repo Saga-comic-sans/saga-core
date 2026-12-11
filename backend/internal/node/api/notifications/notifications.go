@@ -1,4 +1,3 @@
-// Package notifications serves the notification list and read marks.
 package notifications
 
 import (
@@ -10,13 +9,10 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// Notifications implements the notifications part of gen.StrictServerInterface.
 type Notifications struct{ svc *notifications.Service }
 
-// New returns the notifications handler.
 func New(svc *notifications.Service) *Notifications { return &Notifications{svc: svc} }
 
-// ListNotifications implements gen.StrictServerInterface.
 func (h *Notifications) ListNotifications(ctx context.Context, _ gen.ListNotificationsRequestObject) (gen.ListNotificationsResponseObject, error) {
 	list, err := h.svc.List(ctx)
 	if err != nil {
@@ -35,7 +31,6 @@ func (h *Notifications) ListNotifications(ctx context.Context, _ gen.ListNotific
 	return out, nil
 }
 
-// MarkNotificationsRead implements gen.StrictServerInterface.
 func (h *Notifications) MarkNotificationsRead(ctx context.Context, req gen.MarkNotificationsReadRequestObject) (gen.MarkNotificationsReadResponseObject, error) {
 	var ids []uuid.UUID
 	if req.Body.Ids != nil {
@@ -47,7 +42,7 @@ func (h *Notifications) MarkNotificationsRead(ctx context.Context, req gen.MarkN
 			ids = append(ids, id)
 		}
 		if len(ids) == 0 {
-			return gen.MarkNotificationsRead204Response{}, nil // an empty list marks nothing
+			return gen.MarkNotificationsRead204Response{}, nil
 		}
 	}
 	if err := h.svc.MarkRead(ctx, ids); err != nil {

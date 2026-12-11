@@ -13,7 +13,6 @@ import { cx } from "@/lib/cx";
 import { useT, type MessageKey } from "@/i18n";
 import type { DepartmentId } from "@/mocks/types";
 
-/** Page header (Figma: SAGA/Header): title · ⌘K search · department switcher · live sync state · notifications. */
 export function PageHeader({ title, children, className }: { title: ReactNode; children?: ReactNode; className?: string }) {
   return (
     <header className={cx("mb-6 flex items-center justify-between gap-3 border-b border-border pb-4 md:gap-6", className)}>
@@ -98,7 +97,6 @@ function DepartmentSwitcher() {
   );
 }
 
-/** A translated page title (so route files stay hook-free at the call site). */
 export function PageTitle({ k }: { k: MessageKey }) {
   return <>{useT()(k)}</>;
 }

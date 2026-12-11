@@ -1,7 +1,3 @@
--- Records module: versions, activity, comments, vitals, medications, files,
--- shares, plus the notification and outbox rows their writes leave. Every list
--- is per patient, bounded, and backed by a patient index or unique key.
-
 -- name: ListRecordVersions :many
 SELECT * FROM record_versions WHERE patient_id = $1 ORDER BY number DESC LIMIT 100;
 
@@ -16,7 +12,6 @@ INSERT INTO record_versions (id, patient_id, origin_peer_id, number, html, summa
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
 
 -- name: SignRecordVersion :execrows
--- Optimistic lock: 0 rows means the version changed since it was read.
 UPDATE record_versions SET signed_by_id = $2, signed_at = $3, version = version + 1 WHERE id = $1 AND version = $4;
 
 -- name: ListRecordEvents :many
@@ -39,7 +34,6 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 UPDATE comments SET resolved = $2 WHERE id = $1;
 
 -- name: ListLatestVitals :many
--- The latest reading per label, in the order the labels were first recorded.
 SELECT v.id, v.patient_id, v.label, v.value, v.unit, v.range, v.state, v.taken_at, v.taken_by
 FROM (
     SELECT DISTINCT ON (label) *, first_value(id) OVER (PARTITION BY label ORDER BY taken_at, id) AS first_id

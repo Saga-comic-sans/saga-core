@@ -1,25 +1,4 @@
 #!/usr/bin/env bash
-# ============================================================================
-#  DEV ONLY - DO NOT USE IN PRODUCTION
-#  LEGACY: certificates for the current hub-and-leaf NATS dev stack only.
-#  The per-node PKI is deploy/pki/pki.sh (make certs). This script goes away
-#  when the stack is wired to the new certificates.
-#  Generates a throwaway CA and mTLS certificates for the local compose stack.
-#  Keys are unencrypted and world-readable so containers running as non-root
-#  can read them. Production PKI must use a real CA, short-lived certs and
-#  proper key custody.
-# ============================================================================
-#
-# Output (gitignored):
-#   deploy/pki/out/ca.pem, ca-key.pem
-#   deploy/pki/out/<name>/{cert.pem,key.pem,ca.pem}
-#
-# Names: nats-hub, and nats-h for each hospital h in a b c (what compose mounts).
-# It only creates and removes its own files, never the rest of out/, which
-# also holds the per-node PKI.
-# Every cert carries both serverAuth and clientAuth (all links are mutual TLS).
-#
-# Usage: deploy/pki/gen-dev-certs.sh [--force]
 set -euo pipefail
 
 HOSPITALS=(a b c)
@@ -45,8 +24,6 @@ openssl req -x509 -new -key "$OUT/ca-key.pem" -sha256 -days "$DAYS" \
   -addext "keyUsage=critical,keyCertSign,cRLSign" \
   -out "$OUT/ca.pem" 2>/dev/null
 
-# issue <name> <org-unit>
-# SANs: the compose service name, its container name (saga-<name>), localhost.
 issue() {
   local name=$1 ou=$2 dir="$OUT/$1"
   mkdir -p "$dir"
@@ -64,7 +41,7 @@ EOF
     -out "$dir/cert.pem" 2>/dev/null
   cp "$OUT/ca.pem" "$dir/ca.pem"
   rm -f "$dir/csr.pem" "$dir/ext.cnf"
-  chmod 0644 "$dir"/*.pem # dev only: readable by non-root containers
+  chmod 0644 "$dir"/*.pem
   echo "    $name (OU=$ou)"
 }
 

@@ -1,5 +1,3 @@
-// Package resources serves the resources operations: the department list with
-// its KPIs, adding and updating resources, sharing and loans.
 package resources
 
 import (
@@ -11,13 +9,10 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// Resources implements the resources part of gen.StrictServerInterface.
 type Resources struct{ svc *resources.Service }
 
-// New returns the resources handler.
 func New(svc *resources.Service) *Resources { return &Resources{svc: svc} }
 
-// ListResources implements gen.StrictServerInterface.
 func (h *Resources) ListResources(ctx context.Context, req gen.ListResourcesRequestObject) (gen.ListResourcesResponseObject, error) {
 	s, err := h.svc.List(ctx, req.Dept)
 	if err != nil {
@@ -35,7 +30,6 @@ func (h *Resources) ListResources(ctx context.Context, req gen.ListResourcesRequ
 	return out, nil
 }
 
-// CreateResource implements gen.StrictServerInterface.
 func (h *Resources) CreateResource(ctx context.Context, req gen.CreateResourceRequestObject) (gen.CreateResourceResponseObject, error) {
 	b := req.Body
 	r, err := h.svc.Create(ctx, resources.NewResource{
@@ -47,7 +41,6 @@ func (h *Resources) CreateResource(ctx context.Context, req gen.CreateResourceRe
 	return gen.CreateResource201JSONResponse(toResource(r)), nil
 }
 
-// UpdateResource implements gen.StrictServerInterface.
 func (h *Resources) UpdateResource(ctx context.Context, req gen.UpdateResourceRequestObject) (gen.UpdateResourceResponseObject, error) {
 	id, err := uuid.Parse(req.Id)
 	if err != nil {
@@ -66,7 +59,6 @@ func (h *Resources) UpdateResource(ctx context.Context, req gen.UpdateResourceRe
 	return gen.UpdateResource200JSONResponse(toResource(r)), nil
 }
 
-// SetResourceShared implements gen.StrictServerInterface.
 func (h *Resources) SetResourceShared(ctx context.Context, req gen.SetResourceSharedRequestObject) (gen.SetResourceSharedResponseObject, error) {
 	id, err := uuid.Parse(req.Id)
 	if err != nil {
@@ -79,7 +71,6 @@ func (h *Resources) SetResourceShared(ctx context.Context, req gen.SetResourceSh
 	return gen.SetResourceShared200JSONResponse(toResource(r)), nil
 }
 
-// CreateLoan implements gen.StrictServerInterface.
 func (h *Resources) CreateLoan(ctx context.Context, req gen.CreateLoanRequestObject) (gen.CreateLoanResponseObject, error) {
 	id, err := uuid.Parse(req.Id)
 	if err != nil {
@@ -105,7 +96,6 @@ func (h *Resources) CreateLoan(ctx context.Context, req gen.CreateLoanRequestObj
 	return gen.CreateLoan201JSONResponse(toLoan(l)), nil
 }
 
-// ReturnLoan implements gen.StrictServerInterface.
 func (h *Resources) ReturnLoan(ctx context.Context, req gen.ReturnLoanRequestObject) (gen.ReturnLoanResponseObject, error) {
 	id, err := uuid.Parse(req.Id)
 	if err != nil {

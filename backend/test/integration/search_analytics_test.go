@@ -1,7 +1,5 @@
 //go:build integration
 
-// Integration tests of ⌘K search, access requests and the analytics endpoints
-// (issue #4) against the compose database; see identity_test.go for how to run them.
 package integration
 
 import (
@@ -242,7 +240,6 @@ func TestAnalytics(t *testing.T) {
 	self := e.str(t, "SELECT id::text FROM peers WHERE is_self")
 	oran := e.peerID(t, "CHU Oran")
 
-	// History the demo data lacks: stays last year and long stays this year.
 	e.exec(t, `INSERT INTO patients (id, mrn, first_name, last_name, sex, dob, department_id, status, admitted_at, discharged_at, diagnosis_code, diagnosis_label)
 		SELECT gen_random_uuid(), 'HIST-' || g, 'Hist', 'Patient' || g, 'F', '1970-01-01', 'cardiology', 'discharged',
 		       date_trunc('year', now()) - interval '1 year' + (g % 12) * interval '1 month' + interval '3 days',

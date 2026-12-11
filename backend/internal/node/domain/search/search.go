@@ -1,6 +1,3 @@
-// Package search is ⌘K search over this node's patients, records, resources
-// and workflows plus the hospitals of the network and the copies they shared,
-// and the "Request access" action for records held elsewhere.
 package search
 
 import (
@@ -14,7 +11,6 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-// Hit groups, in display order.
 const (
 	GroupPatients  = "Patients"
 	GroupRecords   = "Records & results"
@@ -23,7 +19,6 @@ const (
 	GroupWorkflows = "Workflows"
 )
 
-// Limits per group, and the shortest query that searches.
 const (
 	MinQuery     = 2
 	maxQuery     = 100
@@ -35,12 +30,10 @@ const (
 	maxWorkflows = 3
 )
 
-// Hit is one result row.
 type Hit struct {
 	ID, Group, Title, Detail, Href, Kind string
 }
 
-// Patient is a patient of this node matching the query.
 type Patient struct {
 	ID                           uuid.UUID
 	First, Last, MRN, Ward, Dept string
@@ -48,30 +41,25 @@ type Patient struct {
 	Bed                          string
 }
 
-// Name is "First Last".
 func (p Patient) Name() string { return p.First + " " + p.Last }
 
-// Version is the live record version of a patient.
 type Version struct {
 	PatientID uuid.UUID
 	Number    int
 	Author    string
 }
 
-// Peer is a hospital of the network.
 type Peer struct {
 	ID                       uuid.UUID
 	Node, Name, City, Status string
 	IsSelf                   bool
 }
 
-// Replica is a copy of a patient another hospital shared with this node.
 type Replica struct {
 	ID, PeerID uuid.UUID
 	AdmittedAt time.Time
 }
 
-// Resource and Workflow are the rows the search shows.
 type (
 	Resource struct {
 		ID                 uuid.UUID
@@ -83,18 +71,16 @@ type (
 	}
 )
 
-// AccessRequest is a request for a record held by another node.
 type AccessRequest struct {
 	ID          uuid.UUID
 	PatientRef  string
 	HolderID    uuid.UUID
 	RequestedBy uuid.UUID
 	Reason      string
-	Status      string // pending, or queued when the holder is offline
+	Status      string
 	CreatedAt   time.Time
 }
 
-// OutboxEvent is a row for the relay; see patients.OutboxEvent.
 type OutboxEvent struct {
 	ID            uuid.UUID
 	Aggregate     string
@@ -108,9 +94,7 @@ type OutboxEvent struct {
 	At            time.Time
 }
 
-// Repo is what the search module needs from storage.
 type Repo interface {
-	// Patients matches pattern (a lower-case LIKE pattern) on name, MRN and CNAS, the department dept first.
 	Patients(ctx context.Context, tx domain.Tx, pattern, dept string, limit int) ([]Patient, error)
 	LiveVersions(ctx context.Context, tx domain.Tx, ids []uuid.UUID) ([]Version, error)
 	Peers(ctx context.Context, tx domain.Tx) ([]Peer, error)
@@ -123,7 +107,6 @@ type Repo interface {
 	InsertOutbox(ctx context.Context, tx domain.Tx, e OutboxEvent) error
 }
 
-// Service runs the search use cases.
 type Service struct {
 	txr   domain.TxRunner
 	repo  Repo
@@ -132,20 +115,15 @@ type Service struct {
 	ids   domain.IDs
 }
 
-// NewService wires the search module.
 func NewService(txr domain.TxRunner, repo Repo, audit domain.Auditor, clock domain.Clock, ids domain.IDs) *Service {
 	return &Service{txr: txr, repo: repo, audit: audit, clock: clock, ids: ids}
 }
 
-// pattern lower-cases q and escapes LIKE wildcards: a substring match.
 func pattern(q string) string {
 	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 	return "%" + r.Replace(strings.ToLower(q)) + "%"
 }
 
-// Search returns the hits for q, grouped in display order. A query shorter than
-// MinQuery returns nothing and does not touch the database. One "searched"
-// audit row is written per query that returned patients (the text is not stored).
 func (s *Service) Search(ctx context.Context, q, dept string) ([]Hit, error) {
 	if _, err := domain.ActorFrom(ctx); err != nil {
 		return nil, err
@@ -258,8 +236,6 @@ func (s *Service) Search(ctx context.Context, q, dept string) ([]Hit, error) {
 	return hits, nil
 }
 
-// remote lists, for the first patient, the copies other hospitals shared with
-// this node and, for each offline peer holding none, a "Request access" hit.
 func (s *Service) remote(ctx context.Context, p Patient, peers []Peer, status func(Peer) string) ([]Hit, error) {
 	var replicas []Replica
 	if p.NIN != "" {
@@ -299,16 +275,12 @@ func (s *Service) auditSearch(ctx context.Context) error {
 	})
 }
 
-// NewAccess is the input of RequestAccess.
 type NewAccess struct {
 	HospitalID uuid.UUID
 	PatientRef string
 	Reason     string
 }
 
-// RequestAccess asks another hospital for a record it holds. The row is
-// queued when that hospital is offline (it is sent on reconnect), else pending;
-// access.requested goes to the outbox in the same transaction as the audit row.
 func (s *Service) RequestAccess(ctx context.Context, in NewAccess) (AccessRequest, error) {
 	a, err := domain.ActorFrom(ctx)
 	if err != nil {

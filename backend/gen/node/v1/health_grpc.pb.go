@@ -25,9 +25,6 @@ const (
 // NodeServiceClient is the client API for NodeService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
-//
-// Placeholder so `buf generate` has something to build. The real node service
-// (e.g. GetPatient for on-demand reads from a home hospital) comes later.
 type NodeServiceClient interface {
 	Ping(ctx context.Context, in *PingRequest, opts ...grpc.CallOption) (*PingResponse, error)
 }
@@ -53,9 +50,6 @@ func (c *nodeServiceClient) Ping(ctx context.Context, in *PingRequest, opts ...g
 // NodeServiceServer is the server API for NodeService service.
 // All implementations must embed UnimplementedNodeServiceServer
 // for forward compatibility.
-//
-// Placeholder so `buf generate` has something to build. The real node service
-// (e.g. GetPatient for on-demand reads from a home hospital) comes later.
 type NodeServiceServer interface {
 	Ping(context.Context, *PingRequest) (*PingResponse, error)
 	mustEmbedUnimplementedNodeServiceServer()

@@ -41,7 +41,6 @@ func int32Ptr(v *int) *int32 {
 	return &i
 }
 
-// ListResources implements resources.Repo.
 func (s *Store) ListResources(ctx context.Context, tx domain.Tx, dept string) ([]resources.Resource, error) {
 	rows, err := s.Q(tx).ListDepartmentResources(ctx, dept)
 	out := make([]resources.Resource, len(rows))
@@ -55,7 +54,6 @@ func (s *Store) ListResources(ctx context.Context, tx domain.Tx, dept string) ([
 	return out, mapErr(err)
 }
 
-// ResourceKPIs implements resources.Repo.
 func (s *Store) ResourceKPIs(ctx context.Context, tx domain.Tx, dept string) (resources.KPIs, error) {
 	k, err := s.Q(tx).ResourceKPIs(ctx, dept)
 	return resources.KPIs{
@@ -65,7 +63,6 @@ func (s *Store) ResourceKPIs(ctx context.Context, tx domain.Tx, dept string) (re
 	}, mapErr(err)
 }
 
-// ResourceForUpdate implements resources.Repo.
 func (s *Store) ResourceForUpdate(ctx context.Context, tx domain.Tx, id uuid.UUID) (resources.Resource, error) {
 	q := s.Q(tx)
 	if err := q.LockResource(ctx, id); err != nil {
@@ -82,19 +79,16 @@ func (s *Store) ResourceForUpdate(ctx context.Context, tx domain.Tx, id uuid.UUI
 	}, r.LoanedTo), nil
 }
 
-// SelfPeerID implements resources.Repo.
 func (s *Store) SelfPeerID(ctx context.Context, tx domain.Tx) (uuid.UUID, error) {
 	id, err := s.Q(tx).SelfPeerID(ctx)
 	return id, mapErr(err)
 }
 
-// ResourceCodeTaken implements resources.Repo.
 func (s *Store) ResourceCodeTaken(ctx context.Context, tx domain.Tx, code string) (bool, error) {
 	ok, err := s.Q(tx).ResourceCodeTaken(ctx, code)
 	return ok, mapErr(err)
 }
 
-// InsertResource implements resources.Repo.
 func (s *Store) InsertResource(ctx context.Context, tx domain.Tx, r resources.Resource, now time.Time) error {
 	return mapErr(s.Q(tx).InsertResource(ctx, sqlc.InsertResourceParams{
 		ID: r.ID, DepartmentID: r.DepartmentID, Code: r.Code, Name: r.Name, Sub: r.Sub,
@@ -103,7 +97,6 @@ func (s *Store) InsertResource(ctx context.Context, tx domain.Tx, r resources.Re
 	}))
 }
 
-// SaveResource implements resources.Repo.
 func (s *Store) SaveResource(ctx context.Context, tx domain.Tx, r resources.Resource, now time.Time) (int, error) {
 	n, err := s.Q(tx).UpdateResource(ctx, sqlc.UpdateResourceParams{
 		ID: r.ID, Version: int64(r.Version), Sub: r.Sub, Location: r.Location, Status: r.Status,
@@ -118,12 +111,10 @@ func (s *Store) SaveResource(ctx context.Context, tx domain.Tx, r resources.Reso
 	return r.Version + 1, nil
 }
 
-// RecountSelfCapacity implements resources.Repo.
 func (s *Store) RecountSelfCapacity(ctx context.Context, tx domain.Tx, now time.Time) error {
 	return mapErr(s.Q(tx).RecountSelfCapacity(ctx, now))
 }
 
-// InsertLoan implements resources.Repo.
 func (s *Store) InsertLoan(ctx context.Context, tx domain.Tx, l resources.Loan) error {
 	return mapErr(s.Q(tx).InsertLoan(ctx, sqlc.InsertLoanParams{
 		ID: l.ID, ResourceID: l.ResourceID, ToPeerID: l.HospitalID, Quantity: int32(l.Quantity),
@@ -131,7 +122,6 @@ func (s *Store) InsertLoan(ctx context.Context, tx domain.Tx, l resources.Loan) 
 	}))
 }
 
-// LoanForUpdate implements resources.Repo.
 func (s *Store) LoanForUpdate(ctx context.Context, tx domain.Tx, id uuid.UUID) (resources.Loan, error) {
 	l, err := s.Q(tx).GetLoanForUpdate(ctx, id)
 	if err != nil {
@@ -147,7 +137,6 @@ func (s *Store) LoanForUpdate(ctx context.Context, tx domain.Tx, id uuid.UUID) (
 	return out, nil
 }
 
-// CloseLoan implements resources.Repo.
 func (s *Store) CloseLoan(ctx context.Context, tx domain.Tx, id uuid.UUID, now time.Time) error {
 	return mapErr(s.Q(tx).CloseLoan(ctx, sqlc.CloseLoanParams{ID: id, ReturnedAt: pgtype.Timestamptz{Time: now, Valid: true}}))
 }

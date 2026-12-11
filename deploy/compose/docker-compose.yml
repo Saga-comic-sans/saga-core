@@ -1,12 +1,3 @@
-# saga dev stack: 1 NATS hub + 3 hospitals x (postgres, nats leaf, migrate,
-# node, pd, web) = 19 containers.
-#
-# Networks
-#   saga-hospital-<h>  hospital-private bridge (every service of that hospital)
-#   saga-wan           shared "WAN": hub + each hospital's nats leaf, node, pd
-# Partition a hospital = disconnect its nats/node/pd from saga-wan (make partition H=a).
-# The hospital networks are normal bridges (not `internal: true`) so host port
-# mappings keep working while a hospital is partitioned.
 name: saga
 
 x-postgres: &postgres
@@ -76,7 +67,6 @@ x-web: &web
   restart: unless-stopped
 
 services:
-  # --------------------------------------------------------------- hub
   nats-hub:
     image: nats:2.15.3-alpine
     container_name: saga-nats-hub
@@ -86,7 +76,7 @@ services:
       - ../pki/out/nats-hub:/certs:ro
       - hub-data:/data
     ports:
-      - "8222:8222" # monitoring
+      - "8222:8222"
     networks: [wan]
     healthcheck:
       test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
@@ -95,7 +85,6 @@ services:
       retries: 20
     restart: unless-stopped
 
-  # --------------------------------------------------------- hospital a
   postgres-a:
     <<: *postgres
     container_name: saga-postgres-a
@@ -128,7 +117,6 @@ services:
     container_name: saga-node-a
     environment:
       NODE_ID: node-a
-      # Static membership until PD exists; addresses are not dialled yet.
       PEERS: "node-b=grpc.node-b.saga:9090|nats://nats.node-b.saga:4222,node-c=grpc.node-c.saga:9090|nats://nats.node-c.saga:4222"
       DATABASE_URL: "postgres://saga:saga@postgres-a:5432/saga?sslmode=disable"
       NATS_URL: "nats://nats-a:4222"
@@ -165,7 +153,6 @@ services:
     ports: ["3001:3000"]
     networks: [hospital-a]
 
-  # --------------------------------------------------------- hospital b
   postgres-b:
     <<: *postgres
     container_name: saga-postgres-b
@@ -198,7 +185,6 @@ services:
     container_name: saga-node-b
     environment:
       NODE_ID: node-b
-      # Static membership until PD exists; addresses are not dialled yet.
       PEERS: "node-a=grpc.node-a.saga:9090|nats://nats.node-a.saga:4222,node-c=grpc.node-c.saga:9090|nats://nats.node-c.saga:4222"
       DATABASE_URL: "postgres://saga:saga@postgres-b:5432/saga?sslmode=disable"
       NATS_URL: "nats://nats-b:4222"
@@ -235,7 +221,6 @@ services:
     ports: ["3002:3000"]
     networks: [hospital-b]
 
-  # --------------------------------------------------------- hospital c
   postgres-c:
     <<: *postgres
     container_name: saga-postgres-c
@@ -268,7 +253,6 @@ services:
     container_name: saga-node-c
     environment:
       NODE_ID: node-c
-      # Static membership until PD exists; addresses are not dialled yet.
       PEERS: "node-a=grpc.node-a.saga:9090|nats://nats.node-a.saga:4222,node-b=grpc.node-b.saga:9090|nats://nats.node-b.saga:4222"
       DATABASE_URL: "postgres://saga:saga@postgres-c:5432/saga?sslmode=disable"
       NATS_URL: "nats://nats-c:4222"

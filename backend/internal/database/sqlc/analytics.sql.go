@@ -173,7 +173,6 @@ func (q *Queries) AnalyticsFunnel(ctx context.Context, arg AnalyticsFunnelParams
 }
 
 const analyticsMonthly = `-- name: AnalyticsMonthly :many
-
 SELECT EXTRACT(YEAR FROM admitted_at)::int AS yr, EXTRACT(MONTH FROM admitted_at)::int AS mon, count(*)::int AS n
 FROM patients
 WHERE department_id = $1::text AND merged_into_id IS NULL
@@ -193,8 +192,6 @@ type AnalyticsMonthlyRow struct {
 	N   int32
 }
 
-// Analytics module: department widgets, all read-only and bounded by the
-// department and a date range. "Self" is this node's peer row.
 func (q *Queries) AnalyticsMonthly(ctx context.Context, arg AnalyticsMonthlyParams) ([]AnalyticsMonthlyRow, error) {
 	rows, err := q.db.Query(ctx, analyticsMonthly, arg.Dept, arg.FromAt, arg.ToAt)
 	if err != nil {
@@ -304,7 +301,6 @@ type AnalyticsWardsRow struct {
 	Total int32
 }
 
-// Bed groups read "Beds · Cardio B"; the ward is the part after the prefix.
 func (q *Queries) AnalyticsWards(ctx context.Context, dept string) ([]AnalyticsWardsRow, error) {
 	rows, err := q.db.Query(ctx, analyticsWards, dept)
 	if err != nil {

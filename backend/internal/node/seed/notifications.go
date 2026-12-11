@@ -16,7 +16,6 @@ type notificationSeed struct {
 	read                            bool
 }
 
-// mockNotifications is notifications of web/src/mocks/seed/insights.ts.
 var mockNotifications = []notificationSeed{
 	{"n1", "request", "CHU Oran needs 4 units of O−", "Critical blood transfer request. Answer within 10 minutes.", "/workflows",
 		func(e *Env) time.Time { return e.minutesAgo(2) }, false},
@@ -32,8 +31,6 @@ var mockNotifications = []notificationSeed{
 		func(e *Env) time.Time { return e.daysAgo(2, 3) }, true},
 }
 
-// SeedNotifications inserts the mock notifications, node-wide, read state kept
-// (a read one was read when it arrived).
 func SeedNotifications(ctx context.Context, q *sqlc.Queries, env *Env) error {
 	for _, n := range mockNotifications {
 		at := n.at(env)

@@ -1,7 +1,3 @@
--- Patients module: patients, the per-department patient columns, MRNs.
--- Lists are paged or bounded by one department's size and backed by
--- patients_department, the primary keys or the patients_local_mrn key.
-
 -- name: GetDepartment :one
 SELECT * FROM departments WHERE id = $1;
 
@@ -32,12 +28,10 @@ WHERE department_id = $1 AND key = $2;
 DELETE FROM patient_columns WHERE department_id = $1 AND key = $2;
 
 -- name: AddCustomKey :exec
--- Existing patients of the department get null for a new column.
 UPDATE patients SET custom = custom || jsonb_build_object(sqlc.arg(key)::text, null)
 WHERE department_id = sqlc.arg(department_id) AND NOT custom ? sqlc.arg(key)::text;
 
 -- name: LockMRN :exec
--- Serialises MRN allocation: two admissions never take the same number.
 SELECT pg_advisory_xact_lock(7340043);
 
 -- name: NextMRNNumber :one
@@ -66,7 +60,6 @@ WHERE id = $1 AND version = $2;
 UPDATE patients SET updated_at = $2 WHERE id = $1;
 
 -- name: ListPatients :many
--- sort_key is chosen by the caller (name, mrn, dob, ward, status, attending, updated); ties go by id.
 SELECT sqlc.embed(p) FROM patients p
 LEFT JOIN staff s ON s.id = p.attending_id
 WHERE p.department_id = sqlc.arg(department_id)
@@ -102,7 +95,6 @@ ORDER BY
 LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset);
 
 -- name: CountPatientsByStatus :many
--- Counts per status with every filter but the tab.
 SELECT p.status, count(*)::int AS n FROM patients p
 WHERE p.department_id = sqlc.arg(department_id)
   AND (sqlc.narg(ward)::text IS NULL OR p.ward = sqlc.narg(ward))

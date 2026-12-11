@@ -105,7 +105,7 @@ func setup(t *testing.T) *env {
 	}
 	srv := httptest.NewServer(api.Handler(server, idSvc, slog.New(slog.NewTextHandler(io.Discard, nil))))
 	t.Cleanup(srv.Close)
-	t.Cleanup(stopListening) // runs before srv.Close: open streams end first
+	t.Cleanup(stopListening)
 
 	e := &env{t: t, pool: pool, srv: srv, db: db, notify: notifySvc}
 	e.seed = func() {

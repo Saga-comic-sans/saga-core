@@ -177,7 +177,6 @@ func (q *Queries) InsertResource(ctx context.Context, arg InsertResourceParams) 
 }
 
 const listDepartmentResources = `-- name: ListDepartmentResources :many
-
 SELECT r.id, r.department_id, r.code, r.name, r.sub, r.type, r."group", r.location, r.status, r.quantity, r.threshold, r.shared, r.occupant_id, r.lot, r.expires_on, r.version, r.created_at, r.updated_at, r.origin_peer_id, l.to_peer_id AS loaned_to
 FROM resources r
 LEFT JOIN LATERAL (
@@ -211,7 +210,6 @@ type ListDepartmentResourcesRow struct {
 	LoanedTo     uuid.UUID
 }
 
-// Resources module: resources and loans.
 func (q *Queries) ListDepartmentResources(ctx context.Context, departmentID string) ([]ListDepartmentResourcesRow, error) {
 	rows, err := q.db.Query(ctx, listDepartmentResources, departmentID)
 	if err != nil {
@@ -273,7 +271,6 @@ UPDATE peers SET
 WHERE is_self
 `
 
-// This node's published capacity, derived from its shared resources.
 func (q *Queries) RecountSelfCapacity(ctx context.Context, updatedAt time.Time) error {
 	_, err := q.db.Exec(ctx, recountSelfCapacity, updatedAt)
 	return err
@@ -316,8 +313,6 @@ type ResourceKPIsRow struct {
 	ONegThreshold    int32
 }
 
-// Beds, shared and on-loan of one department; ventilators of the node; O− of
-// the department, else the first O− of the node.
 func (q *Queries) ResourceKPIs(ctx context.Context, dept string) (ResourceKPIsRow, error) {
 	row := q.db.QueryRow(ctx, resourceKPIs, dept)
 	var i ResourceKPIsRow
@@ -372,7 +367,6 @@ type UpdateResourceParams struct {
 	Version   int64
 }
 
-// Writes the mutable fields when the stored version is still @version.
 func (q *Queries) UpdateResource(ctx context.Context, arg UpdateResourceParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateResource,
 		arg.Sub,

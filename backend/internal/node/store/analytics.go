@@ -9,7 +9,6 @@ import (
 	"github.com/hikiuzrx/saga/internal/node/domain/analytics"
 )
 
-// AnalyticsRepo implements analytics.Repo.
 func (s *Store) AnalyticsRepo() analytics.Repo { return analyticsRepo{s} }
 
 type analyticsRepo struct{ *Store }

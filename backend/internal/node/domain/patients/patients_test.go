@@ -238,7 +238,6 @@ func (f *fakeRepo) InsertShare(_ context.Context, _ domain.Tx, s patients.Share)
 	return nil
 }
 
-// Notify fakes domain.Notifier.
 func (f *fakeRepo) Notify(_ context.Context, _ domain.Tx, n domain.Notice) error {
 	f.notes = append(f.notes, patients.Notification{StaffID: n.StaffID, Kind: n.Kind, Title: n.Title, Body: n.Body, Href: n.Href})
 	return nil

@@ -567,7 +567,6 @@ ORDER BY v.first_id
 LIMIT 50
 `
 
-// The latest reading per label, in the order the labels were first recorded.
 func (q *Queries) ListLatestVitals(ctx context.Context, patientID uuid.UUID) ([]Vital, error) {
 	rows, err := q.db.Query(ctx, listLatestVitals, patientID)
 	if err != nil {
@@ -631,13 +630,9 @@ func (q *Queries) ListRecordEvents(ctx context.Context, patientID uuid.UUID) ([]
 }
 
 const listRecordVersions = `-- name: ListRecordVersions :many
-
 SELECT id, patient_id, number, html, summary, author_id, author_name, signed_by_id, signed_at, restored_from, created_at, origin_peer_id, version FROM record_versions WHERE patient_id = $1 ORDER BY number DESC LIMIT 100
 `
 
-// Records module: versions, activity, comments, vitals, medications, files,
-// shares, plus the notification and outbox rows their writes leave. Every list
-// is per patient, bounded, and backed by a patient index or unique key.
 func (q *Queries) ListRecordVersions(ctx context.Context, patientID uuid.UUID) ([]RecordVersion, error) {
 	rows, err := q.db.Query(ctx, listRecordVersions, patientID)
 	if err != nil {
@@ -711,7 +706,6 @@ type SignRecordVersionParams struct {
 	Version    int64
 }
 
-// Optimistic lock: 0 rows means the version changed since it was read.
 func (q *Queries) SignRecordVersion(ctx context.Context, arg SignRecordVersionParams) (int64, error) {
 	result, err := q.db.Exec(ctx, signRecordVersion,
 		arg.ID,

@@ -22,7 +22,6 @@ type AuditChainPageParams struct {
 	PageSize int32
 }
 
-// Walks the chain in append order (UUIDv7 ids are time-ordered), one page at a time.
 func (q *Queries) AuditChainPage(ctx context.Context, arg AuditChainPageParams) ([]AuditEvent, error) {
 	rows, err := q.db.Query(ctx, auditChainPage, arg.After, arg.PageSize)
 	if err != nil {
@@ -229,14 +228,9 @@ func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams
 }
 
 const listPeers = `-- name: ListPeers :many
-
 SELECT id, node_id, name, kind, tier, city, wilaya, lat, lng, is_self, status, latency_ms, sync_progress, last_sync_at, last_seen_at, beds_free, beds_total, o_neg_units, ventilators, shared_resources, shared_workflows, departments, created_at, updated_at, grpc_addr, nats_url, removed_at, profile_is_demo FROM peers WHERE removed_at IS NULL ORDER BY is_self DESC, name LIMIT 500
 `
 
-// Platform module: peers (hospitals), node settings, audit log.
-// peers is a local projection of membership: this node (is_self, from NODE_ID)
-// and the other nodes from the static PEERS config (PD later). Rows are never
-// deleted; a node that leaves PEERS gets removed_at.
 func (q *Queries) ListPeers(ctx context.Context) ([]Peer, error) {
 	rows, err := q.db.Query(ctx, listPeers)
 	if err != nil {
@@ -290,7 +284,6 @@ const lockAuditChain = `-- name: LockAuditChain :exec
 SELECT pg_advisory_xact_lock(7340042)
 `
 
-// Serialises audit writers: the chain has one head, so appends take turns.
 func (q *Queries) LockAuditChain(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockAuditChain)
 	return err
@@ -306,7 +299,6 @@ type MarkMissingPeersRemovedParams struct {
 	Keep []string
 }
 
-// Peers no longer in PEERS: kept (shares and history point at them), marked removed.
 func (q *Queries) MarkMissingPeersRemoved(ctx context.Context, arg MarkMissingPeersRemovedParams) error {
 	_, err := q.db.Exec(ctx, markMissingPeersRemoved, arg.At, arg.Keep)
 	return err
@@ -321,7 +313,6 @@ type RenameSelfPeerParams struct {
 	UpdatedAt time.Time
 }
 
-// The self row is found by is_self, so a NODE_ID change renames it.
 func (q *Queries) RenameSelfPeer(ctx context.Context, arg RenameSelfPeerParams) (int64, error) {
 	result, err := q.db.Exec(ctx, renameSelfPeer, arg.NodeID, arg.UpdatedAt)
 	if err != nil {
@@ -359,9 +350,6 @@ type SetPeerProfileParams struct {
 	UpdatedAt       time.Time
 }
 
-// Display profile of a peer. For this node it is its own data; for other nodes
-// it is temporary demo data (profile_is_demo), until PD (static profile) and
-// gRPC (live capacity) provide it.
 func (q *Queries) SetPeerProfile(ctx context.Context, arg SetPeerProfileParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setPeerProfile,
 		arg.NodeID,
@@ -394,7 +382,6 @@ const truncatePlatform = `-- name: TruncatePlatform :exec
 TRUNCATE audit_events, inbox, outbox, node_settings
 `
 
-// peers stay: they come from NODE_ID and PEERS, not from the demo seed.
 func (q *Queries) TruncatePlatform(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, truncatePlatform)
 	return err
@@ -443,8 +430,6 @@ type UpsertPeerParams struct {
 	CreatedAt time.Time
 }
 
-// A peer from PEERS: new rows start offline; known rows get their addresses
-// updated and are restored if they had been removed. Never touches the self row.
 func (q *Queries) UpsertPeer(ctx context.Context, arg UpsertPeerParams) error {
 	_, err := q.db.Exec(ctx, upsertPeer,
 		arg.ID,

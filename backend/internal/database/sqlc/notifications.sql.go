@@ -46,7 +46,6 @@ func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotification
 }
 
 const listNotificationsFor = `-- name: ListNotificationsFor :many
-
 (SELECT id, staff_id, kind, channel, title, body, href, run_id, at, read_at FROM notifications WHERE staff_id = $2::uuid ORDER BY at DESC LIMIT $1::int)
 UNION ALL
 (SELECT id, staff_id, kind, channel, title, body, href, run_id, at, read_at FROM notifications WHERE staff_id IS NULL ORDER BY at DESC LIMIT $1::int)
@@ -59,8 +58,6 @@ type ListNotificationsForParams struct {
 	StaffID uuid.UUID
 }
 
-// Notifications module and the live-update channel.
-// A member's own notifications and the node-wide ones, newest first.
 func (q *Queries) ListNotificationsFor(ctx context.Context, arg ListNotificationsForParams) ([]Notification, error) {
 	rows, err := q.db.Query(ctx, listNotificationsFor, arg.Lim, arg.StaffID)
 	if err != nil {
@@ -96,7 +93,6 @@ const listenEvents = `-- name: ListenEvents :exec
 LISTEN saga_events
 `
 
-// Run on a dedicated connection; notifications then arrive on it.
 func (q *Queries) ListenEvents(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, listenEvents)
 	return err
@@ -115,7 +111,6 @@ type MarkNotificationsReadParams struct {
 	Ids     []uuid.UUID
 }
 
-// Marks the given visible notifications read; no ids marks every visible one.
 func (q *Queries) MarkNotificationsRead(ctx context.Context, arg MarkNotificationsReadParams) (int64, error) {
 	result, err := q.db.Exec(ctx, markNotificationsRead, arg.ReadAt, arg.StaffID, arg.Ids)
 	if err != nil {
@@ -128,7 +123,6 @@ const publishEvent = `-- name: PublishEvent :exec
 SELECT pg_notify('saga_events', $1::text)
 `
 
-// Wakes every LISTEN saga_events connection when the caller's transaction commits.
 func (q *Queries) PublishEvent(ctx context.Context, payload string) error {
 	_, err := q.db.Exec(ctx, publishEvent, payload)
 	return err
