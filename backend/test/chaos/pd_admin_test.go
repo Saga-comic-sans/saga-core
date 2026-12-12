@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -60,8 +61,26 @@ func pdAdmin(t *testing.T, node string) *http.Client {
 	return &http.Client{Transport: &http.Transport{TLSClientConfig: cfg}, Timeout: 20 * time.Second}
 }
 
+func revokeStaleExtras(t *testing.T) {
+	t.Helper()
+	ms, err := readPDMembers("node-a")
+	if err != nil {
+		return
+	}
+	for _, m := range ms {
+		if m.Status == "approved" && strings.HasPrefix(m.NodeID, "node-x") {
+			res, err := pdAdmin(t, "node-a").Post("https://"+pdAdminPorts["node-a"]+"/members/"+m.NodeID+"/revoke", "application/json", nil)
+			if err == nil {
+				res.Body.Close()
+				t.Logf("revoked %s, left approved by an earlier run", m.NodeID)
+			}
+		}
+	}
+}
+
 func ensurePDVoters(t *testing.T) {
 	t.Helper()
+	revokeStaleExtras(t)
 	var ms []pdMember
 	eventually(t, 2*time.Minute, "node-b and node-c joined the PD cluster", func() bool {
 		var err error
@@ -74,22 +93,30 @@ func ensurePDVoters(t *testing.T) {
 		}
 		return err == nil && approved >= 3
 	})
-	voters := 0
+	var learners []string
 	for _, m := range ms {
-		if m.Voter {
-			voters++
+		if m.Status == "approved" && !m.Voter && (m.NodeID == "node-a" || m.NodeID == "node-b" || m.NodeID == "node-c") {
+			learners = append(learners, m.NodeID)
 		}
 	}
-	if voters >= 3 {
+	if len(learners) == 0 {
 		return
 	}
-	res, err := pdAdmin(t, "node-a").Post("https://"+pdAdminPorts["node-a"]+"/members/node-b/promote?with=node-c", "application/json", nil)
+	path := "/members/" + learners[0] + "/promote"
+	if len(learners) > 1 {
+		path += "?with=" + strings.Join(learners[1:], ",")
+	}
+	res, err := pdAdmin(t, "node-a").Post("https://"+pdAdminPorts["node-a"]+path, "application/json", nil)
 	if err != nil {
-		t.Fatalf("promote node-b and node-c: %v", err)
+		t.Fatalf("promote %v: %v", learners, err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(res.Body)
-		t.Fatalf("promote node-b and node-c: %d %s", res.StatusCode, b)
+		t.Fatalf("promote %v: %d %s", learners, res.StatusCode, b)
 	}
+	eventually(t, 60*time.Second, "node-a, node-b and node-c are voters", func() bool {
+		st, err := readPDStatus("node-a")
+		return err == nil && len(st.Voters) >= 3
+	})
 }

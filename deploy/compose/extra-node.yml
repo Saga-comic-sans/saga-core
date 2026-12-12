@@ -2,21 +2,23 @@ name: saga-extra
 
 x-certs: &certs
   image: alpine:3.22
-  command: ["sh", "-c", "install -o 65532 -g 65532 -m 0644 /src/$${SVC}.chain.crt /src/root.crt /certs/ && install -o 65532 -g 65532 -m 0600 /src/$${SVC}.key /certs/"]
+  command: ["sh", "-c", "install -o $${OWNER:-65532} -g $${OWNER:-65532} -m 0644 /src/$${SVC}.chain.crt /src/root.crt /certs/ && install -o $${OWNER:-65532} -g $${OWNER:-65532} -m 0600 /src/$${SVC}.key /certs/"]
   environment: { SVC: grpc }
   network_mode: none
   restart: "no"
 
 services:
   postgres:
-    image: postgres:16-alpine
-    environment: { POSTGRES_USER: saga, POSTGRES_PASSWORD: saga, POSTGRES_DB: saga }
+    image: saga/backup:dev
+    pull_policy: never
+    command: ["postgres", "-c", "wal_level=replica", "-c", "archive_mode=on", "-c", "archive_command=saga-backup push %p %f", "-c", "archive_timeout=60", "-c", "hba_file=/etc/saga/pg_hba.conf"]
+    environment: { POSTGRES_USER: saga, POSTGRES_PASSWORD: saga, POSTGRES_DB: saga, BACKUP_DIR: /var/lib/saga/backups }
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U saga -d saga"]
       interval: 3s
       timeout: 3s
       retries: 20
-    volumes: [pg:/var/lib/postgresql/data]
+    volumes: [pg:/var/lib/postgresql/data, backups:/var/lib/saga/backups, ../postgres/pg_hba.conf:/etc/saga/pg_hba.conf:ro]
     ports: ["5449:5432"]
     networks: [hospital]
 
@@ -79,6 +81,7 @@ services:
       PD_PROFILE_CITY: "Tlemcen"
       PD_NODE_GRPC_ADDR: "grpc.${EXTRA_NODE}.saga:9090"
       PD_NODE_NATS_URL: "tls://nats.${EXTRA_NODE}.saga:4222"
+      PD_BACKUP_ADDR: "backup.${EXTRA_NODE}.saga:9443"
       TLS_CERT_FILE: /certs/pd.chain.crt
       TLS_KEY_FILE: /certs/pd.key
       TLS_ROOT_FILE: /certs/root.crt
@@ -126,7 +129,51 @@ services:
       wan_ac: { aliases: ["grpc.${EXTRA_NODE}.saga"] }
       wan_bc: { aliases: ["grpc.${EXTRA_NODE}.saga"] }
 
+  certs-backup:
+    <<: *certs
+    environment: { SVC: backup, OWNER: "70" }
+    volumes:
+      - ../pki/out/${EXTRA_NODE}/backup.chain.crt:/src/backup.chain.crt:ro
+      - ../pki/out/${EXTRA_NODE}/backup.key:/src/backup.key:ro
+      - ../pki/out/root.crt:/src/root.crt:ro
+      - certs-backup:/certs
+
+  backup:
+    image: saga/backup:dev
+    pull_policy: never
+    entrypoint: ["saga-backup", "run"]
+    user: postgres
+    environment:
+      NODE_ID: "${EXTRA_NODE}"
+      DATABASE_URL: "postgres://saga:saga@postgres:5432/saga?sslmode=disable"
+      PD_ADDR: "pd.${EXTRA_NODE}.saga:7000"
+      TLS_CERT_FILE: /certs/backup.chain.crt
+      TLS_KEY_FILE: /certs/backup.key
+      TLS_ROOT_FILE: /certs/root.crt
+      AGE_RECIPIENT_FILE: /keys/backup.pub
+      BACKUP_RF: "2"
+    healthcheck:
+      test: ["CMD", "saga-backup", "healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - backups:/var/lib/saga/backups
+      - certs-backup:/certs:ro
+      - ../pki/out/${EXTRA_NODE}/backup.pub:/keys/backup.pub:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+      certs-backup: { condition: service_completed_successfully }
+    ports: ["9189:9080"]
+    networks:
+      hospital: { aliases: ["backup.${EXTRA_NODE}.saga"] }
+      wan_ab: { aliases: ["backup.${EXTRA_NODE}.saga"] }
+      wan_ac: { aliases: ["backup.${EXTRA_NODE}.saga"] }
+      wan_bc: { aliases: ["backup.${EXTRA_NODE}.saga"] }
+
 volumes:
+  backups:
+  certs-backup:
   pg:
   nats:
   nats-users:

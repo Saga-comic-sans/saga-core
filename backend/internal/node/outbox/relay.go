@@ -183,8 +183,14 @@ func (r *Relay) batch(ctx context.Context) (int, error) {
 		n = len(rows)
 		done := make([]uuid.UUID, 0, n)
 		for _, row := range rows {
-			if pubErr = r.publish(ctx, row); pubErr != nil {
+			var sends []send
+			if sends, pubErr = r.publish(ctx, row); pubErr != nil {
 				break
+			}
+			for _, sd := range sends {
+				if err := q.InsertOutboxSend(ctx, sqlc.InsertOutboxSendParams{EventID: row.EventID, Target: sd.target, StreamSeq: int64(sd.seq)}); err != nil {
+					return fmt.Errorf("record send: %w", err)
+				}
 			}
 			done = append(done, row.EventID)
 		}
@@ -202,25 +208,40 @@ func (r *Relay) batch(ctx context.Context) (int, error) {
 	return n, nil
 }
 
-func (r *Relay) publish(ctx context.Context, row sqlc.ListUnpublishedOutboxRow) error {
+type send struct {
+	target string
+	seq    uint64
+}
+
+func (r *Relay) publish(ctx context.Context, row sqlc.ListUnpublishedOutboxRow) ([]send, error) {
 	e := r.event(row)
 	data, err := json.Marshal(e)
 	if err != nil {
-		return fmt.Errorf("marshal event %s: %w", e.ID, err)
+		return nil, fmt.Errorf("marshal event %s: %w", e.ID, err)
 	}
 	if len(e.To) == 0 {
 		r.log.WarnContext(ctx, "outbox event has no resolvable target, skipped", "event_id", e.ID, "type", e.Type)
-		return nil
+		return nil, nil
 	}
+	var sends []send
+	seqPub, withSeq := r.pub.(SeqPublisher)
 	for i, subject := range Subjects(e) {
 		pctx, cancel := context.WithTimeout(ctx, r.cfg.PublishTimeout)
-		err := r.pub.Publish(pctx, subject, MsgID(e, e.To[i]), data)
+		var seq uint64
+		if withSeq {
+			seq, err = seqPub.PublishSeq(pctx, subject, MsgID(e, e.To[i]), data)
+		} else {
+			err = r.pub.Publish(pctx, subject, MsgID(e, e.To[i]), data)
+		}
 		cancel()
 		if err != nil {
-			return fmt.Errorf("publish %s: %w", subject, err)
+			return nil, fmt.Errorf("publish %s: %w", subject, err)
+		}
+		if withSeq {
+			sends = append(sends, send{target: string(e.To[i]), seq: seq})
 		}
 	}
-	return nil
+	return sends, nil
 }
 
 func (r *Relay) event(row sqlc.ListUnpublishedOutboxRow) Event {

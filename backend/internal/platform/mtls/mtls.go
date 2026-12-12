@@ -170,3 +170,5 @@ func modTime(path string) (time.Time, error) {
 	}
 	return fi.ModTime(), nil
 }
+
+func LoadRoots(rootFile string) (*x509.CertPool, error) { return loadRoots(rootFile) }

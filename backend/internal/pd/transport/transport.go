@@ -473,7 +473,7 @@ func (s *Server) identify(ctx context.Context) (uint64, error) {
 }
 
 func ServerCredentials(f TLSFiles, rev mtls.RevocationChecker) (credentials.TransportCredentials, error) {
-	opts := []mtls.Option{mtls.WithPeerCheck(mtls.RequireService("pd", "grpc"))}
+	opts := []mtls.Option{mtls.WithPeerCheck(mtls.RequireService("pd", "grpc", "backup"))}
 	if rev != nil {
 		opts = append(opts, mtls.WithRevocation(rev))
 	}

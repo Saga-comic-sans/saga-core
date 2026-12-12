@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Focusable, MenuTrigger } from "react-aria-components";
 import { toast } from "sonner";
-import { CaretDownIcon, CaretRightIcon, DotsThreeIcon, NotePencilIcon, PackageIcon, ShareNetworkIcon, WrenchIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CaretRightIcon, DotsThreeIcon, HandArrowDownIcon, HandArrowUpIcon, NotePencilIcon, PackageIcon, ShareNetworkIcon, WrenchIcon } from "@phosphor-icons/react";
 import { IconButton } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/badges";
 import { Checkbox, Switch } from "@/components/ui/fields";
@@ -11,7 +11,7 @@ import { Menu, MenuItem, Popover, Tooltip } from "@/components/ui/overlays";
 import { ago } from "@/lib/format";
 import { cx } from "@/lib/cx";
 import { useT, type MessageKey } from "@/i18n";
-import { useSetShared, useUpdateResource } from "../api/mutations";
+import { useReturnLoan, useSetShared, useUpdateResource } from "../api/mutations";
 import { isStock } from "../api/mappers";
 import { RESOURCE_ICON, RESOURCE_STATUS } from "../lib/resources";
 import type { Resource } from "../types";
@@ -19,7 +19,7 @@ import type { Resource } from "../types";
 const COLS: (MessageKey | "")[] = ["", "resources.col.resource", "resources.col.id", "resources.col.location", "resources.col.status", "resources.col.availability", "resources.col.shared", "resources.col.updated", ""];
 const W = [40, undefined, 130, 190, 140, 230, 100, 130, 48];
 
-export function ResourceGrid({ items, loading, dept, onEditStock, onClearFilters }: { items: Resource[] | undefined; loading: boolean; dept: string; onEditStock: (r: Resource) => void; onClearFilters?: () => void }) {
+export function ResourceGrid({ items, loading, dept, onEditStock, onLend, onClearFilters }: { items: Resource[] | undefined; loading: boolean; dept: string; onEditStock: (r: Resource) => void; onLend: (r: Resource) => void; onClearFilters?: () => void }) {
   const t = useT();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set(["Pharmacy"]));
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -88,7 +88,7 @@ export function ResourceGrid({ items, loading, dept, onEditStock, onClearFilters
                   </button>
                 </td>
               </tr>,
-              ...(open ? rows : []).map((r) => <Row key={r.id} r={r} dept={dept} selected={selected.has(r.id)} onSelect={(on) => setSelected((s) => { const n = new Set(s); if (on) n.add(r.id); else n.delete(r.id); return n; })} onEditStock={onEditStock} />),
+              ...(open ? rows : []).map((r) => <Row key={r.id} r={r} dept={dept} selected={selected.has(r.id)} onSelect={(on) => setSelected((s) => { const n = new Set(s); if (on) n.add(r.id); else n.delete(r.id); return n; })} onEditStock={onEditStock} onLend={onLend} />),
             ];
           })}
         </tbody>
@@ -97,7 +97,8 @@ export function ResourceGrid({ items, loading, dept, onEditStock, onClearFilters
   );
 }
 
-function Row({ r, dept, selected, onSelect, onEditStock }: { r: Resource; dept: string; selected: boolean; onSelect: (on: boolean) => void; onEditStock: (r: Resource) => void }) {
+function Row({ r, dept, selected, onSelect, onEditStock, onLend }: { r: Resource; dept: string; selected: boolean; onSelect: (on: boolean) => void; onEditStock: (r: Resource) => void; onLend: (r: Resource) => void }) {
+  const giveBack = useReturnLoan();
   const t = useT();
   const share = useSetShared(dept);
   const update = useUpdateResource();
@@ -154,11 +155,15 @@ function Row({ r, dept, selected, onSelect, onEditStock }: { r: Resource; dept: 
                 if (k === "free")
                   update.mutate({ id: r.id, version: r.version, patch: { status: "available", sub: t("resources.sub.ready") } }, { onSuccess: () => toast.success(t("resources.toast.available", { name: r.name })) });
                 if (k === "share") toggle(!r.shared);
+                if (k === "lend") onLend(r);
+                if (k === "return" && r.loanId) giveBack.mutate(r.loanId);
               }}
             >
               {stock && <MenuItem id="stock" icon={NotePencilIcon}>{t("resources.actions.stock")}</MenuItem>}
               {!stock && r.status !== "available" && r.status !== "on-loan" && <MenuItem id="free" icon={NotePencilIcon}>{t("resources.actions.free")}</MenuItem>}
               {r.type === "equipment" && r.status !== "on-loan" && <MenuItem id="maintenance" icon={WrenchIcon}>{t("resources.actions.maintenance")}</MenuItem>}
+              {canLend(r) && <MenuItem id="lend" icon={HandArrowUpIcon}>{t("resources.actions.lend")}</MenuItem>}
+              {r.loanId && <MenuItem id="return" icon={HandArrowDownIcon}>{t("resources.actions.return")}</MenuItem>}
               {cannotShare ? (
                 <MenuItem id="share-unavailable" icon={ShareNetworkIcon} isDisabled>{t("resources.share.unavailableShort")}</MenuItem>
               ) : (
@@ -171,3 +176,7 @@ function Row({ r, dept, selected, onSelect, onEditStock }: { r: Resource; dept: 
     </tr>
   );
 }
+
+/** Units are lent when free; stock while some is left. */
+const canLend = (r: Resource) =>
+  r.type === "blood" || r.type === "pharmacy" ? (r.quantity ?? 0) > 0 : r.status === "available" || r.status === "ready";

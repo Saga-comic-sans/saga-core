@@ -23,5 +23,8 @@ export const useRequests = () => useQuery(requestsOptions());
 export const useRequestLog = (id: string) =>
   useQuery({ queryKey: workflowsKeys.log(id), queryFn: () => workflowsService.log(id), refetchInterval: 5_000 });
 
+export const useNetworkHospital = (id: string) =>
+  useQuery({ queryKey: [...workflowsKeys.hospitals, id], queryFn: () => workflowsService.hospital(id), refetchInterval: 15_000 });
+
 export const useNetworkHospitals = () =>
   useQuery({ queryKey: workflowsKeys.hospitals, queryFn: () => workflowsService.hospitals(), refetchInterval: 30_000 });

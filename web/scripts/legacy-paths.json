@@ -1,6 +1,4 @@
 [
-  "src/api/assistant.ts",
-  "src/api/util.ts",
   "src/components/assistant/message.tsx",
   "src/components/brand/loader.tsx",
   "src/components/brand/logo.tsx",
@@ -25,7 +23,6 @@
   "src/components/workflows/dialogs.tsx",
   "src/components/workflows/flow-nodes.tsx",
   "src/components/workflows/inspector.tsx",
-  "src/hooks/queries.ts",
   "src/hooks/use-now.ts",
   "src/i18n/ar.ts",
   "src/i18n/en.ts",
@@ -35,15 +32,6 @@
   "src/lib/departments.ts",
   "src/lib/format.ts",
   "src/lib/workflows.ts",
-  "src/mocks/assistant-engine.ts",
-  "src/mocks/db.ts",
-  "src/mocks/latency.ts",
-  "src/mocks/rng.ts",
-  "src/mocks/seed/insights.ts",
-  "src/mocks/seed/network.ts",
-  "src/mocks/seed/patients.ts",
-  "src/mocks/seed/resources.ts",
-  "src/mocks/seed/workflows.ts",
   "src/mocks/types.ts",
   "src/stores/ui.ts"
 ]

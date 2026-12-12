@@ -51,3 +51,17 @@ LISTEN outbox;
 
 -- name: TryOutboxRelayLock :one
 SELECT pg_try_advisory_lock(7340043);
+
+-- name: InsertOutboxSend :exec
+INSERT INTO outbox_sends (event_id, target, stream_seq) VALUES ($1, $2, $3)
+ON CONFLICT (event_id, target) DO UPDATE SET stream_seq = EXCLUDED.stream_seq;
+
+-- name: MarkSendsExpired :execrows
+INSERT INTO outbox_expired (event_id, peer, expired_at)
+SELECT s.event_id, sqlc.arg(peer)::text, sqlc.arg(at)::timestamptz FROM outbox_sends s
+WHERE s.stream_seq BETWEEN sqlc.arg(from_seq)::bigint AND sqlc.arg(to_seq)::bigint
+  AND s.target IN (sqlc.arg(peer)::text, 'all')
+ON CONFLICT (event_id, peer) DO NOTHING;
+
+-- name: CountExpiredFor :one
+SELECT count(*) FROM outbox_expired WHERE peer = $1;

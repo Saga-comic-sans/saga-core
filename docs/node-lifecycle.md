@@ -158,6 +158,17 @@ its record becomes `revoked`. Every PD then refuses the node's certificates in
 the TLS handshake (`mtls.WithRevocation` backed by the local PD state), so its
 Raft streams, admin calls and join attempts fail.
 
+## Re-admission after a node is destroyed
+
+`POST /members/{id}/revoke-intermediate` revokes only the node's current
+intermediate; the member stays approved. A PD that later joins under the same
+node id with a new, unrevoked intermediate is re-admitted: the leader removes
+it from the Raft configuration and adds it back as a learner (the member is
+never marked removed), so its empty log starts fresh; the re-admitted PD
+restarts its Raft instance once after applying its own re-addition, because
+etcd raft stops accepting proposals from a node that applied its own removal.
+The full recovery sequence is in [recovery.md](recovery.md).
+
 ## Decommission
 
 ```

@@ -120,6 +120,10 @@ func toResource(r resources.Resource) gen.Resource {
 		s := r.LoanedTo.String()
 		out.LoanedTo = &s
 	}
+	if r.LoanID != nil {
+		s := r.LoanID.String()
+		out.LoanId = &s
+	}
 	return out
 }
 

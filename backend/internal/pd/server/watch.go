@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"sort"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 
 	pdv1 "github.com/hikiuzrx/saga/gen/pd/v1"
 	"github.com/hikiuzrx/saga/internal/pd/api"
+	"github.com/hikiuzrx/saga/internal/pd/fsm"
 )
 
 const watchTick = time.Second
@@ -19,7 +21,7 @@ func (p *pdService) Watch(_ *pdv1.WatchRequest, stream pdv1.PDService_WatchServe
 	if err != nil {
 		return err
 	}
-	if from.service != "grpc" || from.node != p.s.cfg.NodeID {
+	if (from.service != "grpc" && from.service != "backup") || from.node != p.s.cfg.NodeID {
 		return status.Errorf(codes.PermissionDenied, "watch is served to the backend of %s only, not %s/%s", p.s.cfg.NodeID, from.node, from.service)
 	}
 	t := time.NewTicker(watchTick)
@@ -63,4 +65,32 @@ func (s *Server) Snapshot() *pdv1.WatchResponse {
 		out.Transfers = append(out.Transfers, &pdv1.Transfer{From: t.From, To: t.To, Index: t.Index})
 	}
 	return out
+}
+
+func (p *pdService) ReportBackup(ctx context.Context, req *pdv1.ReportBackupRequest) (*pdv1.ReportBackupResponse, error) {
+	from, err := caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if from.service != "backup" || from.node != req.GetOwner() {
+		return nil, status.Errorf(codes.PermissionDenied, "%s/%s may not report backups of %s", from.node, from.service, req.GetOwner())
+	}
+	n := p.s.Node()
+	if n == nil {
+		return nil, status.Error(codes.Unavailable, "pd is starting")
+	}
+	cmd, err := fsm.NewCommand(fsm.TypeBackupReport, fsm.BackupReport{
+		Owner: req.GetOwner(), Replicas: req.GetReplicas(), LatestBase: req.GetLatestBase(),
+		LatestBaseUnix: req.GetLatestBaseUnixMs(), SafeWAL: req.GetSafeWal(),
+	})
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	ctx, cancel := context.WithTimeout(ctx, api.RequestTimeout)
+	defer cancel()
+	res, err := n.Propose(ctx, cmd)
+	if err != nil {
+		return nil, api.ToStatus(err)
+	}
+	return &pdv1.ReportBackupResponse{Index: res.Index}, nil
 }

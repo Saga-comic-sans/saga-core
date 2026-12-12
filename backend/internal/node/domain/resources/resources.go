@@ -55,6 +55,7 @@ type Resource struct {
 	UpdatedAt    time.Time
 	Version      int
 	LoanedTo     *uuid.UUID
+	LoanID       *uuid.UUID // the open loan
 }
 
 func (r Resource) IsQuantity() bool { return r.Type == TypeBlood || r.Type == TypePharmacy }

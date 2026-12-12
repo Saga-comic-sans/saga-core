@@ -113,8 +113,11 @@ func main() {
 		logger.Error("jetstream", "err", err)
 		os.Exit(1)
 	}
+	natsio.MaxAge = cfg.StreamMaxAge
 	var background sync.WaitGroup
 	background.Go(func() { natsio.SetupUntilDone(ctx, js, cfg.NodeID, nil, logger) })
+	retention := &natsio.Retention{JS: js, Self: cfg.NodeID, MaxAge: cfg.StreamMaxAge, Mark: db.MarkSendsExpired, Logger: logger, Now: time.Now}
+	background.Go(func() { retention.Run(ctx, cfg.RetentionChk) })
 
 	clock := domain.SystemClock{}
 	hlcClock, err := outbox.SeedClock(ctx, pool, time.Now)
@@ -243,12 +246,13 @@ func main() {
 			code, status = http.StatusServiceUnavailable, "degraded"
 		}
 		json.Write(w, code, map[string]any{
-			"status":  status,
-			"node_id": cfg.NodeID,
-			"db":      dbStatus,
-			"nats":    natsStatus,
-			"outbox":  outboxStatus,
-			"cluster": watcher.State(),
+			"status":    status,
+			"node_id":   cfg.NodeID,
+			"db":        dbStatus,
+			"nats":      natsStatus,
+			"outbox":    outboxStatus,
+			"cluster":   watcher.State(),
+			"retention": retention.Status(),
 		})
 	})
 

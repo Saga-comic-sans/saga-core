@@ -21,4 +21,5 @@ export const workflowsService = {
   log: async (id: string) => (await client.GET("/requests/{id}/log", { params: { path: { id } } })).data!,
   fulfil: async (id: string) => (await client.POST("/requests/{id}/fulfil", { params: { path: { id } } })).data!,
   hospitals: async () => (await client.GET("/hospitals")).data!,
+  hospital: async (id: string) => (await client.GET("/hospitals/{id}", { params: { path: { id } } })).data!,
 };

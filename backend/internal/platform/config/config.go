@@ -23,6 +23,8 @@ type Node struct {
 	ClusterCache string
 	NATSUsers    string
 	Reconcile    time.Duration
+	StreamMaxAge time.Duration
+	RetentionChk time.Duration
 	DatabaseURL  string
 	NATSURL      string
 	TLSCertFile  string
@@ -93,6 +95,8 @@ func LoadNode() (Node, error) {
 	c.ClusterCache = r.String("CLUSTER_CACHE", "/var/lib/saga/cluster/members.json")
 	c.NATSUsers = r.String("NATS_USERS_FILE", "")
 	c.Reconcile = r.Duration("RECONCILE_INTERVAL", 15*time.Second)
+	c.StreamMaxAge = r.Duration("STREAM_MAX_AGE", 30*24*time.Hour)
+	c.RetentionChk = r.Duration("RETENTION_CHECK_INTERVAL", time.Minute)
 	peers := r.String("PEERS", "")
 	if err := r.Err(); err != nil {
 		return Node{}, fmt.Errorf("node config: %w", err)

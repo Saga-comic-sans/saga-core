@@ -1262,6 +1262,126 @@ func (x *WatchResponse) GetHasLeader() bool {
 	return false
 }
 
+type ReportBackupRequest struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Owner            string                 `protobuf:"bytes,1,opt,name=owner,proto3" json:"owner,omitempty"`
+	Replicas         []string               `protobuf:"bytes,2,rep,name=replicas,proto3" json:"replicas,omitempty"`
+	LatestBase       string                 `protobuf:"bytes,3,opt,name=latest_base,json=latestBase,proto3" json:"latest_base,omitempty"`
+	LatestBaseUnixMs int64                  `protobuf:"varint,4,opt,name=latest_base_unix_ms,json=latestBaseUnixMs,proto3" json:"latest_base_unix_ms,omitempty"`
+	SafeWal          map[string]string      `protobuf:"bytes,5,rep,name=safe_wal,json=safeWal,proto3" json:"safe_wal,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *ReportBackupRequest) Reset() {
+	*x = ReportBackupRequest{}
+	mi := &file_pd_v1_health_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportBackupRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportBackupRequest) ProtoMessage() {}
+
+func (x *ReportBackupRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pd_v1_health_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportBackupRequest.ProtoReflect.Descriptor instead.
+func (*ReportBackupRequest) Descriptor() ([]byte, []int) {
+	return file_pd_v1_health_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ReportBackupRequest) GetOwner() string {
+	if x != nil {
+		return x.Owner
+	}
+	return ""
+}
+
+func (x *ReportBackupRequest) GetReplicas() []string {
+	if x != nil {
+		return x.Replicas
+	}
+	return nil
+}
+
+func (x *ReportBackupRequest) GetLatestBase() string {
+	if x != nil {
+		return x.LatestBase
+	}
+	return ""
+}
+
+func (x *ReportBackupRequest) GetLatestBaseUnixMs() int64 {
+	if x != nil {
+		return x.LatestBaseUnixMs
+	}
+	return 0
+}
+
+func (x *ReportBackupRequest) GetSafeWal() map[string]string {
+	if x != nil {
+		return x.SafeWal
+	}
+	return nil
+}
+
+type ReportBackupResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Index         uint64                 `protobuf:"varint,1,opt,name=index,proto3" json:"index,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportBackupResponse) Reset() {
+	*x = ReportBackupResponse{}
+	mi := &file_pd_v1_health_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportBackupResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportBackupResponse) ProtoMessage() {}
+
+func (x *ReportBackupResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pd_v1_health_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportBackupResponse.ProtoReflect.Descriptor instead.
+func (*ReportBackupResponse) Descriptor() ([]byte, []int) {
+	return file_pd_v1_health_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *ReportBackupResponse) GetIndex() uint64 {
+	if x != nil {
+		return x.Index
+	}
+	return 0
+}
+
 var File_pd_v1_health_proto protoreflect.FileDescriptor
 
 const file_pd_v1_health_proto_rawDesc = "" +
@@ -1353,11 +1473,23 @@ const file_pd_v1_health_proto_rawDesc = "" +
 	"\ttransfers\x18\x03 \x03(\v2\x0f.pd.v1.TransferR\ttransfers\x12#\n" +
 	"\rapplied_index\x18\x04 \x01(\x04R\fappliedIndex\x12\x1d\n" +
 	"\n" +
-	"has_leader\x18\x05 \x01(\bR\thasLeader*_\n" +
+	"has_leader\x18\x05 \x01(\bR\thasLeader\"\x97\x02\n" +
+	"\x13ReportBackupRequest\x12\x14\n" +
+	"\x05owner\x18\x01 \x01(\tR\x05owner\x12\x1a\n" +
+	"\breplicas\x18\x02 \x03(\tR\breplicas\x12\x1f\n" +
+	"\vlatest_base\x18\x03 \x01(\tR\n" +
+	"latestBase\x12-\n" +
+	"\x13latest_base_unix_ms\x18\x04 \x01(\x03R\x10latestBaseUnixMs\x12B\n" +
+	"\bsafe_wal\x18\x05 \x03(\v2'.pd.v1.ReportBackupRequest.SafeWalEntryR\asafeWal\x1a:\n" +
+	"\fSafeWalEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\",\n" +
+	"\x14ReportBackupResponse\x12\x14\n" +
+	"\x05index\x18\x01 \x01(\x04R\x05index*_\n" +
 	"\vConsistency\x12\x1b\n" +
 	"\x17CONSISTENCY_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18CONSISTENCY_LINEARIZABLE\x10\x01\x12\x15\n" +
-	"\x11CONSISTENCY_LOCAL\x10\x022\xe0\x03\n" +
+	"\x11CONSISTENCY_LOCAL\x10\x022\xa9\x04\n" +
 	"\tPDService\x12/\n" +
 	"\x04Ping\x12\x12.pd.v1.PingRequest\x1a\x13.pd.v1.PingResponse\x12>\n" +
 	"\tSetConfig\x12\x17.pd.v1.SetConfigRequest\x1a\x18.pd.v1.SetConfigResponse\x12>\n" +
@@ -1366,7 +1498,8 @@ const file_pd_v1_health_proto_rawDesc = "" +
 	"\aMembers\x12\x15.pd.v1.MembersRequest\x1a\x16.pd.v1.MembersResponse\x12/\n" +
 	"\x04Join\x12\x12.pd.v1.JoinRequest\x1a\x13.pd.v1.JoinResponse\x12J\n" +
 	"\rUpdateProfile\x12\x1b.pd.v1.UpdateProfileRequest\x1a\x1c.pd.v1.UpdateProfileResponse\x124\n" +
-	"\x05Watch\x12\x13.pd.v1.WatchRequest\x1a\x14.pd.v1.WatchResponse0\x01Bv\n" +
+	"\x05Watch\x12\x13.pd.v1.WatchRequest\x1a\x14.pd.v1.WatchResponse0\x01\x12G\n" +
+	"\fReportBackup\x12\x1a.pd.v1.ReportBackupRequest\x1a\x1b.pd.v1.ReportBackupResponseBv\n" +
 	"\tcom.pd.v1B\vHealthProtoP\x01Z'github.com/hikiuzrx/saga/gen/pd/v1;pdv1\xa2\x02\x03PXX\xaa\x02\x05Pd.V1\xca\x02\x05Pd\\V1\xe2\x02\x11Pd\\V1\\GPBMetadata\xea\x02\x06Pd::V1b\x06proto3"
 
 var (
@@ -1382,7 +1515,7 @@ func file_pd_v1_health_proto_rawDescGZIP() []byte {
 }
 
 var file_pd_v1_health_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_pd_v1_health_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_pd_v1_health_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_pd_v1_health_proto_goTypes = []any{
 	(Consistency)(0),              // 0: pd.v1.Consistency
 	(*PingRequest)(nil),           // 1: pd.v1.PingRequest
@@ -1405,11 +1538,14 @@ var file_pd_v1_health_proto_goTypes = []any{
 	(*Revocation)(nil),            // 18: pd.v1.Revocation
 	(*Transfer)(nil),              // 19: pd.v1.Transfer
 	(*WatchResponse)(nil),         // 20: pd.v1.WatchResponse
-	nil,                           // 21: pd.v1.StatusResponse.PeersReachableEntry
+	(*ReportBackupRequest)(nil),   // 21: pd.v1.ReportBackupRequest
+	(*ReportBackupResponse)(nil),  // 22: pd.v1.ReportBackupResponse
+	nil,                           // 23: pd.v1.StatusResponse.PeersReachableEntry
+	nil,                           // 24: pd.v1.ReportBackupRequest.SafeWalEntry
 }
 var file_pd_v1_health_proto_depIdxs = []int32{
 	0,  // 0: pd.v1.GetConfigRequest.consistency:type_name -> pd.v1.Consistency
-	21, // 1: pd.v1.StatusResponse.peers_reachable:type_name -> pd.v1.StatusResponse.PeersReachableEntry
+	23, // 1: pd.v1.StatusResponse.peers_reachable:type_name -> pd.v1.StatusResponse.PeersReachableEntry
 	0,  // 2: pd.v1.MembersRequest.consistency:type_name -> pd.v1.Consistency
 	10, // 3: pd.v1.Member.profile:type_name -> pd.v1.Profile
 	10, // 4: pd.v1.JoinRequest.profile:type_name -> pd.v1.Profile
@@ -1419,27 +1555,30 @@ var file_pd_v1_health_proto_depIdxs = []int32{
 	11, // 8: pd.v1.WatchResponse.members:type_name -> pd.v1.Member
 	18, // 9: pd.v1.WatchResponse.revoked:type_name -> pd.v1.Revocation
 	19, // 10: pd.v1.WatchResponse.transfers:type_name -> pd.v1.Transfer
-	1,  // 11: pd.v1.PDService.Ping:input_type -> pd.v1.PingRequest
-	3,  // 12: pd.v1.PDService.SetConfig:input_type -> pd.v1.SetConfigRequest
-	5,  // 13: pd.v1.PDService.GetConfig:input_type -> pd.v1.GetConfigRequest
-	7,  // 14: pd.v1.PDService.Status:input_type -> pd.v1.StatusRequest
-	9,  // 15: pd.v1.PDService.Members:input_type -> pd.v1.MembersRequest
-	12, // 16: pd.v1.PDService.Join:input_type -> pd.v1.JoinRequest
-	14, // 17: pd.v1.PDService.UpdateProfile:input_type -> pd.v1.UpdateProfileRequest
-	17, // 18: pd.v1.PDService.Watch:input_type -> pd.v1.WatchRequest
-	2,  // 19: pd.v1.PDService.Ping:output_type -> pd.v1.PingResponse
-	4,  // 20: pd.v1.PDService.SetConfig:output_type -> pd.v1.SetConfigResponse
-	6,  // 21: pd.v1.PDService.GetConfig:output_type -> pd.v1.GetConfigResponse
-	8,  // 22: pd.v1.PDService.Status:output_type -> pd.v1.StatusResponse
-	16, // 23: pd.v1.PDService.Members:output_type -> pd.v1.MembersResponse
-	13, // 24: pd.v1.PDService.Join:output_type -> pd.v1.JoinResponse
-	15, // 25: pd.v1.PDService.UpdateProfile:output_type -> pd.v1.UpdateProfileResponse
-	20, // 26: pd.v1.PDService.Watch:output_type -> pd.v1.WatchResponse
-	19, // [19:27] is the sub-list for method output_type
-	11, // [11:19] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	24, // 11: pd.v1.ReportBackupRequest.safe_wal:type_name -> pd.v1.ReportBackupRequest.SafeWalEntry
+	1,  // 12: pd.v1.PDService.Ping:input_type -> pd.v1.PingRequest
+	3,  // 13: pd.v1.PDService.SetConfig:input_type -> pd.v1.SetConfigRequest
+	5,  // 14: pd.v1.PDService.GetConfig:input_type -> pd.v1.GetConfigRequest
+	7,  // 15: pd.v1.PDService.Status:input_type -> pd.v1.StatusRequest
+	9,  // 16: pd.v1.PDService.Members:input_type -> pd.v1.MembersRequest
+	12, // 17: pd.v1.PDService.Join:input_type -> pd.v1.JoinRequest
+	14, // 18: pd.v1.PDService.UpdateProfile:input_type -> pd.v1.UpdateProfileRequest
+	17, // 19: pd.v1.PDService.Watch:input_type -> pd.v1.WatchRequest
+	21, // 20: pd.v1.PDService.ReportBackup:input_type -> pd.v1.ReportBackupRequest
+	2,  // 21: pd.v1.PDService.Ping:output_type -> pd.v1.PingResponse
+	4,  // 22: pd.v1.PDService.SetConfig:output_type -> pd.v1.SetConfigResponse
+	6,  // 23: pd.v1.PDService.GetConfig:output_type -> pd.v1.GetConfigResponse
+	8,  // 24: pd.v1.PDService.Status:output_type -> pd.v1.StatusResponse
+	16, // 25: pd.v1.PDService.Members:output_type -> pd.v1.MembersResponse
+	13, // 26: pd.v1.PDService.Join:output_type -> pd.v1.JoinResponse
+	15, // 27: pd.v1.PDService.UpdateProfile:output_type -> pd.v1.UpdateProfileResponse
+	20, // 28: pd.v1.PDService.Watch:output_type -> pd.v1.WatchResponse
+	22, // 29: pd.v1.PDService.ReportBackup:output_type -> pd.v1.ReportBackupResponse
+	21, // [21:30] is the sub-list for method output_type
+	12, // [12:21] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_pd_v1_health_proto_init() }
@@ -1453,7 +1592,7 @@ func file_pd_v1_health_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pd_v1_health_proto_rawDesc), len(file_pd_v1_health_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   21,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

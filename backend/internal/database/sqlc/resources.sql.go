@@ -48,10 +48,10 @@ func (q *Queries) GetLoanForUpdate(ctx context.Context, id uuid.UUID) (Loan, err
 }
 
 const getResource = `-- name: GetResource :one
-SELECT r.id, r.department_id, r.code, r.name, r.sub, r.type, r."group", r.location, r.status, r.quantity, r.threshold, r.shared, r.occupant_id, r.lot, r.expires_on, r.version, r.created_at, r.updated_at, r.origin_peer_id, l.to_peer_id AS loaned_to
+SELECT r.id, r.department_id, r.code, r.name, r.sub, r.type, r."group", r.location, r.status, r.quantity, r.threshold, r.shared, r.occupant_id, r.lot, r.expires_on, r.version, r.created_at, r.updated_at, r.origin_peer_id, l.to_peer_id AS loaned_to, l.id AS loan_id
 FROM resources r
 LEFT JOIN LATERAL (
-    SELECT to_peer_id FROM loans WHERE resource_id = r.id AND returned_at IS NULL ORDER BY since DESC LIMIT 1
+    SELECT id, to_peer_id FROM loans WHERE resource_id = r.id AND returned_at IS NULL ORDER BY since DESC LIMIT 1
 ) l ON true
 WHERE r.id = $1
 `
@@ -77,6 +77,7 @@ type GetResourceRow struct {
 	UpdatedAt    time.Time
 	OriginPeerID pgtype.UUID
 	LoanedTo     uuid.UUID
+	LoanID       uuid.UUID
 }
 
 func (q *Queries) GetResource(ctx context.Context, id uuid.UUID) (GetResourceRow, error) {
@@ -103,6 +104,7 @@ func (q *Queries) GetResource(ctx context.Context, id uuid.UUID) (GetResourceRow
 		&i.UpdatedAt,
 		&i.OriginPeerID,
 		&i.LoanedTo,
+		&i.LoanID,
 	)
 	return i, err
 }
@@ -177,10 +179,10 @@ func (q *Queries) InsertResource(ctx context.Context, arg InsertResourceParams) 
 }
 
 const listDepartmentResources = `-- name: ListDepartmentResources :many
-SELECT r.id, r.department_id, r.code, r.name, r.sub, r.type, r."group", r.location, r.status, r.quantity, r.threshold, r.shared, r.occupant_id, r.lot, r.expires_on, r.version, r.created_at, r.updated_at, r.origin_peer_id, l.to_peer_id AS loaned_to
+SELECT r.id, r.department_id, r.code, r.name, r.sub, r.type, r."group", r.location, r.status, r.quantity, r.threshold, r.shared, r.occupant_id, r.lot, r.expires_on, r.version, r.created_at, r.updated_at, r.origin_peer_id, l.to_peer_id AS loaned_to, l.id AS loan_id
 FROM resources r
 LEFT JOIN LATERAL (
-    SELECT to_peer_id FROM loans WHERE resource_id = r.id AND returned_at IS NULL ORDER BY since DESC LIMIT 1
+    SELECT id, to_peer_id FROM loans WHERE resource_id = r.id AND returned_at IS NULL ORDER BY since DESC LIMIT 1
 ) l ON true
 WHERE r.department_id = $1
 ORDER BY r.type, r."group", r.code
@@ -208,6 +210,7 @@ type ListDepartmentResourcesRow struct {
 	UpdatedAt    time.Time
 	OriginPeerID pgtype.UUID
 	LoanedTo     uuid.UUID
+	LoanID       uuid.UUID
 }
 
 func (q *Queries) ListDepartmentResources(ctx context.Context, departmentID string) ([]ListDepartmentResourcesRow, error) {
@@ -240,6 +243,7 @@ func (q *Queries) ListDepartmentResources(ctx context.Context, departmentID stri
 			&i.UpdatedAt,
 			&i.OriginPeerID,
 			&i.LoanedTo,
+			&i.LoanID,
 		); err != nil {
 			return nil, err
 		}

@@ -15,6 +15,9 @@ const (
 	TypeUpdateProfile = "update_profile"
 	TypeRevoke        = "revoke"
 	TypeDecommission  = "decommission"
+	TypeBackupReport  = "backup_report"
+	TypeUpdateAddrs   = "update_addresses"
+	TypeRevokeCA      = "revoke_intermediate"
 )
 
 const (
@@ -24,7 +27,7 @@ const (
 )
 
 var Versions = map[string]int{
-	TypeSetConfig: 1, TypeRenewLease: 1, TypeUpdateProfile: 1, TypeRevoke: 1, TypeDecommission: 1,
+	TypeSetConfig: 1, TypeRenewLease: 1, TypeUpdateProfile: 1, TypeRevoke: 1, TypeDecommission: 1, TypeBackupReport: 1, TypeUpdateAddrs: 1, TypeRevokeCA: 1,
 }
 
 var (
@@ -63,6 +66,23 @@ type Revoke struct {
 type Decommission struct {
 	NodeID   string `json:"node_id"`
 	NewOwner string `json:"new_owner"`
+}
+
+type UpdateAddresses struct {
+	NodeID     string `json:"node_id"`
+	Addr       string `json:"addr"`
+	GRPCAddr   string `json:"grpc_addr"`
+	NATSURL    string `json:"nats_url"`
+	BackupAddr string `json:"backup_addr"`
+}
+
+type BackupReport struct {
+	Owner          string            `json:"owner"`
+	Replicas       []string          `json:"replicas"`
+	LatestBase     string            `json:"latest_base"`
+	LatestBaseUnix int64             `json:"latest_base_unix_ms"`
+	SafeWAL        map[string]string `json:"safe_wal"`
+	ReportedIndex  uint64            `json:"reported_index"`
 }
 
 type Profile struct {
@@ -120,7 +140,7 @@ func Validate(c Command) error {
 		if json.Unmarshal(c.Payload, &p) != nil || p.NodeID == "" {
 			return bad("update_profile needs a node")
 		}
-	case TypeRevoke:
+	case TypeRevoke, TypeRevokeCA:
 		var p Revoke
 		if json.Unmarshal(c.Payload, &p) != nil || p.NodeID == "" {
 			return bad("revoke needs a node")
@@ -129,6 +149,16 @@ func Validate(c Command) error {
 		var p Decommission
 		if json.Unmarshal(c.Payload, &p) != nil || p.NodeID == "" || p.NewOwner == "" || p.NewOwner == p.NodeID {
 			return bad("decommission needs a node and a different new owner")
+		}
+	case TypeBackupReport:
+		var p BackupReport
+		if json.Unmarshal(c.Payload, &p) != nil || p.Owner == "" {
+			return bad("backup_report needs an owner")
+		}
+	case TypeUpdateAddrs:
+		var p UpdateAddresses
+		if json.Unmarshal(c.Payload, &p) != nil || p.NodeID == "" || p.Addr == "" {
+			return bad("update_addresses needs a node and its pd address")
 		}
 	}
 	return nil
@@ -147,15 +177,16 @@ func NewSetConfig(key, value string) (Command, error) {
 }
 
 type state struct {
-	Applied   uint64            `json:"applied"`
-	Members   map[string]Member `json:"members"`
-	Config    map[string]string `json:"config"`
-	Revoked   map[string]string `json:"revoked"`
-	Transfers []Transfer        `json:"transfers"`
+	Applied   uint64                  `json:"applied"`
+	Members   map[string]Member       `json:"members"`
+	Config    map[string]string       `json:"config"`
+	Revoked   map[string]string       `json:"revoked"`
+	Transfers []Transfer              `json:"transfers"`
+	Backups   map[string]BackupReport `json:"backups"`
 }
 
 func newState() state {
-	return state{Members: map[string]Member{}, Config: map[string]string{}, Revoked: map[string]string{}}
+	return state{Members: map[string]Member{}, Config: map[string]string{}, Revoked: map[string]string{}, Backups: map[string]BackupReport{}}
 }
 
 type FSM struct {
@@ -225,6 +256,16 @@ func (f *FSM) Apply(index uint64, data []byte) (Result, error) {
 		if err := f.revoke(p.NodeID, StatusRevoked); err != nil {
 			return res, err
 		}
+	case TypeRevokeCA:
+		var p Revoke
+		_ = json.Unmarshal(c.Payload, &p)
+		m, ok := f.s.Members[p.NodeID]
+		if !ok {
+			return res, fmt.Errorf("%w %q", ErrUnknownMember, p.NodeID)
+		}
+		if m.CAFingerprint != "" {
+			f.s.Revoked[m.CAFingerprint] = p.NodeID
+		}
 	case TypeDecommission:
 		var p Decommission
 		_ = json.Unmarshal(c.Payload, &p)
@@ -232,6 +273,23 @@ func (f *FSM) Apply(index uint64, data []byte) (Result, error) {
 			return res, err
 		}
 		f.s.Transfers = append(f.s.Transfers, Transfer{From: p.NodeID, To: p.NewOwner, Index: index})
+	case TypeBackupReport:
+		var p BackupReport
+		_ = json.Unmarshal(c.Payload, &p)
+		if _, ok := f.s.Members[p.Owner]; !ok {
+			return res, fmt.Errorf("%w %q", ErrUnknownMember, p.Owner)
+		}
+		p.ReportedIndex = index
+		f.s.Backups[p.Owner] = p
+	case TypeUpdateAddrs:
+		var p UpdateAddresses
+		_ = json.Unmarshal(c.Payload, &p)
+		m, ok := f.s.Members[p.NodeID]
+		if !ok || m.Status != StatusApproved {
+			return res, fmt.Errorf("%w %q", ErrUnknownMember, p.NodeID)
+		}
+		m.Addr, m.GRPCAddr, m.NATSURL, m.BackupAddr = p.Addr, p.GRPCAddr, p.NATSURL, p.BackupAddr
+		f.s.Members[p.NodeID] = m
 	}
 	return res, nil
 }
@@ -360,6 +418,16 @@ func (f *FSM) RevokedList() map[string]string {
 	return out
 }
 
+func (f *FSM) Backups() map[string]BackupReport {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	out := make(map[string]BackupReport, len(f.s.Backups))
+	for k, v := range f.s.Backups {
+		out[k] = v
+	}
+	return out
+}
+
 func (f *FSM) Transfers() []Transfer {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
@@ -387,10 +455,22 @@ func (f *FSM) Restore(data []byte) error {
 		if s.Revoked == nil {
 			s.Revoked = map[string]string{}
 		}
+		if s.Backups == nil {
+			s.Backups = map[string]BackupReport{}
+		}
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.s = s
 	f.notify()
 	return nil
+}
+
+func (f *FSM) SetSoleVoter(node string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for k, m := range f.s.Members {
+		m.Voter = k == node
+		f.s.Members[k] = m
+	}
 }

@@ -3,9 +3,11 @@ import { CloudCheckIcon, HospitalIcon, ShareNetworkIcon } from "@phosphor-icons/
 import { LogoAnimation } from "@/components/brand/loader";
 import { Logo } from "@/components/brand/logo";
 import { useT } from "@/i18n";
+import { useNodeIdentity } from "../api/queries";
 
 export function AuthLayout({ children }: { children: ReactNode }) {
   const t = useT();
+  const { data: id } = useNodeIdentity();
   return (
     <main className="grid min-h-dvh grid-cols-1 bg-background lg:grid-cols-[1fr_minmax(480px,560px)]">
       <section className="dark relative hidden flex-col justify-between overflow-hidden bg-background p-12 text-foreground lg:flex" aria-label="SAGA">
@@ -22,7 +24,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
             <li className="flex items-center gap-3"><HospitalIcon size={18} className="shrink-0 text-primary" />{t("auth.f3")}</li>
           </ul>
         </div>
-        <span className="text-meta text-faint-foreground">node-03 · CHU Alger · DevFest 2026 build</span>
+        <span className="text-meta text-faint-foreground">{id?.node ? `${id.node} · ${id.hospital} · ` : ""}DevFest 2026 build</span>
       </section>
       <section className="flex items-center justify-center px-6 py-12">
         <div className="flex w-full max-w-sm flex-col gap-8">{children}</div>

@@ -151,6 +151,21 @@ trainer-sim: ## Generate the synthetic FL data (backend/internal/node/seed/fl/*.
 	$(TRAINER_RUN) 'python -m venv /tmp/venv && /tmp/venv/bin/pip install -q -r requirements.txt \
 		&& /tmp/venv/bin/python sim/generate.py && /tmp/venv/bin/python sim/simulate.py'
 
+## ---------------------------------------------------------------- recovery
+recover: ## Recover a destroyed node after revoke + re-admit: PD and backup only, restore, start the rest, e.g. NODE=node-b
+	@test -n "$(NODE)" || { echo "usage: make recover NODE=node-<h>"; exit 1; }
+	deploy/recovery/recover.sh $(NODE)
+
+drill-restore: ## DEV ONLY: write data, destroy a node, revoke, re-admit, recover and verify, e.g. NODE=node-b
+	deploy/recovery/drill-restore.sh $(or $(NODE),node-b)
+
+drill-decommission: ## Decommission a node and verify revocation, ownership transfer and RF, e.g. NODE=node-x1 NEW_OWNER=node-a
+	@test -n "$(NODE)" || { echo "usage: make drill-decommission NODE=<node> NEW_OWNER=<node>"; exit 1; }
+	deploy/recovery/drill-decommission.sh $(NODE) $(or $(NEW_OWNER),node-a)
+
+drill-pd-quorum: ## DEV ONLY: lose two PD voters for good and recover from the third, e.g. SURVIVOR=node-a
+	deploy/recovery/drill-pd-quorum.sh $(or $(SURVIVOR),node-a)
+
 ## ---------------------------------------------------------------- chaos
 check-h:
 	@case "$(H)" in a|b|c) ;; *) echo "usage: make $(MAKECMDGOALS) H=a|b|c"; exit 1;; esac

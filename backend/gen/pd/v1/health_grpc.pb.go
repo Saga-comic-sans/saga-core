@@ -27,6 +27,7 @@ const (
 	PDService_Join_FullMethodName          = "/pd.v1.PDService/Join"
 	PDService_UpdateProfile_FullMethodName = "/pd.v1.PDService/UpdateProfile"
 	PDService_Watch_FullMethodName         = "/pd.v1.PDService/Watch"
+	PDService_ReportBackup_FullMethodName  = "/pd.v1.PDService/ReportBackup"
 )
 
 // PDServiceClient is the client API for PDService service.
@@ -41,6 +42,7 @@ type PDServiceClient interface {
 	Join(ctx context.Context, in *JoinRequest, opts ...grpc.CallOption) (*JoinResponse, error)
 	UpdateProfile(ctx context.Context, in *UpdateProfileRequest, opts ...grpc.CallOption) (*UpdateProfileResponse, error)
 	Watch(ctx context.Context, in *WatchRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchResponse], error)
+	ReportBackup(ctx context.Context, in *ReportBackupRequest, opts ...grpc.CallOption) (*ReportBackupResponse, error)
 }
 
 type pDServiceClient struct {
@@ -140,6 +142,16 @@ func (c *pDServiceClient) Watch(ctx context.Context, in *WatchRequest, opts ...g
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type PDService_WatchClient = grpc.ServerStreamingClient[WatchResponse]
 
+func (c *pDServiceClient) ReportBackup(ctx context.Context, in *ReportBackupRequest, opts ...grpc.CallOption) (*ReportBackupResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportBackupResponse)
+	err := c.cc.Invoke(ctx, PDService_ReportBackup_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PDServiceServer is the server API for PDService service.
 // All implementations must embed UnimplementedPDServiceServer
 // for forward compatibility.
@@ -152,6 +164,7 @@ type PDServiceServer interface {
 	Join(context.Context, *JoinRequest) (*JoinResponse, error)
 	UpdateProfile(context.Context, *UpdateProfileRequest) (*UpdateProfileResponse, error)
 	Watch(*WatchRequest, grpc.ServerStreamingServer[WatchResponse]) error
+	ReportBackup(context.Context, *ReportBackupRequest) (*ReportBackupResponse, error)
 	mustEmbedUnimplementedPDServiceServer()
 }
 
@@ -185,6 +198,9 @@ func (UnimplementedPDServiceServer) UpdateProfile(context.Context, *UpdateProfil
 }
 func (UnimplementedPDServiceServer) Watch(*WatchRequest, grpc.ServerStreamingServer[WatchResponse]) error {
 	return status.Error(codes.Unimplemented, "method Watch not implemented")
+}
+func (UnimplementedPDServiceServer) ReportBackup(context.Context, *ReportBackupRequest) (*ReportBackupResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportBackup not implemented")
 }
 func (UnimplementedPDServiceServer) mustEmbedUnimplementedPDServiceServer() {}
 func (UnimplementedPDServiceServer) testEmbeddedByValue()                   {}
@@ -344,6 +360,24 @@ func _PDService_Watch_Handler(srv interface{}, stream grpc.ServerStream) error {
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type PDService_WatchServer = grpc.ServerStreamingServer[WatchResponse]
 
+func _PDService_ReportBackup_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportBackupRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PDServiceServer).ReportBackup(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PDService_ReportBackup_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PDServiceServer).ReportBackup(ctx, req.(*ReportBackupRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PDService_ServiceDesc is the grpc.ServiceDesc for PDService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -378,6 +412,10 @@ var PDService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateProfile",
 			Handler:    _PDService_UpdateProfile_Handler,
+		},
+		{
+			MethodName: "ReportBackup",
+			Handler:    _PDService_ReportBackup_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

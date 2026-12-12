@@ -8,6 +8,8 @@ import { patientsKeys } from "@/features/patients";
 import { resourcesKeys } from "@/features/resources";
 import { useServerEvents, type ServerEventKeys } from "@/shared/lib/use-server-events";
 import { workflowsKeys } from "@/features/workflows";
+import { useDepartments } from "@/features/auth";
+import { useDepartmentNames } from "@/shared/stores/departments-store";
 
 const LIVE_KEYS: ServerEventKeys = {
   notification: [notificationsKeys.all],
@@ -41,6 +43,11 @@ function useGoShortcuts() {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const { data: departments } = useDepartments();
+  const setDepartments = useDepartmentNames((s) => s.set);
+  useEffect(() => {
+    if (departments) setDepartments(departments);
+  }, [departments, setDepartments]);
   useGoShortcuts();
   useShortcutsKey();
   useServerEvents(LIVE_KEYS);

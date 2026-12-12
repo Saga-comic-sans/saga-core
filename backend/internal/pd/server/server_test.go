@@ -23,6 +23,7 @@ import (
 
 	pdv1 "github.com/hikiuzrx/saga/gen/pd/v1"
 	"github.com/hikiuzrx/saga/internal/pd/fsm"
+	"github.com/hikiuzrx/saga/internal/pd/raftnode"
 	"github.com/hikiuzrx/saga/internal/pd/server"
 	"github.com/hikiuzrx/saga/internal/pd/transport"
 	"github.com/hikiuzrx/saga/internal/platform/config"
@@ -30,15 +31,16 @@ import (
 )
 
 type pd struct {
-	t       *testing.T
-	id      string
-	addr    string
-	dataDir string
-	tls     transport.TLSFiles
-	seeds   []config.Seed
-	boot    bool
-	srv     *server.Server
-	cancel  context.CancelFunc
+	t          *testing.T
+	id         string
+	addr       string
+	dataDir    string
+	tls        transport.TLSFiles
+	seeds      []config.Seed
+	boot       bool
+	backupAddr string
+	srv        *server.Server
+	cancel     context.CancelFunc
 }
 
 type cluster struct {
@@ -75,7 +77,7 @@ func (p *pd) config() server.Config {
 	return server.Config{
 		NodeID: p.id, DataDir: p.dataDir, Addr: p.addr, AdvertiseAddr: p.addr, Bootstrap: p.boot, Seeds: p.seeds,
 		JoinTimeout: 3 * time.Second, Tick: 10 * time.Millisecond, HeartbeatTick: 1, ElectionTick: 10, SnapshotCount: 50,
-		LeaseInterval: 100 * time.Millisecond, LeaseTTL: 400 * time.Millisecond, TLS: p.tls,
+		LeaseInterval: 100 * time.Millisecond, LeaseTTL: 400 * time.Millisecond, TLS: p.tls, BackupAddr: p.backupAddr,
 		Profile: fsm.Profile{Name: "Hospital " + p.id, City: "Algiers", Lat: 36.75, Lng: 3.06},
 		Logger:  testLogger(p.id),
 	}
@@ -503,5 +505,189 @@ func TestWatchOwnBackendOnly(t *testing.T) {
 		if len(snap.GetRevoked()) == 1 && snap.GetRevoked()[0].GetNodeId() == "node-b" && snap.GetAppliedIndex() > first.GetAppliedIndex() {
 			return
 		}
+	}
+}
+
+func TestBackupIdentityAndSettings(t *testing.T) {
+	c := newCluster(t)
+	a := c.add("node-a", true).mustStart()
+	c.waitLeader()
+	client := func(node, svc string) pdv1.PDServiceClient {
+		inter := c.root.intermediate(t, node)
+		crt, key := inter.leaf(t, "spiffe://saga/"+node+"/"+svc, []string{svc + "." + node + ".saga"}, inter.cert)
+		cfg, err := mtls.ClientConfig(crt, key, c.root.rootFile(), transport.ServerName("node-a"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn, err := grpc.NewClient(a.addr, grpc.WithTransportCredentials(credentials.NewTLS(cfg)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.Close() })
+		return pdv1.NewPDServiceClient(conn)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	stream, err := client("node-a", "backup").Watch(ctx, &pdv1.WatchRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stream.Recv(); err != nil {
+		t.Fatalf("backup identity of node-a watching its pd: %v", err)
+	}
+	report := &pdv1.ReportBackupRequest{Owner: "node-a", Replicas: []string{"node-b"}, LatestBase: "base-x", SafeWal: map[string]string{"node-b": "000000010000000000000003"}}
+	if _, err := client("node-a", "grpc").ReportBackup(ctx, report); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("report from a grpc identity: %v", err)
+	}
+	if _, err := client("node-b", "backup").ReportBackup(ctx, report); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("report for node-a from node-b: %v", err)
+	}
+	if _, err := client("node-a", "backup").ReportBackup(ctx, report); err != nil {
+		t.Fatalf("report: %v", err)
+	}
+	if got := a.srv.FSM().Backups()["node-a"]; got.LatestBase != "base-x" || got.SafeWAL["node-b"] != "000000010000000000000003" {
+		t.Fatalf("recorded %+v", got)
+	}
+
+	put := func(key, body string) int {
+		cfg := c.root.adminTLS(t, "alice", "node-a")
+		hc := &http.Client{Transport: &http.Transport{TLSClientConfig: cfg}, Timeout: 10 * time.Second}
+		req, _ := http.NewRequest(http.MethodPut, "https://"+a.srv.AdminAddr()+"/config/"+key, strings.NewReader(body))
+		resp, err := hc.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := put("backup.default_rf", `{"value":"3"}`); code != http.StatusOK {
+		t.Fatalf("set backup.default_rf: %d", code)
+	}
+	if v, ok, _ := a.srv.FSM().Config("backup.default_rf"); !ok || v != "3" {
+		t.Fatalf("backup.default_rf = %q", v)
+	}
+	for key, body := range map[string]string{"backup.default_rf": `{"value":"0"}`, "raft.tick": `{"value":"1"}`, "backup.down_grace": `{"value":"soon"}`} {
+		if code := put(key, body); code != http.StatusBadRequest {
+			t.Fatalf("%s %s: %d, want 400", key, body, code)
+		}
+	}
+}
+
+func TestRestartUpdatesOwnAddresses(t *testing.T) {
+	c := newCluster(t)
+	a := c.add("node-a", true).mustStart()
+	c.waitLeader()
+	b := c.add("node-b", false, "node-a").mustStart()
+	eventually(t, "node-b member", func() bool { _, ok := a.member("node-b"); return ok })
+	b.stop()
+	b.backupAddr = "backup.node-b.saga:9443"
+	b.mustStart()
+	eventually(t, "node-b backup address recorded", func() bool {
+		m, _ := a.member("node-b")
+		return m.BackupAddr == "backup.node-b.saga:9443"
+	})
+}
+
+func TestReadmitWithNewIntermediate(t *testing.T) {
+	c := newCluster(t)
+	a, b, _ := c.threeVoters()
+	old, _ := a.member("node-b")
+	if code, body := c.adminPost(a, "/members/node-b/revoke-intermediate", ""); code != http.StatusOK {
+		t.Fatalf("revoke-intermediate: %d %s", code, body)
+	}
+	if who, ok := a.srv.FSM().Revoked(old.CAFingerprint); !ok || who != "node-b" {
+		t.Fatal("old intermediate not revoked")
+	}
+	if m, _ := a.member("node-b"); m.Status != fsm.StatusApproved {
+		t.Fatalf("member status %s, want approved (only the intermediate is revoked)", m.Status)
+	}
+	b.stop()
+	_ = os.RemoveAll(b.dataDir)
+	b.dataDir = t.TempDir()
+	b.tls = c.root.pdCert(t, "node-b")
+	b.seeds = []config.Seed{{NodeID: "node-a", Addr: a.addr}}
+	b.mustStart()
+	eventually(t, "node-b re-admitted with its new intermediate", func() bool {
+		m, _ := a.member("node-b")
+		return m.CAFingerprint != old.CAFingerprint && m.Status == fsm.StatusApproved && slices.Contains(c.learners(a), "node-b")
+	})
+	if code, body := c.adminPost(a, "/members/node-b/promote", ""); code != http.StatusOK {
+		t.Fatalf("promote back: %d %s", code, body)
+	}
+	eventually(t, "3 voters again", func() bool { return len(c.voters(a)) == 3 })
+	eventually(t, "node-b caught up", func() bool { return b.srv.Node().Applied() >= a.srv.Node().Applied()-1 })
+	time.Sleep(time.Second)
+	eventually(t, "re-admitted node-b keeps renewing its lease", func() bool {
+		m, _ := a.member("node-b")
+		return m.LeaseExpiresUnixMs > time.Now().Add(200*time.Millisecond).UnixMilli()
+	})
+}
+
+func TestQuorumLossRecovery(t *testing.T) {
+	c := newCluster(t)
+	a, b, cc := c.threeVoters()
+	r := c.add("node-r", false, "node-a").mustStart()
+	eventually(t, "node-r member", func() bool { _, ok := a.member("node-r"); return ok })
+	if code, body := c.adminPost(a, "/members/node-r/revoke", ""); code != http.StatusOK {
+		t.Fatalf("revoke: %d %s", code, body)
+	}
+	revokedFP := func() string { m, _ := a.member("node-r"); return m.CAFingerprint }()
+	r.stop()
+	before, _ := a.srv.FSM().Members()
+
+	for _, p := range []*pd{a, b, cc} {
+		p.stop()
+	}
+	for _, p := range []*pd{b, cc} {
+		_ = os.RemoveAll(p.dataDir)
+		p.dataDir = t.TempDir()
+	}
+	cfg := a.config()
+	rep, err := raftnode.ForceSoleVoter(context.Background(), raftnode.Config{
+		NodeID: a.id, DataDir: a.dataDir, TickInterval: cfg.Tick, HeartbeatTick: cfg.HeartbeatTick, ElectionTick: cfg.ElectionTick, Logger: cfg.Logger,
+	})
+	if err != nil || rep.OldVoters != 3 {
+		t.Fatalf("recover: %+v %v", rep, err)
+	}
+	a.boot = false
+	a.mustStart()
+	eventually(t, "node-a leads alone", func() bool { return a.isLeader() && slices.Equal(c.voters(a), []string{"node-a"}) })
+	after, _ := a.srv.FSM().Members()
+	if len(after) != len(before) {
+		t.Fatalf("members %d -> %d", len(before), len(after))
+	}
+	if who, ok := a.srv.FSM().Revoked(revokedFP); !ok || who != "node-r" {
+		t.Fatal("revocation list lost")
+	}
+	for _, p := range []*pd{b, cc} {
+		p.seeds = []config.Seed{{NodeID: "node-a", Addr: a.addr}}
+		p.mustStart()
+	}
+	eventually(t, "node-b and node-c rejoin as learners", func() bool { return len(c.learners(a)) >= 2 })
+	if code, body := c.adminPost(a, "/members/node-b/promote?with=node-c", ""); code != http.StatusOK {
+		t.Fatalf("promote: %d %s", code, body)
+	}
+	eventually(t, "3 voters again", func() bool { return len(c.voters(a)) == 3 })
+	set := func() error {
+		n := a.srv.Node()
+		cmd, _ := fsm.NewSetConfig("after-recovery", "1")
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, err := n.Propose(ctx, cmd)
+		return err
+	}
+	var err2 error
+	for i := 0; i < 5; i++ {
+		if err2 = set(); err2 == nil {
+			break
+		}
+	}
+	if err2 != nil {
+		for _, p := range []*pd{a, b, cc} {
+			st := p.srv.Node().Status()
+			t.Logf("%s role=%s leader=%x applied=%d commit=%d", p.id, st.Role, st.Leader, st.Applied, st.Commit)
+		}
+		t.Fatalf("write after recovery: %v", err2)
 	}
 }

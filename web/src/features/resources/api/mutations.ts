@@ -48,3 +48,29 @@ export function useCreateResource() {
     },
   });
 }
+
+export function useLendResource() {
+  const qc = useQueryClient();
+  const locale = useLocale((s) => s.locale);
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string; hospitalId: string; quantity: number; dueAt: string }) => resourcesService.lend(id, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: resourcesKeys.all });
+      toast.success(translate(locale, "resources.toast.lent"));
+    },
+    onError: fail(translate(locale, "resources.toast.updateFailed")),
+  });
+}
+
+export function useReturnLoan() {
+  const qc = useQueryClient();
+  const locale = useLocale((s) => s.locale);
+  return useMutation({
+    mutationFn: (loanId: string) => resourcesService.returnLoan(loanId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: resourcesKeys.all });
+      toast.success(translate(locale, "resources.toast.returned"));
+    },
+    onError: fail(translate(locale, "resources.toast.updateFailed")),
+  });
+}
