@@ -23,7 +23,7 @@ SAGA_IMAGES_SET=${SAGA_IMAGES:+1}
 SAGA_IMAGES=${SAGA_IMAGES:-saga}
 SAGA_TAG=${SAGA_TAG:-dev}
 HOSPITALS=${HOSPITALS:-"a b c"}
-SERVICES="node pd migrate backup web ngrok"
+SERVICES="node pd migrate backup web ngrok trainer"
 VPS_IP=${VPS_IP:-$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}')}
 
 usage() {
@@ -51,6 +51,7 @@ Pieces:
   vps.sh ship <h>                copy locally built images from hosp-a into hosp-<h>
   vps.sh push <h>                copy this checkout into hosp-<h>:/opt/saga
   vps.sh up <h> | down <h>       start or stop hosp-<h>'s stack (volumes kept)
+  vps.sh secret NAME             set NAME in every admitted hospital's settings, value read from stdin (keys stay out of history)
   vps.sh admin-door              hosp-a's PD admin API on the VPS's 127.0.0.1:7441 (reach it with ssh -L)
   vps.sh status                  health of every hospital and the relay
 
@@ -226,6 +227,8 @@ deploy() {
       printf '%s' "$GHCR_TOKEN" | in_h "$h" docker login ghcr.io -u "${GHCR_USER:?GHCR_USER}" --password-stdin >/dev/null
     fi
     compose "$h" pull --quiet
+    in_h "$h" docker pull -q "$SAGA_IMAGES/trainer:$tag" >/dev/null 2>&1 \
+      || say "hosp-$h: no trainer image for $tag in the registry; federated learning stays off there"
     if [[ -z "$(certs_missing "$h")" ]]; then
       up "$h"
       wait_healthy "$h"
@@ -251,6 +254,7 @@ build() {
     docker build -t $SAGA_IMAGES/migrate:$SAGA_TAG -f backend/docker/migrate.Dockerfile backend && \
     docker build -t $SAGA_IMAGES/backup:$SAGA_TAG -f backend/docker/backup.Dockerfile backend && \
     docker build -t $SAGA_IMAGES/web:$SAGA_TAG -f deploy/docker/web.Dockerfile web && \
+    docker build -t $SAGA_IMAGES/trainer:$SAGA_TAG trainer && \
     docker build -t $SAGA_IMAGES/ngrok:$SAGA_TAG deploy/vps/relay"
 }
 
@@ -385,6 +389,19 @@ up() {
   compose "$1" up -d --force-recreate --no-deps uplink
 }
 
+secret() {
+  local key=${1:?usage: vps.sh secret NAME (value on stdin)} value h
+  [[ "$key" =~ ^[A-Z_][A-Z0-9_]*$ ]] || die "secret name must be an upper-case variable name"
+  IFS= read -r value || true
+  [[ -n "$value" ]] || die "no value on stdin"
+  [[ "$value" != *"'"* && "$value" != *"|"* ]] || die "the value may not contain ' or |"
+  for h in a b c d; do
+    exists "hosp-$h" && has_env "$h" || continue
+    set_env "$h" "$key" "$value"
+    say "hosp-$h: $key set (restart with 'vps.sh up $h' or the next deploy)"
+  done
+}
+
 admin_door() {
   proxy hosp-a admin 127.0.0.1:7441 127.0.0.1:7443
   echo "on the laptop: ssh -N -L 7441:127.0.0.1:7441 saga@$VPS_IP, then https://127.0.0.1:7441 with the admin cert"
@@ -418,6 +435,7 @@ case "$cmd" in
   install) install_bundle "${1:-}" "${2:-}" ;;
   up) up "${1:-}" ;;
   down) compose "${1:-}" down ;;
+  secret) secret "${1:-}" ;;
   admin-door) admin_door ;;
   status) status ;;
   *) usage; exit 1 ;;

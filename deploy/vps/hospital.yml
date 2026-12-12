@@ -6,6 +6,35 @@ x-certs: &certs
   network_mode: none
   restart: "no"
 
+x-docker-proxy-env: &docker-proxy-env
+  CONTAINERS: 1
+  POST: 1
+  PING: 1
+  ALLOW_RESTARTS: 0
+  ALLOW_START: 0
+  ALLOW_STOP: 0
+  AUTH: 0
+  BUILD: 0
+  COMMIT: 0
+  CONFIGS: 0
+  DISTRIBUTION: 0
+  EVENTS: 0
+  EXEC: 0
+  GRPC: 0
+  IMAGES: 0
+  INFO: 0
+  NETWORKS: 0
+  NODES: 0
+  PLUGINS: 0
+  SECRETS: 0
+  SERVICES: 0
+  SESSION: 0
+  SWARM: 0
+  SYSTEM: 0
+  TASKS: 0
+  VERSION: 0
+  VOLUMES: 0
+
 configs:
   ngrok:
     content: |
@@ -141,6 +170,19 @@ services:
     networks:
       hospital: { aliases: ["pd.${NODE_ID}.saga"] }
 
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:v0.4.2
+    container_name: docker-proxy
+    environment: *docker-proxy-env
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:2375/_ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    networks: [hospital]
+
   node:
     image: ${SAGA_IMAGES:-saga}/node:${SAGA_TAG:-dev}
     pull_policy: missing
@@ -157,18 +199,31 @@ services:
       FILES_DIR: /data/files
       SAGA_DEMO: "${SAGA_DEMO:-1}"
       DEV_ENDPOINTS: "${DEV_ENDPOINTS:-false}"
-      SESSION_TTL: 12h
+      SESSION_TTL: "${SESSION_TTL:-12h}"
+      STREAM_MAX_AGE: "${STREAM_MAX_AGE:-720h}"
+      RETENTION_CHECK_INTERVAL: "${RETENTION_CHECK_INTERVAL:-1m}"
+      SURVEILLANCE_INTERVAL: "${SURVEILLANCE_INTERVAL:-15m}"
+      GRID_API_KEY: "${GRID_API_KEY:-}"
+      GRID_BASE_URL: "${GRID_BASE_URL:-https://app.ai-grid.io/v1}"
+      GRID_MODEL: "${GRID_MODEL:-Qwen/Qwen3.8-27B}"
+      ASSISTANT_TIMEOUT: "${ASSISTANT_TIMEOUT:-90s}"
+      FL_DOCKER_HOST: tcp://docker-proxy:2375
+      FL_TRAINER_IMAGE: "${SAGA_IMAGES:-saga}/trainer:${SAGA_TAG:-dev}"
+      FL_JOBS_VOLUME: saga-fl-jobs
+      FL_JOBS_DIR: /data/fl
+      FL_TRAINER_TIMEOUT: "${FL_TRAINER_TIMEOUT:-5m}"
     healthcheck:
       test: ["CMD", "/node", "healthcheck"]
       interval: 5s
       timeout: 3s
       retries: 20
-    volumes: [files:/data/files, certs:/certs:ro, nats-users:/nats-users, cluster:/var/lib/saga/cluster]
+    volumes: [files:/data/files, certs:/certs:ro, nats-users:/nats-users, cluster:/var/lib/saga/cluster, fl-jobs:/data/fl]
     depends_on:
       postgres: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
       certs: { condition: service_completed_successfully }
       nats: { condition: service_healthy }
+      docker-proxy: { condition: service_healthy }
     ports: ["127.0.0.1:8080:8080"]
     restart: unless-stopped
     networks:
@@ -239,6 +294,7 @@ volumes:
   certs-pd:
   certs-backup:
   cluster:
+  fl-jobs: { name: saga-fl-jobs }
 
 networks:
   hospital:
