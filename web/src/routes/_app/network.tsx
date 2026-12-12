@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Button as AriaButton } from "react-aria-components";
-import { CloudCheckIcon, FlowArrowIcon, HospitalIcon, WarningIcon } from "@phosphor-icons/react";
+import { BrainIcon, CloudCheckIcon, FlowArrowIcon, HospitalIcon, WarningIcon } from "@phosphor-icons/react";
 import { PageHeader, PageTitle } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/badges";
-import { SearchField } from "@/components/ui/fields";
+import { SearchField, Select } from "@/components/ui/fields";
 import { SegmentedControl } from "@/components/ui/tabs";
 import { ErrorState, Skeleton } from "@/components/ui/feedback";
 import { PageLoader } from "@/components/brand/loader";
@@ -16,6 +16,7 @@ import { useT } from "@/i18n";
 import { useOutbreakNodes } from "@/features/surveillance";
 import { useNodeIdentity } from "@/features/health";
 import { HospitalDrawer, useWorkflows } from "@/features/workflows";
+import { trainingLayer, useFederatedSession, useFederatedSessions } from "@/features/federated";
 import type { Hospital } from "@/mocks/types";
 
 export const Route = createFileRoute("/_app/network")({
@@ -42,6 +43,17 @@ function NetworkPage() {
   const sendable = wfs.find((w) => w.status === "active" && w.scope !== "internal");
   const { data: hospitals, isLoading, isError, refetch } = useHospitals();
   const { data: outbreakNodes } = useOutbreakNodes();
+  // Federated training layer: the running training (or the one picked), drawn over the same links.
+  const { data: trainings = [] } = useFederatedSessions();
+  const [trainingId, setTrainingId] = useState<string | null>(null);
+  const shownTraining = trainingId ?? trainings.find((s) => s.status === "training")?.id ?? null;
+  const { data: trainingDetail } = useFederatedSession(shownTraining ?? "");
+  const training = shownTraining && trainingDetail ? trainingLayer(trainingDetail) : undefined;
+  const trainingLabels = training && {
+    coordinator: t("federated.map.coordinator"),
+    sent: `${t("federated.map.label", { round: training.round, rounds: training.rounds })} ✓`,
+    waiting: t("federated.map.label", { round: training.round, rounds: training.rounds }),
+  };
   const alertLabel = t("surveillance.map.alert");
   const [selected, setSelected] = useState(h ?? "oran");
   const [q, setQ] = useState("");
@@ -65,7 +77,25 @@ function NetworkPage() {
       <div className="relative h-[calc(100dvh-130px)] min-h-[600px] overflow-hidden rounded-card border border-border">
         {isLoading && <div className="absolute inset-0 z-20 bg-muted"><PageLoader label="Connecting to the network" /></div>}
         {hospitals && (
-          <NetworkMap hospitals={hospitals} selected={selected} onSelect={setSelected} alertNodes={outbreakNodes} alertLabel={alertLabel}>
+          <NetworkMap hospitals={hospitals} selected={selected} onSelect={setSelected} alertNodes={outbreakNodes} alertLabel={alertLabel} training={training} trainingLabels={trainingLabels}>
+            {trainings.length > 0 && (
+              <section aria-label={t("federated.map.title")} className="glass-strong absolute bottom-20 right-4 z-10 flex w-[280px] flex-col gap-2.5 rounded-card p-3.5">
+                <span className="flex items-center gap-2 text-body-strong"><BrainIcon size={16} />{t("federated.map.title")}</span>
+                <Select
+                  aria-label={t("federated.map.pick")}
+                  selectedKey={shownTraining}
+                  onSelectionChange={(k) => setTrainingId(String(k))}
+                  placeholder={t("federated.map.none")}
+                  options={trainings.map((s) => ({ id: s.id, label: `${s.title} · ${t("federated.sessions.round", { round: s.currentRound, rounds: s.rounds })}` }))}
+                />
+                {training && (
+                  <div className="flex flex-col gap-1 text-meta text-muted-foreground">
+                    <span className="flex items-center gap-2"><span className="h-0.5 w-5 bg-primary" />{t("federated.map.sent")}</span>
+                    <span className="flex items-center gap-2"><span className="h-0 w-5 border-t-2 border-dashed border-primary" />{t("federated.map.waiting")}</span>
+                  </div>
+                )}
+              </section>
+            )}
             <aside className="glass-strong glass-specular absolute left-4 top-4 z-10 flex max-h-[42%] w-[calc(100%-32px)] flex-col sm:w-[344px] lg:max-h-[calc(100%-32px)] gap-3 rounded-card p-3 animate-fade-up" aria-label="Hospitals in network">
               <div className="flex items-center justify-between px-1 pt-1">
                 <span className="flex items-center gap-2 text-section">Hospitals in network <Chip tone="neutral">{hospitals.length}</Chip></span>

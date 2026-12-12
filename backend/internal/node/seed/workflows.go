@@ -76,7 +76,7 @@ var starters = []starter{
 			{ID: "note", Label: "Handover summary", Type: "text"},
 		}},
 	{"WF-020", "Federated training: critical risk", "low", "critical_risk", "model",
-		"Train the critical-risk model with other hospitals without sharing patient data: each hospital trains on its own "+
+		"Train the critical-risk model with other hospitals without sharing patient data: each hospital trains on its own " +
 			"rows and sends only model parameters. Accept only if your hospital can spare a few minutes of CPU.",
 		"active", "Dr. Yacine Haddad", []string{"Attending physician", "Head of department"}, 5, 2, false, []field{
 			{ID: "model_kind", Label: "Model", Type: "select", Required: true, Options: []string{"mlp", "random_forest"}},

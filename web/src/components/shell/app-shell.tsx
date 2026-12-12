@@ -8,6 +8,7 @@ import { patientsKeys } from "@/features/patients";
 import { resourcesKeys } from "@/features/resources";
 import { useServerEvents, type ServerEventKeys } from "@/shared/lib/use-server-events";
 import { workflowsKeys } from "@/features/workflows";
+import { federatedKeys } from "@/features/federated";
 import { useDepartments } from "@/features/auth";
 import { useDepartmentNames } from "@/shared/stores/departments-store";
 
@@ -15,10 +16,11 @@ const LIVE_KEYS: ServerEventKeys = {
   notification: [notificationsKeys.all],
   resource: [resourcesKeys.all],
   patient: [patientsKeys.all, patientsKeys.records],
-  request: [workflowsKeys.requests, workflowsKeys.all],
+  // A training is a workflow run: its node events (fl.* applied, run changes) arrive as "request".
+  request: [workflowsKeys.requests, workflowsKeys.all, federatedKeys.all],
 };
 
-const GO: Record<string, string> = { p: "/patients", r: "/resources", a: "/analytics", n: "/network", o: "/surveillance", w: "/workflows", i: "/assistant", s: "/settings" };
+const GO: Record<string, string> = { p: "/patients", r: "/resources", a: "/analytics", n: "/network", o: "/surveillance", w: "/workflows", f: "/federated", i: "/assistant", s: "/settings" };
 
 function useGoShortcuts() {
   const navigate = useNavigate();

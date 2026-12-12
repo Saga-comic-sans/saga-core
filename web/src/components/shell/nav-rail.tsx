@@ -13,8 +13,7 @@ import {
   SunIcon,
   UsersIcon,
   VirusIcon,
-  type Icon,
-} from "@phosphor-icons/react";
+  type Icon, BrainIcon } from "@phosphor-icons/react";
 import { LogoMark } from "@/components/brand/logo";
 import { Avatar } from "@/components/ui/avatar";
 import { Tooltip } from "@/components/ui/overlays";
@@ -26,13 +25,14 @@ import { useTheme } from "@/stores/ui";
 import { cx } from "@/lib/cx";
 import { useT, type MessageKey } from "@/i18n";
 
-const NAV: { to: "/patients" | "/resources" | "/analytics" | "/network" | "/surveillance" | "/workflows" | "/assistant"; label: MessageKey; icon: Icon; key: string }[] = [
+const NAV: { to: "/patients" | "/resources" | "/analytics" | "/network" | "/surveillance" | "/workflows" | "/federated" | "/assistant"; label: MessageKey; icon: Icon; key: string }[] = [
   { to: "/patients", label: "nav.patients", icon: UsersIcon, key: "P" },
   { to: "/resources", label: "nav.resources", icon: FirstAidKitIcon, key: "R" },
   { to: "/analytics", label: "nav.analytics", icon: ChartLineUpIcon, key: "A" },
   { to: "/network", label: "nav.network", icon: MapTrifoldIcon, key: "N" },
   { to: "/surveillance", label: "nav.surveillance", icon: VirusIcon, key: "O" },
   { to: "/workflows", label: "nav.workflows", icon: FlowArrowIcon, key: "W" },
+  { to: "/federated", label: "nav.federated", icon: BrainIcon, key: "F" },
   { to: "/assistant", label: "nav.assistant", icon: ChatCircleDotsIcon, key: "I" },
 ];
 

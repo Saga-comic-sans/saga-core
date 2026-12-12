@@ -31,6 +31,7 @@ export const federatedSessionOptions = (id: string) =>
   queryOptions({
     queryKey: federatedKeys.detail(id),
     queryFn: () => federatedService.session(id),
+    enabled: !!id,
     select: toSessionDetail,
     refetchInterval: (query) => {
       const wire = query.state.data;
