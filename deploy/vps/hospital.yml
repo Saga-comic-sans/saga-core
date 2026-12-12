@@ -212,7 +212,7 @@ services:
     container_name: web
     environment: { NODE_UPSTREAM: "node:8080" }
     depends_on: { node: { condition: service_healthy } }
-    ports: ["127.0.0.1:3000:3000"]
+    ports: ["127.0.0.1:3000:3080"]
     restart: unless-stopped
     networks: [hospital]
 

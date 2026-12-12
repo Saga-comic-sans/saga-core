@@ -9,14 +9,21 @@ RUN pnpm build
 
 FROM nginxinc/nginx-unprivileged:1.28-alpine AS run
 COPY <<'CONF' /etc/nginx/templates/default.conf.template
+# 3080 is a hospital's plain-HTTP local door: the backend leaves its session cookie non-Secure only there.
+map $server_port $forwarded_proto {
+    3080    http;
+    default "";
+}
 server {
     listen 3000;
+    listen 3080;
     root /usr/share/nginx/html;
     location /assets/ { expires 1y; add_header Cache-Control "public, immutable"; }
     # nginx's mime.types has no .mjs: served as octet-stream, the MapLibre worker refuses to start.
     location ~* \.mjs$ { types { text/javascript mjs; } expires 1y; add_header Cache-Control "public, immutable"; }
     location /api/ {
         proxy_pass http://${NODE_UPSTREAM};
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
         proxy_set_header Host $host;
         proxy_set_header X-Request-Id $request_id;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -24,6 +31,7 @@ server {
     }
     location = /api/v1/events {
         proxy_pass http://${NODE_UPSTREAM};
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
         proxy_set_header Host $host;
         proxy_http_version 1.1;
         proxy_set_header Connection "";
@@ -36,5 +44,5 @@ server {
 CONF
 ENV NGINX_ENVSUBST_FILTER=^NODE_UPSTREAM$
 COPY --from=build /app/dist /usr/share/nginx/html
-EXPOSE 3000
+EXPOSE 3000 3080
 HEALTHCHECK --interval=5s --timeout=3s --retries=10 CMD wget -qO /dev/null http://127.0.0.1:3000/ || exit 1
