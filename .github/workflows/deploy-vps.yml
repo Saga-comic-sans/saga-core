@@ -32,6 +32,7 @@ jobs:
           - { name: backup, context: backend, file: backend/docker/backup.Dockerfile }
           - { name: web, context: web, file: deploy/docker/web.Dockerfile }
           - { name: ngrok, context: deploy/vps/relay, file: deploy/vps/relay/Dockerfile }
+          - { name: trainer, context: trainer, file: trainer/Dockerfile }
     steps:
       - uses: actions/checkout@v4
       - id: repo
