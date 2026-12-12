@@ -4,12 +4,14 @@ import type { QueryClient } from "@tanstack/react-query";
 import { WarningOctagonIcon } from "@phosphor-icons/react";
 import { LogoMark } from "@/components/brand/logo";
 import { SplashScreen } from "@/components/brand/loader";
+import { useNodeIdentity } from "@/features/health";
 import { Toaster } from "@/components/ui/feedback";
 import { Button } from "@/components/ui/button";
 
 const BOOT_KEY = "saga.booted";
 
 function Root() {
+  const { node } = useNodeIdentity();
   const [booting, setBooting] = useState(() => {
     try {
       return sessionStorage.getItem(BOOT_KEY) !== "1";
@@ -30,20 +32,21 @@ function Root() {
   }, [booting]);
   return (
     <>
-      {booting ? <SplashScreen /> : <Outlet />}
+      {booting ? <SplashScreen node={node} /> : <Outlet />}
       <Toaster />
     </>
   );
 }
 
 function NotFound() {
+  const { node } = useNodeIdentity();
   return (
     <main className="grid min-h-dvh place-items-center bg-background px-6">
       <div className="flex max-w-sm flex-col items-center gap-5 text-center animate-fade-up">
         <LogoMark size={40} className="text-foreground" />
         <div className="flex flex-col gap-2">
           <span className="text-label text-faint-foreground">404 · not found</span>
-          <h1 className="text-page-title">This page is not on node-03</h1>
+          <h1 className="text-page-title">This page is not on {node}</h1>
           <p className="text-body text-muted-foreground">The link may be old, or the page lives on another hospital's node.</p>
         </div>
         <div className="flex gap-2">

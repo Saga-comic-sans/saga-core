@@ -1377,6 +1377,16 @@ export interface components {
             /** @example ok */
             status: string;
             outbox?: components["schemas"]["OutboxHealth"];
+            /**
+             * @description This node's id; shown before sign-in.
+             * @example node-a
+             */
+            node?: string;
+            /**
+             * @description This node's hospital name; shown before sign-in.
+             * @example CHU Alger
+             */
+            hospital?: string;
         };
         /** @description Backlog of events not yet published to other nodes. Field names follow issue */
         OutboxHealth: {
@@ -1904,6 +1914,11 @@ export interface components {
              * @description Hospital id of the borrower.
              */
             loanedTo?: string;
+            /**
+             * Format: uuid
+             * @description The open loan, to return it.
+             */
+            loanId?: string;
             version: components["schemas"]["Version"];
         };
         ResourceSummary: {

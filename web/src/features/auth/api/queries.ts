@@ -17,6 +17,10 @@ export const departmentsQueryOptions = () =>
 
 export const useDepartments = () => useQuery(departmentsQueryOptions());
 
+/** This node's id and hospital name, public: shown on the sign-in page. */
+export const useNodeIdentity = () =>
+  useQuery({ queryKey: ["health"], queryFn: authService.identity, staleTime: Infinity, select: (h) => ({ node: h.node, hospital: h.hospital }) });
+
 export const useDemoSecondFactorCode = (enabled: boolean) =>
   useQuery({
     queryKey: authKeys.demoSecondFactor,

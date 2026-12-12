@@ -2562,6 +2562,14 @@ components:
           example: ok
         outbox:
           $ref: '#/components/schemas/OutboxHealth'
+        node:
+          type: string
+          example: node-a
+          description: This node's id; shown before sign-in.
+        hospital:
+          type: string
+          example: CHU Alger
+          description: This node's hospital name; shown before sign-in.
       required:
       - status
     OutboxHealth:
@@ -3763,6 +3771,10 @@ components:
           type: string
           format: uuid
           description: Hospital id of the borrower.
+        loanId:
+          type: string
+          format: uuid
+          description: The open loan, to return it.
         version:
           $ref: '#/components/schemas/Version'
       required:

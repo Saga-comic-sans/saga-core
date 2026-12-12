@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Button as AriaButton } from "react-aria-components";
-import { toast } from "sonner";
 import { CloudCheckIcon, FlowArrowIcon, HospitalIcon, WarningIcon } from "@phosphor-icons/react";
 import { PageHeader, PageTitle } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
@@ -15,6 +14,8 @@ import { useHospitals } from "@/hooks/queries";
 import { cx } from "@/lib/cx";
 import { useT } from "@/i18n";
 import { useOutbreakNodes } from "@/features/surveillance";
+import { useNodeIdentity } from "@/features/health";
+import { HospitalDrawer, useWorkflows } from "@/features/workflows";
 import type { Hospital } from "@/mocks/types";
 
 export const Route = createFileRoute("/_app/network")({
@@ -34,6 +35,11 @@ function NetworkPage() {
   const { h } = Route.useSearch();
   const navigate = useNavigate();
   const t = useT();
+  const { node } = useNodeIdentity();
+  const [details, setDetails] = useState<string | null>(null);
+  // "Send request" launches the first active workflow that asks other hospitals.
+  const { data: wfs = [] } = useWorkflows();
+  const sendable = wfs.find((w) => w.status === "active" && w.scope !== "internal");
   const { data: hospitals, isLoading, isError, refetch } = useHospitals();
   const { data: outbreakNodes } = useOutbreakNodes();
   const alertLabel = t("surveillance.map.alert");
@@ -92,7 +98,7 @@ function NetworkPage() {
                 ))}
               </ul>
               <p className="flex gap-2 px-1.5 pb-1 text-meta text-muted-foreground">
-                <CloudCheckIcon size={16} className="shrink-0 text-primary" /> Local-first: records stay on node-03 and sync with the network when links are up.
+                <CloudCheckIcon size={16} className="shrink-0 text-primary" /> Local-first: records stay on {node} and sync with the network when links are up.
               </p>
             </aside>
 
@@ -113,9 +119,9 @@ function NetworkPage() {
                 </div>
                 <span className="text-meta text-muted-foreground">Shares {sel.sharedResources} resources · {sel.sharedWorkflows} workflows with you</span>
                 <div className="grid grid-cols-2 gap-2">
-                  <Button size="sm" onPress={() => toast(`${sel.name}`, { description: `${sel.departments} departments · ${sel.beds.total} beds · ${sel.wilaya}` })}>Hospital details</Button>
-                  <Button size="sm" variant="primary" icon={FlowArrowIcon} onPress={() => navigate({ to: "/workflows", search: { run: "wf-014", to: sel.id } })}>
-                    {sel.status === "offline" ? "Queue request" : "Send request"}
+                  <Button size="sm" onPress={() => setDetails(sel.id)}>Hospital details</Button>
+                  <Button size="sm" variant="primary" icon={FlowArrowIcon} isDisabled={!sendable} onPress={() => sendable && navigate({ to: "/workflows", search: { run: sendable.id, to: sel.id } })}>
+                    {!sendable ? "No workflow to send" : sel.status === "offline" ? "Queue request" : "Send request"}
                   </Button>
                 </div>
               </section>
@@ -132,6 +138,7 @@ function NetworkPage() {
         )}
         {isLoading && <Skeleton className="absolute left-4 top-4 h-[520px] w-[344px] rounded-card" />}
       </div>
+      {details && <HospitalDrawer id={details} onClose={() => setDetails(null)} />}
     </>
   );
 }

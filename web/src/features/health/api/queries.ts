@@ -11,3 +11,9 @@ export const healthOptions = () =>
   });
 
 export const useHealth = () => useQuery(healthOptions());
+
+/** This node's id and hospital name ("this node" until known). */
+export const useNodeIdentity = () => {
+  const { data } = useQuery({ ...healthOptions(), staleTime: Infinity });
+  return { node: data?.node ?? "this node", hospital: data?.hospital ?? "" };
+};

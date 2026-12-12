@@ -99,6 +99,15 @@ func (s *Service) ListHospitals(ctx context.Context) ([]Hospital, error) {
 	return list, nil
 }
 
+// Identity is this node's id and hospital name, public (the sign-in page shows them).
+func (s *Service) Identity(ctx context.Context) (node, hospital string, err error) {
+	ns, err := s.repo.NodeSettings(ctx, nil)
+	if errors.Is(err, domain.ErrNotFound) {
+		return "", "", nil
+	}
+	return ns.Node, ns.HospitalName, err
+}
+
 func (s *Service) GetHospital(ctx context.Context, id uuid.UUID) (Hospital, error) {
 	h, err := s.repo.Peer(ctx, nil, id)
 	if err != nil {
