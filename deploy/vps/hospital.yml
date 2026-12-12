@@ -32,8 +32,8 @@ configs:
 
 services:
   postgres:
-    image: saga/backup:dev
-    pull_policy: never
+    image: ${SAGA_IMAGES:-saga}/backup:${SAGA_TAG:-dev}
+    pull_policy: missing
     container_name: postgres
     command: ["postgres", "-c", "wal_level=replica", "-c", "archive_mode=on", "-c", "archive_command=saga-backup push %p %f", "-c", "archive_timeout=60", "-c", "hba_file=/etc/saga/pg_hba.conf"]
     environment:
@@ -51,8 +51,8 @@ services:
     networks: [hospital]
 
   migrate:
-    image: saga/migrate:dev
-    pull_policy: never
+    image: ${SAGA_IMAGES:-saga}/migrate:${SAGA_TAG:-dev}
+    pull_policy: missing
     container_name: migrate
     environment: { GOOSE_DBSTRING: "postgres://saga:${POSTGRES_PASSWORD}@postgres:5432/saga?sslmode=disable" }
     depends_on: { postgres: { condition: service_healthy } }
@@ -108,8 +108,8 @@ services:
       hospital: { aliases: ["nats.${NODE_ID}.saga"] }
 
   pd:
-    image: saga/pd:dev
-    pull_policy: never
+    image: ${SAGA_IMAGES:-saga}/pd:${SAGA_TAG:-dev}
+    pull_policy: missing
     container_name: pd
     environment:
       PD_ID: "${NODE_ID}"
@@ -142,8 +142,8 @@ services:
       hospital: { aliases: ["pd.${NODE_ID}.saga"] }
 
   node:
-    image: saga/node:dev
-    pull_policy: never
+    image: ${SAGA_IMAGES:-saga}/node:${SAGA_TAG:-dev}
+    pull_policy: missing
     container_name: node
     environment:
       NODE_ID: "${NODE_ID}"
@@ -175,8 +175,8 @@ services:
       hospital: { aliases: ["grpc.${NODE_ID}.saga"] }
 
   backup:
-    image: saga/backup:dev
-    pull_policy: never
+    image: ${SAGA_IMAGES:-saga}/backup:${SAGA_TAG:-dev}
+    pull_policy: missing
     container_name: backup
     entrypoint: ["saga-backup", "run"]
     user: postgres
@@ -207,8 +207,8 @@ services:
       hospital: { aliases: ["backup.${NODE_ID}.saga"] }
 
   web:
-    image: saga/web:dev
-    pull_policy: never
+    image: ${SAGA_IMAGES:-saga}/web:${SAGA_TAG:-dev}
+    pull_policy: missing
     container_name: web
     environment: { NODE_UPSTREAM: "node:8080" }
     depends_on: { node: { condition: service_healthy } }
@@ -217,8 +217,8 @@ services:
     networks: [hospital]
 
   uplink:
-    image: saga/ngrok:dev
-    pull_policy: never
+    image: ${SAGA_IMAGES:-saga}/ngrok:${SAGA_TAG:-dev}
+    pull_policy: missing
     container_name: uplink
     command: ["-config=/etc/ngrok.yml", "-log=stdout", "-log-level=INFO", "start", "pd", "nats", "backup", "web"]
     configs: [{ source: ngrok, target: /etc/ngrok.yml }]

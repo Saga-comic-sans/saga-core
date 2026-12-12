@@ -11,7 +11,6 @@ RUN printf '%s\n' '#!/bin/sh' \
       '  c=$(git -C "$r" rev-list -n1 --before=2021-06-01 HEAD)' \
       '  git -C "$r" checkout -q "$c" && echo "pinned $r $c"' \
       'done' > /usr/local/bin/pin && chmod +x /usr/local/bin/pin
-COPY out/ca.crt assets/client/tls/ngrokroot.crt
 RUN make assets BUILDTAGS=release >/dev/null \
  && for i in 1 2 3; do go get -d -tags release ngrok/... 2>/dev/null; pin >/dev/null; done; pin
 RUN CGO_ENABLED=0 go install -tags release ngrok/main/ngrokd ngrok/main/ngrok
