@@ -20,6 +20,7 @@ import { trainingLayer, useFederatedSession, useFederatedSessions } from "@/feat
 import { useMe } from "@/features/auth";
 import { AddHospitalNode, RemoveHospitalNode } from "@/features/onboarding";
 import { useCan, WHOLE_HOSPITAL } from "@/shared/lib/use-can";
+import { BackupPanel } from "@/features/backups";
 import type { Hospital } from "@/mocks/types";
 
 export const Route = createFileRoute("/_app/network")({
@@ -28,7 +29,7 @@ export const Route = createFileRoute("/_app/network")({
 });
 
 const sub = (h: Hospital) =>
-  h.status === "local" ? `${h.node} · this hospital` : h.status === "offline" ? `${h.node} · last seen ${Math.round(h.lastSyncMin / 60)} h ago` : h.status === "syncing" ? `${h.node} · syncing ${h.syncProgress}%` : `${h.node} · ${h.latencyMs} ms`;
+  h.status === "local" ? `${h.node} · this hospital` : h.status === "offline" ? `${h.node} · last seen ${Math.round(h.lastSyncMin / 60)} h ago` : h.status === "syncing" ? `${h.node} · syncing ${h.syncProgress}%` : h.latencyMs != null ? `${h.node} · ${h.latencyMs} ms` : h.node;
 
 function Glyph({ status }: { status: Hospital["status"] }) {
   if (status === "local") return <span className="size-3 rounded-[3px] bg-primary" />;
@@ -147,7 +148,7 @@ function NetworkPage() {
                   <span className="flex items-center gap-2 text-section"><HospitalIcon size={18} />{sel.name}</span>
                   {sel.status === "online" ? <Chip tone="green">Online</Chip> : sel.status === "syncing" ? <Chip tone="neutral">Syncing {sel.syncProgress}%</Chip> : <Chip tone="outline">Offline</Chip>}
                 </div>
-                <span className="text-meta text-muted-foreground">{sel.node} · {sel.city} · {sel.status === "offline" ? `last seen ${Math.round(sel.lastSyncMin / 60)} h ago` : `last sync ${sel.lastSyncMin} min ago · ${sel.latencyMs} ms`}</span>
+                <span className="text-meta text-muted-foreground">{sel.node} · {sel.city} · {sel.status === "offline" ? `last seen ${Math.round(sel.lastSyncMin / 60)} h ago` : `last sync ${sel.lastSyncMin} min ago${sel.latencyMs != null ? ` · ${sel.latencyMs} ms` : ""}`}</span>
                 <div className="grid grid-cols-3 border-y border-separator py-3">
                   {[["Beds free", sel.beds.free], ["O− units", sel.oNegUnits], ["Ventilators", sel.ventilators]].map(([k, v]) => (
                     <div key={k as string} className="flex flex-col">
@@ -178,6 +179,7 @@ function NetworkPage() {
         )}
         {isLoading && <Skeleton className="absolute left-4 top-4 h-[520px] w-[344px] rounded-card" />}
       </div>
+      <BackupPanel />
       {details && <HospitalDrawer id={details} onClose={() => setDetails(null)} />}
     </>
   );

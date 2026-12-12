@@ -38,8 +38,13 @@ function Links({ hospitals, selected }: { hospitals: Hospital[]; selected: strin
   if (!home) return null;
   const arcs = (s: Hospital["status"]) => hospitals.filter((h) => h.status === s && h.id !== selected).map((h) => ({ id: h.id, from: [home.lng, home.lat] as [number, number], to: [h.lng, h.lat] as [number, number] }));
   const sel = hospitals.find((h) => h.id === selected && h.status !== "offline" && h.status !== "local");
+  const peers = hospitals.filter((h) => h.status === "online" || h.status === "syncing");
+  const mesh = peers.flatMap((a, i) =>
+    peers.slice(i + 1).map((b) => ({ id: `${a.id}-${b.id}`, from: [a.lng, a.lat] as [number, number], to: [b.lng, b.lat] as [number, number] })),
+  );
   return (
     <>
+      <MapArc id="links-mesh" data={mesh} curvature={-0.2} interactive={false} paint={{ "line-color": c.link, "line-width": 1, "line-opacity": 0.45 }} />
       <MapArc id="links-online" data={arcs("online")} curvature={0.25} interactive={false} paint={{ "line-color": c.link, "line-width": 1.25, "line-opacity": 0.8 }} />
       <MapArc id="links-syncing" data={arcs("syncing")} curvature={0.25} interactive={false} paint={{ "line-color": c.link, "line-width": 1.25, "line-dasharray": [3, 3] }} />
       {sel && <MapArc id="links-selected" data={[{ id: sel.id, from: [home.lng, home.lat], to: [sel.lng, sel.lat] }]} curvature={0.25} interactive={false} paint={{ "line-color": c.green, "line-width": 2.5 }} />}
