@@ -232,7 +232,7 @@ export function NetworkDemo() {
 
             <div className="relative flex flex-col gap-3 lg:block lg:h-[540px]">
               <div className="relative aspect-[11/6] overflow-hidden rounded-[24px] lg:absolute lg:inset-0 lg:aspect-auto">
-                <LandingMap viewBox={isWide ? "-380 -20 1480 900" : "40 130 1100 600"} isCompact={!isWide} selected={state.selected} isDown={isDown} onSelect={handleSelect}>
+                <LandingMap viewBox={isWide ? "-380 -20 1480 900" : "50 40 1100 600"} isCompact={!isWide} selected={state.selected} isDown={isDown} onSelect={handleSelect}>
                   <circle data-ack r="20" className="fill-none stroke-primary" strokeWidth="3" />
                   <circle data-reply r="5" className="fill-primary stroke-card" strokeWidth="2" />
                   <circle data-packet r="10" className="fill-primary stroke-card" strokeWidth="3" />

@@ -111,40 +111,41 @@ export function RequestBoard() {
         <p className={label}>{t("landing.board.meta")}</p>
       </div>
       <div data-board className="dark overflow-x-auto rounded-card bg-background p-2 text-foreground sm:p-3">
-        <table className="w-full min-w-[760px] border-separate border-spacing-1 [perspective:900px]">
-          <thead>
-            <tr className="font-mono text-[12px] text-faint-foreground">
+        {/* Phone: each row becomes a two-column card (time | state, from | to, request); roles keep it a table for assistive tech. */}
+        <table role="table" className="w-full border-separate border-spacing-1 [perspective:900px] max-sm:block sm:min-w-[760px]">
+          <thead role="rowgroup" className="max-sm:sr-only">
+            <tr role="row" className="font-mono text-[12px] text-faint-foreground">
               {(["time", "from", "to", "request", "state"] as const).map((c) => (
-                <th key={c} scope="col" className="px-4 pb-2 pt-1 text-start font-normal">
+                <th key={c} role="columnheader" scope="col" className="px-4 pb-2 pt-1 text-start font-normal">
                   {t(`landing.board.${c}`)}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup" className="max-sm:flex max-sm:flex-col max-sm:gap-3">
             {BOARD.map((r) => (
-              <tr key={r.time} data-board-row>
-                <td className="p-0">
+              <tr key={r.time} role="row" data-board-row className="max-sm:grid max-sm:grid-cols-2 max-sm:gap-1">
+                <td role="cell" className="p-0">
                   <div data-flap className={cx(cell, "font-mono text-[17px]")}>
                     {r.time}
                   </div>
                 </td>
-                <td className="p-0">
+                <td role="cell" className="p-0">
                   <div data-flap className={cx(cell, "text-[17px] font-medium")}>
                     {r.from}
                   </div>
                 </td>
-                <td className="p-0">
+                <td role="cell" className="p-0">
                   <div data-flap className={cx(cell, "text-[17px] font-medium")}>
                     {r.to}
                   </div>
                 </td>
-                <td className="p-0">
+                <td role="cell" className="p-0 max-sm:col-span-2">
                   <div data-flap className={cx(cell, "text-[17px] text-muted-foreground")}>
                     {t(r.what)}
                   </div>
                 </td>
-                <td className="w-52 p-0">
+                <td role="cell" className="w-52 p-0 max-sm:col-start-2 max-sm:row-start-1 max-sm:w-auto">
                   <div data-flap-state className={cx("rounded-control px-4 py-3.5 font-mono text-[15px] font-medium sm:py-4", stateStyle[r.state])}>
                     {t(`landing.board.${r.state}`)}
                   </div>
@@ -251,9 +252,9 @@ export function ShareSection() {
             {t("landing.share.offered", { n: shown })}
           </span>
         </div>
-        <ul className="grid gap-2 sm:grid-cols-2">
+        <ul className="grid grid-cols-2 gap-2">
           {RESOURCES.map((r) => (
-            <li key={r.id} data-tile className="flex min-h-40 flex-col justify-between gap-6 rounded-[20px] border border-border bg-card p-5">
+            <li key={r.id} data-tile className="flex min-h-36 flex-col justify-between gap-5 rounded-[20px] border border-border bg-card p-4 sm:min-h-40 sm:gap-6 sm:p-5">
               <div className="flex items-start justify-between gap-3">
                 <span className="flex size-9 items-center justify-center rounded-panel bg-subtle">
                   <r.icon size={18} aria-hidden />
@@ -262,7 +263,7 @@ export function ShareSection() {
               </div>
               <div className="flex flex-col gap-1.5">
                 <span className="font-mono text-[11px] text-faint-foreground">{r.id}</span>
-                <span className="text-[19px] font-semibold leading-6">{t(r.name)}</span>
+                <span className="text-[16px] font-semibold leading-5 sm:text-[19px] sm:leading-6">{t(r.name)}</span>
                 <StatusDot tone={r.isFree ? "good" : "attention"} className="text-muted-foreground">
                   {t(r.status)}
                 </StatusDot>
@@ -349,7 +350,7 @@ export function TrustSection() {
         <Heading id="security-title">{t("landing.trust.title")}</Heading>
         <p className="text-[17px] leading-[26px] text-muted-foreground">{t("landing.trust.lede")}</p>
       </div>
-      <ul className="grid gap-4 md:grid-cols-3">
+      <ul className="grid gap-4 lg:grid-cols-3">
         {TRUST.map((m) => (
           <li key={m.title} className="flex flex-col overflow-hidden rounded-card border border-border bg-card">
             <h3 className="flex items-center gap-2.5 bg-foreground px-6 py-4 text-section text-background">
@@ -358,8 +359,9 @@ export function TrustSection() {
             </h3>
             <div className="flex flex-1 flex-col justify-between gap-5 p-6">
               <p className="text-body text-muted-foreground">{t(m.body)}</p>
-              <p className="flex items-center gap-1.5 rounded-panel bg-muted px-3 py-2.5 font-mono text-[12px] leading-4 text-muted-foreground">
-                <span data-log className="min-w-0">
+              <p className="flex items-center gap-1.5 rounded-panel bg-muted px-3 py-2.5 font-mono text-[11px] leading-4 text-muted-foreground sm:text-[12px]">
+                {/* One line, so the typing reads left to right; longer translations truncate rather than wrap. */}
+                <span data-log className="min-w-0 truncate">
                   {t(m.row)}
                 </span>
                 <span className="h-3.5 w-1.5 shrink-0 bg-foreground animate-caret motion-reduce:hidden" aria-hidden />

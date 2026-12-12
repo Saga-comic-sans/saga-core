@@ -65,9 +65,9 @@ C. **One network, one object**. The four SAGA tiles are a persistent object that
 - docs/design/PIPELINE-STATE.2026-12-11.md (renamed from PIPELINE-STATE.md), RESEARCH.2026-12-11.md (copy), RESEARCH.md (rewritten), discovery/EXISTING-UI.2026-12-12.md, discovery/before-2026-12-12/*
 
 ## Open items / failures
-- Phone and tablet widths not verified in a browser this run (Chrome ignored window resize); verify 375/768 before shipping
-- fr/ar copy written by Claude: native-speaker review needed; RTL not checked visually (marquee direction flips via isRtl)
-- No git operations: landing + assistant work share uncommitted files; the user decides the branch split
+- 2026-12-12 follow-up (branch `feat/landing-page`, from origin/master 2efa6f6): 375 and 768 checked with iris element captures. Fixed: request board stacks into two-column cards on phones (was cut off by a horizontal scroll); demo map viewBox recentred on the hospitals; resource tiles two-up and smaller on phones; trust log lines stay on one line, cards three-up only at lg; footer actions stack on phones. Ported master's "Register your hospital" (/register) into hero and footer (en/fr/ar).
+- Synced with master: local work backed up on `wip/landing-assistant-backup` (2e15913), replayed on `feat/landing-page` (26a5d15); master deleted the mock layer, so local edits to src/mocks, src/hooks/queries.ts and src/api/assistant.ts resolve to master's deletion. Not pushed.
+- `gsap` and `@gsap/react` are new in web/package.json versus master: owner approval needed (AGENTS.md rule 5).
+- fr/ar copy written by Claude: native-speaker review needed; RTL not checked visually (locale lives in localStorage only, iris cannot set it)
+- `make check` Go raft tests fail with "no space left on device" (2.4 GB free); web build, typecheck, check-ai, check-arch, fmt-check pass
 - Pre-existing: main bundle 1.8 MB chunk warning
-- Chrome window cannot go below 500 px wide: 375 px after shots need another tool (iris not available this session).
-- Before shots are JPEG at 0.5 scale (viewport only, not full page).
