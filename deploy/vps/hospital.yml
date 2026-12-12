@@ -1,0 +1,244 @@
+name: saga
+
+x-certs: &certs
+  image: alpine:3.22
+  command: ["sh", "-c", "install -o $${OWNER:-65532} -g $${OWNER:-65532} -m 0644 /src/$${SVC}.chain.crt /src/root.crt /certs/ && install -o $${OWNER:-65532} -g $${OWNER:-65532} -m 0600 /src/$${SVC}.key /certs/"]
+  network_mode: none
+  restart: "no"
+
+configs:
+  ngrok:
+    content: |
+      server_addr: ${RELAY_HOST:?set RELAY_HOST}:4443
+      trust_host_root_certs: true
+      inspect_addr: disabled
+      tunnels:
+        pd:
+          remote_port: ${PD_PORT:?set PD_PORT}
+          proto:
+            tcp: "pd:7000"
+        nats:
+          remote_port: ${NATS_PORT:?set NATS_PORT}
+          proto:
+            tcp: "nats:4222"
+        backup:
+          remote_port: ${BACKUP_PORT:?set BACKUP_PORT}
+          proto:
+            tcp: "backup:9443"
+        web:
+          subdomain: ${NODE_ID}
+          proto:
+            https: "web:3000"
+
+services:
+  postgres:
+    image: saga/backup:dev
+    pull_policy: never
+    container_name: postgres
+    command: ["postgres", "-c", "wal_level=replica", "-c", "archive_mode=on", "-c", "archive_command=saga-backup push %p %f", "-c", "archive_timeout=60", "-c", "hba_file=/etc/saga/pg_hba.conf"]
+    environment:
+      POSTGRES_USER: saga
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: saga
+      BACKUP_DIR: /var/lib/saga/backups
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saga -d saga"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    volumes: [pg:/var/lib/postgresql/data, backups:/var/lib/saga/backups, ../postgres/pg_hba.conf:/etc/saga/pg_hba.conf:ro]
+    restart: unless-stopped
+    networks: [hospital]
+
+  migrate:
+    image: saga/migrate:dev
+    pull_policy: never
+    container_name: migrate
+    environment: { GOOSE_DBSTRING: "postgres://saga:${POSTGRES_PASSWORD}@postgres:5432/saga?sslmode=disable" }
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+    networks: [hospital]
+
+  certs:
+    <<: *certs
+    environment: { SVC: grpc }
+    volumes:
+      - ./pki/${NODE_ID}/grpc.chain.crt:/src/grpc.chain.crt:ro
+      - ./pki/${NODE_ID}/grpc.key:/src/grpc.key:ro
+      - ./pki/root.crt:/src/root.crt:ro
+      - certs:/certs
+
+  certs-pd:
+    <<: *certs
+    environment: { SVC: pd }
+    volumes:
+      - ./pki/${NODE_ID}/pd.chain.crt:/src/pd.chain.crt:ro
+      - ./pki/${NODE_ID}/pd.key:/src/pd.key:ro
+      - ./pki/root.crt:/src/root.crt:ro
+      - certs-pd:/certs
+
+  certs-backup:
+    <<: *certs
+    environment: { SVC: backup, OWNER: "70" }
+    volumes:
+      - ./pki/${NODE_ID}/backup.chain.crt:/src/backup.chain.crt:ro
+      - ./pki/${NODE_ID}/backup.key:/src/backup.key:ro
+      - ./pki/root.crt:/src/root.crt:ro
+      - certs-backup:/certs
+
+  nats:
+    image: nats:2.15.3-alpine
+    container_name: nats
+    entrypoint: ["/bin/sh", "/etc/nats/entrypoint.sh"]
+    environment: { NODE_ID: "${NODE_ID:?set NODE_ID}" }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - ../nats/entrypoint.sh:/etc/nats/entrypoint.sh:ro
+      - ./pki/${NODE_ID}/nats.chain.crt:/certs/nats.chain.crt:ro
+      - ./pki/${NODE_ID}/nats.key:/certs/nats.key:ro
+      - ./pki/root.crt:/certs/root.crt:ro
+      - nats:/data
+      - nats-users:/nats-users
+    restart: unless-stopped
+    networks:
+      hospital: { aliases: ["nats.${NODE_ID}.saga"] }
+
+  pd:
+    image: saga/pd:dev
+    pull_policy: never
+    container_name: pd
+    environment:
+      PD_ID: "${NODE_ID}"
+      PD_DATA_DIR: /data
+      PD_ADDR: ":7000"
+      PD_ADVERTISE_ADDR: "pd.${NODE_ID}.saga:${PD_PORT}"
+      PD_BOOTSTRAP: "${PD_BOOTSTRAP:-false}"
+      PD_SEEDS: "${PD_SEEDS:-}"
+      PD_ADMIN_ADDR: ":7443"
+      PD_PROFILE_NAME: "${PROFILE_NAME:?set PROFILE_NAME}"
+      PD_PROFILE_CITY: "${PROFILE_CITY:-}"
+      PD_PROFILE_LAT: "${PROFILE_LAT:-}"
+      PD_PROFILE_LNG: "${PROFILE_LNG:-}"
+      PD_NODE_GRPC_ADDR: "grpc.${NODE_ID}.saga:9090"
+      PD_NODE_NATS_URL: "tls://nats.${NODE_ID}.saga:${NATS_PORT}"
+      PD_BACKUP_ADDR: "backup.${NODE_ID}.saga:${BACKUP_PORT}"
+      TLS_CERT_FILE: /certs/pd.chain.crt
+      TLS_KEY_FILE: /certs/pd.key
+      TLS_ROOT_FILE: /certs/root.crt
+    healthcheck:
+      test: ["CMD", "/pd", "healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes: [pd:/data, certs-pd:/certs:ro]
+    depends_on: { certs-pd: { condition: service_completed_successfully } }
+    ports: ["127.0.0.1:7080:7080", "127.0.0.1:7443:7443"]
+    restart: unless-stopped
+    networks:
+      hospital: { aliases: ["pd.${NODE_ID}.saga"] }
+
+  node:
+    image: saga/node:dev
+    pull_policy: never
+    container_name: node
+    environment:
+      NODE_ID: "${NODE_ID}"
+      DATABASE_URL: "postgres://saga:${POSTGRES_PASSWORD}@postgres:5432/saga?sslmode=disable"
+      NATS_URL: "tls://nats.${NODE_ID}.saga:4222"
+      NATS_USERS_FILE: /nats-users/users.conf
+      PD_ADDR: "pd.${NODE_ID}.saga:7000"
+      TLS_CERT_FILE: /certs/grpc.chain.crt
+      TLS_KEY_FILE: /certs/grpc.key
+      TLS_ROOT_FILE: /certs/root.crt
+      FILES_DIR: /data/files
+      SAGA_DEMO: "${SAGA_DEMO:-1}"
+      DEV_ENDPOINTS: "${DEV_ENDPOINTS:-false}"
+      SESSION_TTL: 12h
+    healthcheck:
+      test: ["CMD", "/node", "healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes: [files:/data/files, certs:/certs:ro, nats-users:/nats-users, cluster:/var/lib/saga/cluster]
+    depends_on:
+      postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+      certs: { condition: service_completed_successfully }
+      nats: { condition: service_healthy }
+    ports: ["127.0.0.1:8080:8080"]
+    restart: unless-stopped
+    networks:
+      hospital: { aliases: ["grpc.${NODE_ID}.saga"] }
+
+  backup:
+    image: saga/backup:dev
+    pull_policy: never
+    container_name: backup
+    entrypoint: ["saga-backup", "run"]
+    user: postgres
+    environment:
+      NODE_ID: "${NODE_ID}"
+      DATABASE_URL: "postgres://saga:${POSTGRES_PASSWORD}@postgres:5432/saga?sslmode=disable"
+      PD_ADDR: "pd.${NODE_ID}.saga:7000"
+      TLS_CERT_FILE: /certs/backup.chain.crt
+      TLS_KEY_FILE: /certs/backup.key
+      TLS_ROOT_FILE: /certs/root.crt
+      AGE_RECIPIENT_FILE: /keys/backup.pub
+      BACKUP_RF: "2"
+    healthcheck:
+      test: ["CMD", "saga-backup", "healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - backups:/var/lib/saga/backups
+      - certs-backup:/certs:ro
+      - ./pki/${NODE_ID}/backup.pub:/keys/backup.pub:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+      certs-backup: { condition: service_completed_successfully }
+    ports: ["127.0.0.1:9080:9080"]
+    restart: unless-stopped
+    networks:
+      hospital: { aliases: ["backup.${NODE_ID}.saga"] }
+
+  web:
+    image: saga/web:dev
+    pull_policy: never
+    container_name: web
+    environment: { NODE_UPSTREAM: "node:8080" }
+    depends_on: { node: { condition: service_healthy } }
+    ports: ["127.0.0.1:3000:3000"]
+    restart: unless-stopped
+    networks: [hospital]
+
+  uplink:
+    image: saga/ngrok:dev
+    pull_policy: never
+    container_name: uplink
+    command: ["-config=/etc/ngrok.yml", "-log=stdout", "-log-level=INFO", "start", "pd", "nats", "backup", "web"]
+    configs: [{ source: ngrok, target: /etc/ngrok.yml }]
+    depends_on:
+      pd: { condition: service_healthy }
+      nats: { condition: service_healthy }
+    restart: unless-stopped
+    networks: [hospital]
+
+volumes:
+  pg:
+  backups:
+  nats:
+  nats-users:
+  pd:
+  files:
+  certs:
+  certs-pd:
+  certs-backup:
+  cluster:
+
+networks:
+  hospital:
