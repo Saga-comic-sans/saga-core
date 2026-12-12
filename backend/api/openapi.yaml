@@ -62,6 +62,22 @@ paths:
                   $ref: '#/components/schemas/Hospital'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+  /backups:
+    get:
+      operationId: getBackups
+      summary: Backup mesh of the network and this node's backup and recovery state
+      description: Read-only view for the console. Hospitals keep working when PD or the backup agent is unreachable; the matching part is then absent.
+      tags:
+      - platform
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackupOverview'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
   /hospitals/{id}:
     get:
       operationId: getHospital
@@ -2932,6 +2948,77 @@ components:
       - online
       - syncing
       - offline
+    BackupOverview:
+      type: object
+      required: [node, timeline, restored, pdReachable, hospitals]
+      properties:
+        node:
+          type: string
+          description: This node's id
+        timeline:
+          type: integer
+          description: PostgreSQL timeline of this node's database; it rises above 1 after a restore from backups
+        restored:
+          type: boolean
+          description: True when this node's database was restored from its peers' backups (timeline above 1)
+        pdReachable:
+          type: boolean
+          description: False when PD did not answer; hospitals is then empty
+        agent:
+          $ref: '#/components/schemas/BackupAgentStatus'
+        hospitals:
+          type: array
+          items:
+            $ref: '#/components/schemas/BackupMeshEntry'
+    BackupAgentStatus:
+      type: object
+      description: This node's backup agent; absent when the agent did not answer
+      required: [queueSize, oldestUnsafeAgeSeconds, underReplicated, replicas]
+      properties:
+        queueSize:
+          type: integer
+          description: WAL segments waiting for a replica
+        oldestUnsafeAgeSeconds:
+          type: number
+        underReplicated:
+          type: boolean
+        lastBaseBackupAt:
+          type: string
+          format: date-time
+        replicas:
+          type: array
+          items:
+            type: object
+            required: [node, lag]
+            properties:
+              node:
+                type: string
+              lag:
+                type: integer
+                description: Segments this replica is behind
+    BackupMeshEntry:
+      type: object
+      description: One hospital's backups as PD last recorded them
+      required: [node, replicas]
+      properties:
+        node:
+          type: string
+        latestBase:
+          type: string
+        latestBaseAt:
+          type: string
+          format: date-time
+        replicas:
+          type: array
+          items:
+            type: object
+            required: [node]
+            properties:
+              node:
+                type: string
+              safeWal:
+                type: string
+                description: Newest WAL segment this replica holds durably
     Hospital:
       type: object
       properties:

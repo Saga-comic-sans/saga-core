@@ -1476,6 +1476,53 @@ type AuditVerify struct {
 	Valid    bool    `json:"valid"`
 }
 
+// BackupAgentStatus This node's backup agent; absent when the agent did not answer
+type BackupAgentStatus struct {
+	LastBaseBackupAt       *time.Time `json:"lastBaseBackupAt,omitempty"`
+	OldestUnsafeAgeSeconds float32    `json:"oldestUnsafeAgeSeconds"`
+
+	// QueueSize WAL segments waiting for a replica
+	QueueSize int `json:"queueSize"`
+	Replicas  []struct {
+		// Lag Segments this replica is behind
+		Lag  int    `json:"lag"`
+		Node string `json:"node"`
+	} `json:"replicas"`
+	UnderReplicated bool `json:"underReplicated"`
+}
+
+// BackupMeshEntry One hospital's backups as PD last recorded them
+type BackupMeshEntry struct {
+	LatestBase   *string    `json:"latestBase,omitempty"`
+	LatestBaseAt *time.Time `json:"latestBaseAt,omitempty"`
+	Node         string     `json:"node"`
+	Replicas     []struct {
+		Node string `json:"node"`
+
+		// SafeWal Newest WAL segment this replica holds durably
+		SafeWal *string `json:"safeWal,omitempty"`
+	} `json:"replicas"`
+}
+
+// BackupOverview defines model for BackupOverview.
+type BackupOverview struct {
+	// Agent This node's backup agent; absent when the agent did not answer
+	Agent     *BackupAgentStatus `json:"agent,omitempty"`
+	Hospitals []BackupMeshEntry  `json:"hospitals"`
+
+	// Node This node's id
+	Node string `json:"node"`
+
+	// PdReachable False when PD did not answer; hospitals is then empty
+	PdReachable bool `json:"pdReachable"`
+
+	// Restored True when this node's database was restored from its peers' backups (timeline above 1)
+	Restored bool `json:"restored"`
+
+	// Timeline PostgreSQL timeline of this node's database; it rises above 1 after a restore from backups
+	Timeline int `json:"timeline"`
+}
+
 // Column defines model for Column.
 type Column struct {
 	BuiltIn bool    `json:"builtIn"`
@@ -3080,6 +3127,9 @@ type ServerInterface interface {
 	// SignOut Revoke the current session
 	// (POST /auth/sign-out)
 	SignOut(w http.ResponseWriter, r *http.Request)
+	// GetBackups Backup mesh of the network and this node's backup and recovery state
+	// (GET /backups)
+	GetBackups(w http.ResponseWriter, r *http.Request)
 	// ListDepartments Departments of this hospital
 	// (GET /departments)
 	ListDepartments(w http.ResponseWriter, r *http.Request)
@@ -3578,6 +3628,20 @@ func (siw *ServerInterfaceWrapper) SignOut(w http.ResponseWriter, r *http.Reques
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SignOut(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBackups operation middleware
+func (siw *ServerInterfaceWrapper) GetBackups(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBackups(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5947,6 +6011,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/healthz", wrapper.GetHealth)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/hospitals", wrapper.ListHospitals)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/backups", wrapper.GetBackups)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/hospitals/{id}", wrapper.GetHospital)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/settings", wrapper.GetSettings)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/settings", wrapper.UpdateSettings)
@@ -6885,6 +6950,41 @@ func (response SignOut204Response) VisitSignOutResponse(w http.ResponseWriter) e
 type SignOut401JSONResponse struct{ UnauthenticatedJSONResponse }
 
 func (response SignOut401JSONResponse) VisitSignOutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBackupsRequestObject struct {
+}
+
+type GetBackupsResponseObject interface {
+	VisitGetBackupsResponse(w http.ResponseWriter) error
+}
+
+type GetBackups200JSONResponse BackupOverview
+
+func (response GetBackups200JSONResponse) VisitGetBackupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBackups401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetBackups401JSONResponse) VisitGetBackupsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
@@ -12589,6 +12689,9 @@ type StrictServerInterface interface {
 	// SignOut Revoke the current session
 	// (POST /auth/sign-out)
 	SignOut(ctx context.Context, request SignOutRequestObject) (SignOutResponseObject, error)
+	// GetBackups Backup mesh of the network and this node's backup and recovery state
+	// (GET /backups)
+	GetBackups(ctx context.Context, request GetBackupsRequestObject) (GetBackupsResponseObject, error)
 	// ListDepartments Departments of this hospital
 	// (GET /departments)
 	ListDepartments(ctx context.Context, request ListDepartmentsRequestObject) (ListDepartmentsResponseObject, error)
@@ -13241,6 +13344,30 @@ func (sh *strictHandler) SignOut(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SignOutResponseObject); ok {
 		if err := validResponse.VisitSignOutResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBackups operation middleware
+func (sh *strictHandler) GetBackups(w http.ResponseWriter, r *http.Request) {
+	var request GetBackupsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetBackups(ctx, request.(GetBackupsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBackups")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBackupsResponseObject); ok {
+		if err := validResponse.VisitGetBackupsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

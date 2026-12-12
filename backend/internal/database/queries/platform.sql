@@ -95,3 +95,6 @@ SELECT ((SELECT count(*) FROM p) + (SELECT count(*) FROM r) + (SELECT count(*) F
 
 -- name: PeerIDByNode :one
 SELECT id, is_self FROM peers WHERE node_id = $1;
+
+-- name: DatabaseTimeline :one
+SELECT timeline_id::int AS timeline FROM pg_control_checkpoint();

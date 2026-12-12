@@ -108,6 +108,10 @@ func (unimplemented) ListHospitals(context.Context, gen.ListHospitalsRequestObje
 	return nil, ErrNotImplemented
 }
 
+func (unimplemented) GetBackups(context.Context, gen.GetBackupsRequestObject) (gen.GetBackupsResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 func (unimplemented) GetHospital(context.Context, gen.GetHospitalRequestObject) (gen.GetHospitalResponseObject, error) {
 	return nil, ErrNotImplemented
 }

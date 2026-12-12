@@ -20,6 +20,7 @@ import (
 	"github.com/hikiuzrx/saga/internal/node/api"
 	analyticsapi "github.com/hikiuzrx/saga/internal/node/api/analytics"
 	assistantapi "github.com/hikiuzrx/saga/internal/node/api/assistant"
+	backupsapi "github.com/hikiuzrx/saga/internal/node/api/backups"
 	eventsapi "github.com/hikiuzrx/saga/internal/node/api/events"
 	federatedapi "github.com/hikiuzrx/saga/internal/node/api/federated"
 	identityapi "github.com/hikiuzrx/saga/internal/node/api/identity"
@@ -31,10 +32,12 @@ import (
 	searchapi "github.com/hikiuzrx/saga/internal/node/api/search"
 	surveillanceapi "github.com/hikiuzrx/saga/internal/node/api/surveillance"
 	workflowsapi "github.com/hikiuzrx/saga/internal/node/api/workflows"
+	"github.com/hikiuzrx/saga/internal/node/backupstatus"
 	"github.com/hikiuzrx/saga/internal/node/cluster"
 	"github.com/hikiuzrx/saga/internal/node/domain"
 	"github.com/hikiuzrx/saga/internal/node/domain/analytics"
 	"github.com/hikiuzrx/saga/internal/node/domain/assistant"
+	"github.com/hikiuzrx/saga/internal/node/domain/backups"
 	"github.com/hikiuzrx/saga/internal/node/domain/federated"
 	"github.com/hikiuzrx/saga/internal/node/domain/identity"
 	"github.com/hikiuzrx/saga/internal/node/domain/notifications"
@@ -208,6 +211,7 @@ func main() {
 	survSvc := surveillance.NewService(db, db, db, clock, ids.UUIDv7{}, surveillance.LocalOnly{})
 	searchSvc := search.NewService(db, db.SearchRepo(), db, clock, ids.UUIDv7{})
 	analyticsSvc := analytics.NewService(db.AnalyticsRepo(), clock)
+	bstatus := backupstatus.New(cfg.NodeID)
 	server := &api.Server{
 		Assistant: assistantapi.New(asstSvc),
 		Identity:  identityapi.New(idSvc, clock), Platform: platformapi.New(platSvc, clock, health),
@@ -217,6 +221,7 @@ func main() {
 		Palette: searchapi.New(searchSvc), Analytics: analyticsapi.New(analyticsSvc, platSvc),
 		Surveillance: surveillanceapi.New(survSvc), Workflows: workflowsapi.New(wfSvc),
 		Federated: federatedapi.New(flSvc),
+		Backups:   backupsapi.New(backups.NewService(backups.Deps{Node: cfg.NodeID, Mesh: bstatus, Agent: bstatus, Database: db})),
 	}
 	go scanLoop(ctx, logger, survSvc, cfg.SurveillanceInterval)
 	go deadlineLoop(ctx, logger, wfSvc)

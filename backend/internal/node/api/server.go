@@ -6,6 +6,7 @@ import (
 
 	analyticsapi "github.com/hikiuzrx/saga/internal/node/api/analytics"
 	assistantapi "github.com/hikiuzrx/saga/internal/node/api/assistant"
+	backupsapi "github.com/hikiuzrx/saga/internal/node/api/backups"
 	eventsapi "github.com/hikiuzrx/saga/internal/node/api/events"
 	federatedapi "github.com/hikiuzrx/saga/internal/node/api/federated"
 	"github.com/hikiuzrx/saga/internal/node/api/gen"
@@ -37,6 +38,7 @@ type Server struct {
 	*analyticsapi.Analytics
 	*workflowsapi.Workflows
 	*federatedapi.Federated
+	*backupsapi.Backups
 	fallback
 }
 
