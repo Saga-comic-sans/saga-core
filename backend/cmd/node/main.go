@@ -99,7 +99,7 @@ func main() {
 	revocation := mtls.WithRevocation(watcher)
 
 	tlsFiles := natsio.TLSFiles{Cert: cfg.TLSCertFile, Key: cfg.TLSKeyFile, Root: cfg.TLSRootFile}
-	nc, err := natsio.Connect(cfg.NATSURL, tlsFiles, "saga-"+cfg.NodeID, logger, revocation)
+	nc, err := natsio.Connect(cfg.NATSURL, natsio.ServerName(cfg.NodeID), tlsFiles, "saga-"+cfg.NodeID, logger, revocation)
 	if err != nil {
 		logger.Error("nats connect", "err", err)
 		os.Exit(1)

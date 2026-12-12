@@ -96,7 +96,7 @@ func (c *PeerConsumer) Run(ctx context.Context) {
 	if c.cfg.Revocation != nil {
 		opts = append(opts, mtls.WithRevocation(c.cfg.Revocation))
 	}
-	nc, err := Connect(c.cfg.URL, c.cfg.TLS, "saga-"+c.cfg.Self+"-from-"+c.cfg.Peer, c.log, opts...)
+	nc, err := Connect(c.cfg.URL, ServerName(c.cfg.Peer), c.cfg.TLS, "saga-"+c.cfg.Self+"-from-"+c.cfg.Peer, c.log, opts...)
 	if err != nil {
 		c.log.Error("peer consumer not started", "err", err)
 		return
