@@ -32,6 +32,7 @@ import type { DepartmentId } from "@/mocks/types";
 import { useDepartment, usePalette, useTheme } from "@/stores/ui";
 import { cx } from "@/lib/cx";
 import { useShortcuts } from "./shortcuts";
+import { useCan, useCanOpen, type Page } from "@/shared/lib/use-can";
 
 interface Item {
   id: string;
@@ -45,6 +46,9 @@ interface Item {
 }
 
 const KIND_ICON: Record<SearchHit["kind"], Icon> = { patient: UsersIcon, record: FileTextIcon, hospital: HospitalIcon, remote: HospitalIcon, resource: FirstAidKitIcon, workflow: FlowArrowIcon };
+
+type Gated = Item & { page?: Page };
+const PAGES: Page[] = ["/patients", "/resources", "/analytics", "/network", "/workflows", "/assistant", "/settings"];
 
 export function CommandPalette() {
   const { open, setOpen } = usePalette();
@@ -64,6 +68,10 @@ export function CommandPalette() {
   });
   const { data: hospitals } = useHospitals();
   const { data: departments = [] } = useDepartments();
+  const can = useCan();
+  const canOpen = useCanOpen();
+  const canCreatePatient = can("create", "patient");
+  const allowed = PAGES.filter(canOpen).join(" ");
   const listRef = useRef<HTMLDivElement>(null);
   const reachable = hospitals ? hospitals.filter((h) => h.status !== "offline").length - 1 : 0;
 
@@ -105,21 +113,21 @@ export function CommandPalette() {
         },
       }));
     }
-    const actions: Item[] = [
+    const actions: Gated[] = [
       { id: "new-patient", group: "Actions", title: "New patient", icon: PlusIcon, shortcut: "N", run: () => { setOpen(false); navigate({ to: "/patients", search: { new: 1 } }); } },
       { id: "switch", group: "Actions", title: "Switch department…", icon: ArrowsLeftRightIcon, shortcut: "D", run: () => { setMode("departments"); setQ(""); setActive(0); } },
-      { id: "launch", group: "Actions", title: "Launch workflow…", icon: FlowArrowIcon, shortcut: "W", run: go("/workflows") },
+      { page: "/workflows", id: "launch", group: "Actions", title: "Launch workflow…", icon: FlowArrowIcon, shortcut: "W", run: go("/workflows") },
       { id: "keys", group: "Actions", title: "Keyboard shortcuts", icon: KeyboardIcon, shortcut: "?", run: () => { setOpen(false); useShortcuts.getState().setOpen(true); } },
       { id: "theme", group: "Actions", title: theme === "dark" ? "Switch to light mode" : "Switch to dark mode", icon: MoonIcon, run: () => { setTheme(theme === "dark" ? "light" : "dark"); setOpen(false); } },
     ];
-    const pages: Item[] = [
-      { id: "p-patients", group: "Go to", title: "Patients", icon: UsersIcon, run: go("/patients") },
-      { id: "p-resources", group: "Go to", title: "Resources", icon: FirstAidKitIcon, run: go("/resources") },
-      { id: "p-analytics", group: "Go to", title: "Analytics", icon: ChartLineUpIcon, run: go("/analytics") },
-      { id: "p-network", group: "Go to", title: "Network map", icon: MapTrifoldIcon, run: go("/network") },
-      { id: "p-workflows", group: "Go to", title: "Workflows", icon: ShareNetworkIcon, run: go("/workflows") },
-      { id: "p-assistant", group: "Go to", title: "Assistant", icon: ChatCircleDotsIcon, run: go("/assistant") },
-      { id: "p-settings", group: "Go to", title: "Settings", icon: GearIcon, run: go("/settings") },
+    const pages: Gated[] = [
+      { page: "/patients", id: "p-patients", group: "Go to", title: "Patients", icon: UsersIcon, run: go("/patients") },
+      { page: "/resources", id: "p-resources", group: "Go to", title: "Resources", icon: FirstAidKitIcon, run: go("/resources") },
+      { page: "/analytics", id: "p-analytics", group: "Go to", title: "Analytics", icon: ChartLineUpIcon, run: go("/analytics") },
+      { page: "/network", id: "p-network", group: "Go to", title: "Network map", icon: MapTrifoldIcon, run: go("/network") },
+      { page: "/workflows", id: "p-workflows", group: "Go to", title: "Workflows", icon: ShareNetworkIcon, run: go("/workflows") },
+      { page: "/assistant", id: "p-assistant", group: "Go to", title: "Assistant", icon: ChatCircleDotsIcon, run: go("/assistant") },
+      { page: "/settings", id: "p-settings", group: "Go to", title: "Settings", icon: GearIcon, run: go("/settings") },
     ];
     const askItem: Item = { id: "ask", group: "Assistant", title: `Ask the assistant: “${q.trim()}”`, icon: ChatCircleDotsIcon, run: () => { setOpen(false); navigate({ to: "/assistant", search: { q: q.trim() } }); } };
     const s = q.toLowerCase().trim();
@@ -137,10 +145,13 @@ export function CommandPalette() {
         requestAccess.mutate(request);
       },
     }));
+    const open = allowed.split(" ");
+    const visible = (xs: Gated[]): Item[] =>
+      xs.filter((x) => (x.page ? open.includes(x.page) : x.id !== "new-patient" || canCreatePatient));
     const filter = (xs: Item[]) => (s ? xs.filter((x) => x.title.toLowerCase().includes(s)) : xs);
-    return [...(s ? fromSearch : []), ...filter(actions), ...filter(pages), ...(s.length > 2 ? [askItem] : [])];
+    return [...(s ? fromSearch : []), ...filter(visible(actions)), ...filter(visible(pages)), ...(s.length > 2 && open.includes("/assistant") ? [askItem] : [])];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hits, q, mode, dept, theme, departments]);
+  }, [hits, q, mode, dept, theme, departments, allowed, canCreatePatient]);
 
   useEffect(() => setActive(0), [q, mode, hits]);
   useEffect(() => {

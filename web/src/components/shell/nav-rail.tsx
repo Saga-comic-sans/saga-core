@@ -20,14 +20,14 @@ import { Tooltip } from "@/components/ui/overlays";
 import { Kbd } from "@/components/ui/badges";
 import { useRequests } from "@/features/workflows";
 import { useMe, useSignOut } from "@/features/auth";
-import { useCan, WHOLE_HOSPITAL } from "@/shared/lib/use-can";
+import { useCan, useCanOpen, WHOLE_HOSPITAL, type Page } from "@/shared/lib/use-can";
 import { useLiveAlertCount } from "@/features/surveillance";
 import { useTheme } from "@/stores/ui";
 import { cx } from "@/lib/cx";
 import { useT, type MessageKey } from "@/i18n";
 import { LanguageSwitcher } from "@/shared/components/common/language-switcher";
 
-const NAV: { to: "/patients" | "/resources" | "/analytics" | "/network" | "/surveillance" | "/workflows" | "/federated" | "/assistant"; label: MessageKey; icon: Icon; key: string }[] = [
+const NAV: { to: Exclude<Page, "/settings">; label: MessageKey; icon: Icon; key: string }[] = [
   { to: "/patients", label: "nav.patients", icon: UsersIcon, key: "P" },
   { to: "/resources", label: "nav.resources", icon: FirstAidKitIcon, key: "R" },
   { to: "/analytics", label: "nav.analytics", icon: ChartLineUpIcon, key: "A" },
@@ -78,7 +78,7 @@ export function NavRail() {
   const { data: requests } = useRequests();
   const pending = requests?.filter((r) => (r.direction === "incoming" || r.internal) && r.status === "pending").length ?? 0;
   const can = useCan();
-  // Surveillance and the assistant read every patient of the hospital: hospital scope, like the server rule.
+  const canOpen = useCanOpen();
   const wholeHospital = can("read", "patient", WHOLE_HOSPITAL);
   const { data: liveAlerts = 0 } = useLiveAlertCount(wholeHospital);
   const dark = theme === "dark" || (theme === "system" && typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches);
@@ -89,19 +89,21 @@ export function NavRail() {
         <Link to="/patients" aria-label={t("nav.home")} className="mb-3 hidden rounded-[6px] outline-none focus-visible:outline-2 focus-visible:outline-ring md:block">
           <LogoMark size={26} className="text-foreground" />
         </Link>
-        {NAV.filter((n) => wholeHospital || (n.to !== "/surveillance" && n.to !== "/assistant")).map((n) => (
+        {NAV.filter((n) => canOpen(n.to)).map((n) => (
           <NavItem key={n.to} to={n.to} label={t(n.label)} icon={n.icon} shortcut={n.key} badge={n.to === "/workflows" ? pending : n.to === "/surveillance" ? liveAlerts : undefined} />
         ))}
         <NavItem to="/settings" label={t("nav.settings")} icon={GearIcon} shortcut="S" />
-        <Tooltip placement="end" content={t("nav.newPatient")}>
-          <AriaButton
-            aria-label={t("nav.newPatient")}
-            onPress={() => navigate({ to: "/patients", search: { new: 1 } })}
-            className="flex size-9 shrink-0 items-center md:mt-2 justify-center rounded-full bg-primary text-primary-foreground outline-none transition-transform data-[pressed]:scale-95 data-[hovered]:shadow-island data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-ring"
-          >
-            <PlusIcon size={18} weight="bold" />
-          </AriaButton>
-        </Tooltip>
+        {can("create", "patient") && (
+          <Tooltip placement="end" content={t("nav.newPatient")}>
+            <AriaButton
+              aria-label={t("nav.newPatient")}
+              onPress={() => navigate({ to: "/patients", search: { new: 1 } })}
+              className="flex size-9 shrink-0 items-center md:mt-2 justify-center rounded-full bg-primary text-primary-foreground outline-none transition-transform data-[pressed]:scale-95 data-[hovered]:shadow-island data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-ring"
+            >
+              <PlusIcon size={18} weight="bold" />
+            </AriaButton>
+          </Tooltip>
+        )}
       </div>
 
       <div className="glass glass-specular hidden flex-col items-center gap-1.5 rounded-full px-2.5 py-3.5 md:flex">
