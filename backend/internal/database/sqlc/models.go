@@ -223,6 +223,7 @@ type Invite struct {
 	UsedAt       pgtype.Timestamptz
 	StaffID      pgtype.UUID
 	CreatedAt    time.Time
+	Admin        bool
 }
 
 type Loan struct {

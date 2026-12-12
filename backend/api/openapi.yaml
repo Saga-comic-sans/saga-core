@@ -246,6 +246,48 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '404':
           $ref: '#/components/responses/NotFound'
+  /setup:
+    get:
+      operationId: getSetup
+      summary: Whether this node still needs its first administrator
+      tags:
+      - identity
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupStatus'
+    post:
+      operationId: setupNode
+      summary: Register the hospital, its departments and the first administrator, then sign in (only while no staff exist)
+      tags:
+      - identity
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetupRequest'
+      responses:
+        '200':
+          description: OK
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SessionCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
   /auth/sign-in:
     post:
       operationId: signIn
@@ -486,6 +528,85 @@ paths:
                   $ref: '#/components/schemas/Department'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+    post:
+      operationId: createDepartment
+      summary: Add a department (admin only)
+      tags:
+      - identity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DepartmentInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Department'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /departments/{dept}:
+    parameters:
+    - name: dept
+      in: path
+      required: true
+      schema:
+        type: string
+    patch:
+      operationId: updateDepartment
+      summary: Rename or describe a department (admin only)
+      tags:
+      - identity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DepartmentPatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Department'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+    delete:
+      operationId: deleteDepartment
+      summary: Delete a department nobody and nothing uses yet (admin only)
+      tags:
+      - identity
+      responses:
+        '204':
+          description: OK
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /roles:
     get:
       operationId: listRoles
@@ -503,6 +624,88 @@ paths:
                   $ref: '#/components/schemas/Role'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+    post:
+      operationId: createRole
+      summary: Add a role with its permissions (admin only)
+      tags:
+      - identity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+  /roles/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    patch:
+      operationId: updateRole
+      summary: Rename a role or change its permissions (admin only)
+      tags:
+      - identity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RolePatch'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+    delete:
+      operationId: deleteRole
+      summary: Delete a role nobody holds or is invited to (admin only)
+      tags:
+      - identity
+      responses:
+        '204':
+          description: OK
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /staff:
     get:
       operationId: listStaff
@@ -2925,9 +3128,165 @@ components:
           type: string
         name:
           type: string
+        permissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Permission'
       required:
       - id
       - name
+      - permissions
+    Permission:
+      type: object
+      description: One grant of a role (FR-ADM-006).
+      properties:
+        action:
+          type: string
+          enum:
+          - create
+          - read
+          - verify
+          - release
+          - correct
+          - share
+        objectType:
+          type: string
+          enum:
+          - patient
+          - record
+          - lab_result
+          - prescription
+          - resource
+          - workflow
+        scope:
+          type: string
+          enum:
+          - department
+          - hospital
+          - network
+      required:
+      - action
+      - objectType
+      - scope
+    RoleInput:
+      type: object
+      properties:
+        name:
+          type: string
+        permissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Permission'
+      required:
+      - name
+      - permissions
+    RolePatch:
+      type: object
+      properties:
+        name:
+          type: string
+        permissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Permission'
+    DepartmentInput:
+      type: object
+      properties:
+        id:
+          type: string
+          pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+          maxLength: 40
+          example: cardiology
+          description: Slug id, fixed once created.
+        name:
+          type: string
+        head:
+          type: string
+        beds:
+          type: integer
+          minimum: 0
+        floor:
+          type: string
+      required:
+      - id
+      - name
+    DepartmentPatch:
+      type: object
+      properties:
+        name:
+          type: string
+        head:
+          type: string
+        beds:
+          type: integer
+          minimum: 0
+        floor:
+          type: string
+    SetupStatus:
+      type: object
+      properties:
+        needed:
+          type: boolean
+          description: True while the node has no staff; the web app then opens the onboarding.
+      required:
+      - needed
+    SetupRequest:
+      type: object
+      properties:
+        hospital:
+          type: object
+          properties:
+            name:
+              type: string
+              example: CHU Alger
+            kind:
+              type: string
+              enum:
+              - chu
+              - eph
+              - ehs
+              - epsp
+              - clinic
+              - lab
+              - pharmacy
+            city:
+              type: string
+            wilaya:
+              type: string
+          required:
+          - name
+          - kind
+          - city
+          - wilaya
+        admin:
+          type: object
+          properties:
+            name:
+              type: string
+            title:
+              type: string
+            email:
+              type: string
+            password:
+              type: string
+              minLength: 12
+            departmentId:
+              type: string
+              description: One of the departments sent with this request.
+          required:
+          - name
+          - email
+          - password
+          - departmentId
+        departments:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/DepartmentInput'
+      required:
+      - hospital
+      - admin
+      - departments
     Staff:
       type: object
       properties:
@@ -2980,9 +3339,15 @@ components:
             - en
             - fr
             - ar
+          permissions:
+            type: array
+            description: The grants of the member's role; the server enforces them, the UI hides what they do not allow.
+            items:
+              $ref: '#/components/schemas/Permission'
         required:
         - title
         - locale
+        - permissions
     SignInRequest:
       type: object
       properties:
@@ -3095,6 +3460,9 @@ components:
           type: string
         departmentId:
           type: string
+        admin:
+          type: boolean
+          description: The new member can administer this node (staff, departments, roles, settings).
       required:
       - name
       - email

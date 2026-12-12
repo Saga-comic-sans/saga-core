@@ -534,7 +534,7 @@ func (o *outboxEnv) devServer(t *testing.T, enabled bool) *env {
 		Identity: identityapi.New(idSvc, clock),
 		Platform: platformapi.New(platSvc, clock, func(ctx context.Context) error { return o.pool.Ping(ctx) }),
 	}
-	srv := httptest.NewServer(api.Handler(server, idSvc, discard))
+	srv := httptest.NewServer(api.Handler(server, idSvc, o.db, discard))
 	t.Cleanup(srv.Close)
 	e := *o.env
 	e.srv = srv

@@ -14,8 +14,9 @@ type Department struct {
 }
 
 type Role struct {
-	ID   uuid.UUID
-	Name string
+	ID          uuid.UUID
+	Name        string
+	Permissions []Permission
 }
 
 type Staff struct {
@@ -42,7 +43,8 @@ func (s Staff) LastActiveMin(now time.Time) int {
 
 type CurrentUser struct {
 	Staff
-	Locale string
+	Locale      string
+	Permissions []Permission
 }
 
 type Preferences struct {
@@ -76,6 +78,7 @@ type Invite struct {
 	Role         string
 	DepartmentID string
 	CodeHash     []byte
+	Admin        bool
 	InvitedBy    *uuid.UUID
 	ExpiresAt    time.Time
 	CreatedAt    time.Time
@@ -91,6 +94,18 @@ type Repo interface {
 	DepartmentExists(ctx context.Context, tx domain.Tx, id string) (bool, error)
 	ListRoles(ctx context.Context, tx domain.Tx) ([]Role, error)
 	RoleByName(ctx context.Context, tx domain.Tx, name string) (Role, error)
+	RoleByID(ctx context.Context, tx domain.Tx, id uuid.UUID) (Role, error)
+	InsertRole(ctx context.Context, tx domain.Tx, r Role) error
+	UpdateRole(ctx context.Context, tx domain.Tx, r Role) error
+	DeleteRole(ctx context.Context, tx domain.Tx, id uuid.UUID) (bool, error)
+	DepartmentByID(ctx context.Context, tx domain.Tx, id string) (Department, error)
+	InsertDepartment(ctx context.Context, tx domain.Tx, d Department) error
+	UpdateDepartment(ctx context.Context, tx domain.Tx, d Department) error
+	DeleteDepartment(ctx context.Context, tx domain.Tx, id string) (bool, error)
+
+	LockSetup(ctx context.Context, tx domain.Tx) error
+	AnyStaff(ctx context.Context, tx domain.Tx) (bool, error)
+	SetupHospital(ctx context.Context, tx domain.Tx, h Hospital, departments int, at time.Time) error
 
 	ListStaff(ctx context.Context, tx domain.Tx) ([]Staff, error)
 	StaffByID(ctx context.Context, tx domain.Tx, id uuid.UUID) (Staff, error)

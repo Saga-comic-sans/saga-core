@@ -26,8 +26,8 @@ export const signalsQueryOptions = () =>
 export const useSignals = () => useQuery(signalsQueryOptions());
 
 /** Number of live alerts, for the nav badge. */
-export const useLiveAlertCount = () => useQuery({ ...alertsQueryOptions("live"), select: (rows) => rows.length });
+export const useLiveAlertCount = (enabled = true) => useQuery({ ...alertsQueryOptions("live"), select: (rows) => rows.length, enabled });
 
 /** Node ids of the hospitals with a live alert, for the network map. */
-export const useOutbreakNodes = () =>
-  useQuery({ ...alertsQueryOptions("live"), select: (rows): ReadonlySet<string> => new Set(rows.map((r) => r.hospital.node)) });
+export const useOutbreakNodes = (enabled = true) =>
+  useQuery({ ...alertsQueryOptions("live"), select: (rows): ReadonlySet<string> => new Set(rows.map((r) => r.hospital.node)), enabled });

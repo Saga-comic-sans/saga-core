@@ -125,7 +125,7 @@ func (h *Identity) ListDepartments(ctx context.Context, _ gen.ListDepartmentsReq
 	}
 	out := make(gen.ListDepartments200JSONResponse, len(list))
 	for i, d := range list {
-		out[i] = gen.Department{Id: d.ID, Name: d.Name, Head: d.Head, Beds: d.Beds, Floor: d.Floor}
+		out[i] = toDepartment(d)
 	}
 	return out, nil
 }
@@ -137,7 +137,7 @@ func (h *Identity) ListRoles(ctx context.Context, _ gen.ListRolesRequestObject) 
 	}
 	out := make(gen.ListRoles200JSONResponse, len(list))
 	for i, r := range list {
-		out[i] = gen.Role{Id: r.ID.String(), Name: r.Name}
+		out[i] = toRole(r)
 	}
 	return out, nil
 }
@@ -157,7 +157,9 @@ func (h *Identity) ListStaff(ctx context.Context, _ gen.ListStaffRequestObject) 
 
 func (h *Identity) InviteStaff(ctx context.Context, req gen.InviteStaffRequestObject) (gen.InviteStaffResponseObject, error) {
 	b := req.Body
-	st, code, err := h.svc.Invite(ctx, identity.InviteInput{Name: b.Name, Email: b.Email, Role: b.Role, DepartmentID: b.DepartmentId})
+	st, code, err := h.svc.Invite(ctx, identity.InviteInput{
+		Name: b.Name, Email: b.Email, Role: b.Role, DepartmentID: b.DepartmentId, Admin: b.Admin != nil && *b.Admin,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -217,7 +219,7 @@ func (h *Identity) currentUser(cu identity.CurrentUser) gen.CurrentUser {
 	return gen.CurrentUser{
 		Id: s.Id, Name: s.Name, Role: s.Role, DepartmentId: s.DepartmentId, Email: s.Email, Phone: s.Phone,
 		Shift: gen.CurrentUserShift(s.Shift), Admin: s.Admin, LastActiveMin: s.LastActiveMin, Pending: s.Pending,
-		Title: cu.Title, Locale: gen.CurrentUserLocale(cu.Locale),
+		Title: cu.Title, Locale: gen.CurrentUserLocale(cu.Locale), Permissions: toPermissions(cu.Permissions),
 	}
 }
 

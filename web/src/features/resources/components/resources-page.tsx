@@ -21,12 +21,14 @@ import { countByTab, isStock } from "../api/mappers";
 import { RESOURCE_STATUS, RESOURCE_TAB_LABEL } from "../lib/resources";
 import { RESOURCE_TABS, type Resource, type ResourceStatus, type ResourceTab, type ResourceType } from "../types";
 import { ResourceGrid } from "./resource-grid";
+import { useCan } from "@/shared/lib/use-can";
 
 const route = getRouteApi("/_app/resources");
 
 export function ResourcesPage() {
   const t = useT();
   const { dept } = useDepartment();
+  const can = useCan();
   const navigate = useNavigate();
   const nav = route.useNavigate();
   const { tab = "all", q = "", status } = route.useSearch();
@@ -60,7 +62,7 @@ export function ResourcesPage() {
           </div>
           <div className="flex items-center gap-2">
             <Button icon={ShareNetworkIcon} onPress={() => navigate({ to: "/workflows" })}>{t("resources.request")}</Button>
-            <Button variant="primary" icon={PlusIcon} onPress={() => setAdding(true)}>{t("resources.add")}</Button>
+            {can("create", "resource", dept) && <Button variant="primary" icon={PlusIcon} onPress={() => setAdding(true)}>{t("resources.add")}</Button>}
           </div>
         </div>
 

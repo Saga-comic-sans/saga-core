@@ -79,7 +79,7 @@ func mapErr(err error) error {
 		return domain.ErrNotFound
 	}
 	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "23505" {
+	if errors.As(err, &pg) && (pg.Code == "23505" || pg.Code == "23503") {
 		return fmt.Errorf("%w: %s", domain.ErrConflict, pg.ConstraintName)
 	}
 	return err

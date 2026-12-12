@@ -20,6 +20,7 @@ import { Tooltip } from "@/components/ui/overlays";
 import { Kbd } from "@/components/ui/badges";
 import { useRequests } from "@/features/workflows";
 import { useMe, useSignOut } from "@/features/auth";
+import { useCan, WHOLE_HOSPITAL } from "@/shared/lib/use-can";
 import { useLiveAlertCount } from "@/features/surveillance";
 import { useTheme } from "@/stores/ui";
 import { cx } from "@/lib/cx";
@@ -75,7 +76,10 @@ export function NavRail() {
   const signOut = useSignOut();
   const { data: requests } = useRequests();
   const pending = requests?.filter((r) => (r.direction === "incoming" || r.internal) && r.status === "pending").length ?? 0;
-  const { data: liveAlerts = 0 } = useLiveAlertCount();
+  const can = useCan();
+  // Surveillance and the assistant read every patient of the hospital: hospital scope, like the server rule.
+  const wholeHospital = can("read", "patient", WHOLE_HOSPITAL);
+  const { data: liveAlerts = 0 } = useLiveAlertCount(wholeHospital);
   const dark = theme === "dark" || (theme === "system" && typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches);
 
   return (
@@ -84,7 +88,7 @@ export function NavRail() {
         <Link to="/patients" aria-label={t("nav.home")} className="mb-3 hidden rounded-[6px] outline-none focus-visible:outline-2 focus-visible:outline-ring md:block">
           <LogoMark size={26} className="text-foreground" />
         </Link>
-        {NAV.map((n) => (
+        {NAV.filter((n) => wholeHospital || (n.to !== "/surveillance" && n.to !== "/assistant")).map((n) => (
           <NavItem key={n.to} to={n.to} label={t(n.label)} icon={n.icon} shortcut={n.key} badge={n.to === "/workflows" ? pending : n.to === "/surveillance" ? liveAlerts : undefined} />
         ))}
         <NavItem to="/settings" label={t("nav.settings")} icon={GearIcon} shortcut="S" />

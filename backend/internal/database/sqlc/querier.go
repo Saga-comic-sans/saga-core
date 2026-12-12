@@ -25,6 +25,8 @@ type Querier interface {
 	AnalyticsStay(ctx context.Context, arg AnalyticsStayParams) ([]AnalyticsStayRow, error)
 	AnalyticsWards(ctx context.Context, dept string) ([]AnalyticsWardsRow, error)
 	AnalyticsWindow(ctx context.Context, arg AnalyticsWindowParams) (AnalyticsWindowRow, error)
+	// own key: the outbox relay holds 7340043 for its lifetime
+	AnyStaff(ctx context.Context) (bool, error)
 	// Moves the first waiting hospital of a nearest-first run to the asked ones.
 	AskNextPeer(ctx context.Context, arg AskNextPeerParams) (uuid.UUID, error)
 	// Current patients per department and status (one hospital: a few hundred rows at most).
@@ -56,9 +58,11 @@ type Querier interface {
 	CountPatientsByStatus(ctx context.Context, arg CountPatientsByStatusParams) ([]CountPatientsByStatusRow, error)
 	DeleteAssistantThread(ctx context.Context, arg DeleteAssistantThreadParams) (int64, error)
 	DeleteColumn(ctx context.Context, arg DeleteColumnParams) error
+	DeleteDepartment(ctx context.Context, id string) (int64, error)
 	DeleteFLCapabilities(ctx context.Context, peerID uuid.UUID) error
 	DeleteInboxOlderThan(ctx context.Context, arg DeleteInboxOlderThanParams) (int64, error)
 	DeletePublishedOutboxOlderThan(ctx context.Context, arg DeletePublishedOutboxOlderThanParams) (int64, error)
+	DeleteRole(ctx context.Context, id uuid.UUID) (int64, error)
 	DepartmentExists(ctx context.Context, id string) (bool, error)
 	ExecutorOf(ctx context.Context, id uuid.UUID) (ExecutorOfRow, error)
 	ExtendSession(ctx context.Context, arg ExtendSessionParams) error
@@ -74,6 +78,7 @@ type Querier interface {
 	// Federated learning (docs/federated-learning.md).
 	FLSelfPeer(ctx context.Context) (FLSelfPeerRow, error)
 	FLWorkSessions(ctx context.Context) ([]FLWorkSessionsRow, error)
+	FileDepartment(ctx context.Context, id uuid.UUID) (string, error)
 	FinishFLJob(ctx context.Context, arg FinishFLJobParams) error
 	GetAssistantThread(ctx context.Context, arg GetAssistantThreadParams) (AssistantThread, error)
 	GetColumn(ctx context.Context, arg GetColumnParams) (PatientColumn, error)
@@ -94,6 +99,7 @@ type Querier interface {
 	GetPreferences(ctx context.Context, staffID uuid.UUID) (Preference, error)
 	GetRecordVersion(ctx context.Context, arg GetRecordVersionParams) (RecordVersion, error)
 	GetResource(ctx context.Context, id uuid.UUID) (GetResourceRow, error)
+	GetRole(ctx context.Context, id uuid.UUID) (Role, error)
 	GetRoleByName(ctx context.Context, name string) (Role, error)
 	GetRunForUpdate(ctx context.Context, id uuid.UUID) (GetRunForUpdateRow, error)
 	GetSelfPeer(ctx context.Context) (Peer, error)
@@ -192,12 +198,14 @@ type Querier interface {
 	ListenEvents(ctx context.Context) error
 	ListenOutbox(ctx context.Context) error
 	LiveVersions(ctx context.Context, patientIds []uuid.UUID) ([]LiveVersionsRow, error)
+	LoanDepartment(ctx context.Context, id uuid.UUID) (string, error)
 	LocalPatientByMRN(ctx context.Context, mrn string) (uuid.UUID, error)
 	LocalResourceByCode(ctx context.Context, code string) (LocalResourceByCodeRow, error)
 	LockAuditChain(ctx context.Context) error
 	LockFLSession(ctx context.Context, id uuid.UUID) error
 	LockMRN(ctx context.Context) error
 	LockResource(ctx context.Context, id uuid.UUID) error
+	LockSetup(ctx context.Context) error
 	// Surveillance module: outbreak alerts and the admission counts the detector reads.
 	// Counts are bounded by a time range on patients_admitted_at; alert lists by a limit.
 	// Serialises scans: the ticker and a manual scan never evaluate at the same time.
@@ -218,6 +226,8 @@ type Querier interface {
 	NextWorkflowNumber(ctx context.Context) (int32, error)
 	OutboxStats(ctx context.Context, now time.Time) (OutboxStatsRow, error)
 	OwnershipTransferApplied(ctx context.Context, pdIndex int64) (bool, error)
+	// Department of the object a request targets, for role scope checks.
+	PatientDepartment(ctx context.Context, id uuid.UUID) (string, error)
 	PeerIDByNode(ctx context.Context, nodeID string) (PeerIDByNodeRow, error)
 	PeersByIDs(ctx context.Context, ids []uuid.UUID) ([]PeersByIDsRow, error)
 	PeersByNodes(ctx context.Context, nodeIds []string) ([]PeersByNodesRow, error)
@@ -231,6 +241,7 @@ type Querier interface {
 	RenameSelfPeer(ctx context.Context, arg RenameSelfPeerParams) (int64, error)
 	ResolveOutboxTargets(ctx context.Context, nodeIds []string) ([]ResolveOutboxTargetsRow, error)
 	ResourceCodeTaken(ctx context.Context, code string) (bool, error)
+	ResourceDepartment(ctx context.Context, id uuid.UUID) (string, error)
 	ResourceKPIs(ctx context.Context, dept string) (ResourceKPIsRow, error)
 	RevokeAllSessions(ctx context.Context, arg RevokeAllSessionsParams) error
 	RevokeOtherSessions(ctx context.Context, arg RevokeOtherSessionsParams) error
@@ -247,6 +258,8 @@ type Querier interface {
 	SetCommentResolved(ctx context.Context, arg SetCommentResolvedParams) error
 	SetPeerProfile(ctx context.Context, arg SetPeerProfileParams) (int64, error)
 	SetRunStatus(ctx context.Context, arg SetRunStatusParams) error
+	SetupHospital(ctx context.Context, arg SetupHospitalParams) error
+	SetupSelfPeer(ctx context.Context, arg SetupSelfPeerParams) (int64, error)
 	SignRecordVersion(ctx context.Context, arg SignRecordVersionParams) (int64, error)
 	StaffEmailTaken(ctx context.Context, arg StaffEmailTakenParams) (bool, error)
 	StaffIDsByRole(ctx context.Context, name string) ([]uuid.UUID, error)
@@ -266,9 +279,11 @@ type Querier interface {
 	// Asked hospitals that have not answered a run yet.
 	UnansweredPeers(ctx context.Context, id uuid.UUID) ([]string, error)
 	UpdateColumn(ctx context.Context, arg UpdateColumnParams) error
+	UpdateDepartment(ctx context.Context, arg UpdateDepartmentParams) error
 	UpdateFLSession(ctx context.Context, arg UpdateFLSessionParams) (int64, error)
 	UpdatePatient(ctx context.Context, arg UpdatePatientParams) (int64, error)
 	UpdateResource(ctx context.Context, arg UpdateResourceParams) (int64, error)
+	UpdateRole(ctx context.Context, arg UpdateRoleParams) error
 	UpdateStaffAssignment(ctx context.Context, arg UpdateStaffAssignmentParams) error
 	UpdateStaffProfile(ctx context.Context, arg UpdateStaffProfileParams) error
 	UpdateSurveillanceAlert(ctx context.Context, arg UpdateSurveillanceAlertParams) (int64, error)

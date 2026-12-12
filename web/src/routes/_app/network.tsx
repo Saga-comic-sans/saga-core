@@ -17,6 +17,9 @@ import { useOutbreakNodes } from "@/features/surveillance";
 import { useNodeIdentity } from "@/features/health";
 import { HospitalDrawer, useWorkflows } from "@/features/workflows";
 import { trainingLayer, useFederatedSession, useFederatedSessions } from "@/features/federated";
+import { useMe } from "@/features/auth";
+import { AddHospitalNode, RemoveHospitalNode } from "@/features/onboarding";
+import { useCan, WHOLE_HOSPITAL } from "@/shared/lib/use-can";
 import type { Hospital } from "@/mocks/types";
 
 export const Route = createFileRoute("/_app/network")({
@@ -42,7 +45,8 @@ function NetworkPage() {
   const { data: wfs = [] } = useWorkflows();
   const sendable = wfs.find((w) => w.status === "active" && w.scope !== "internal");
   const { data: hospitals, isLoading, isError, refetch } = useHospitals();
-  const { data: outbreakNodes } = useOutbreakNodes();
+  const can = useCan();
+  const { data: outbreakNodes } = useOutbreakNodes(can("read", "patient", WHOLE_HOSPITAL));
   // Federated training layer: the running training (or the one picked), drawn over the same links.
   const { data: trainings = [] } = useFederatedSessions();
   const [trainingId, setTrainingId] = useState<string | null>(null);
@@ -67,12 +71,17 @@ function NetworkPage() {
     [hospitals, filter, q],
   );
   const sel = hospitals?.find((x) => x.id === selected);
+  const isAdmin = !!useMe().data?.admin;
   const online = hospitals?.filter((x) => x.status === "online").length ?? 0;
   const issues = hospitals?.filter((x) => x.status === "offline" || x.status === "syncing").length ?? 0;
 
   return (
     <>
-      <PageHeader title={<PageTitle k="nav.network" />} />
+      <PageHeader title={<PageTitle k="nav.network" />}>
+        <span title={isAdmin ? undefined : t("settings.adminOnly")}>
+          <AddHospitalNode isDisabled={!isAdmin} />
+        </span>
+      </PageHeader>
       {isError && <ErrorState onRetry={() => refetch()} />}
       <div className="relative h-[calc(100dvh-130px)] min-h-[600px] overflow-hidden rounded-card border border-border">
         {isLoading && <div className="absolute inset-0 z-20 bg-muted"><PageLoader label="Connecting to the network" /></div>}
@@ -153,6 +162,7 @@ function NetworkPage() {
                   <Button size="sm" variant="primary" icon={FlowArrowIcon} isDisabled={!sendable} onPress={() => sendable && navigate({ to: "/workflows", search: { run: sendable.id, to: sel.id } })}>
                     {!sendable ? "No workflow to send" : sel.status === "offline" ? "Queue request" : "Send request"}
                   </Button>
+                  {isAdmin && <RemoveHospitalNode node={sel.node} name={sel.name} />}
                 </div>
               </section>
             )}

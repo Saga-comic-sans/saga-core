@@ -15,6 +15,7 @@ import { useReturnLoan, useSetShared, useUpdateResource } from "../api/mutations
 import { isStock } from "../api/mappers";
 import { RESOURCE_ICON, RESOURCE_STATUS } from "../lib/resources";
 import type { Resource } from "../types";
+import { useCan } from "@/shared/lib/use-can";
 
 const COLS: (MessageKey | "")[] = ["", "resources.col.resource", "resources.col.id", "resources.col.location", "resources.col.status", "resources.col.availability", "resources.col.shared", "resources.col.updated", ""];
 const W = [40, undefined, 130, 190, 140, 230, 100, 130, 48];
@@ -105,7 +106,8 @@ function Row({ r, dept, selected, onSelect, onEditStock, onLend }: { r: Resource
   const st = RESOURCE_STATUS[r.status];
   const I = RESOURCE_ICON[r.type];
   const stock = isStock(r);
-  const cannotShare = r.status === "low" || r.status === "maintenance" || r.status === "on-loan";
+  const can = useCan();
+  const cannotShare = r.status === "low" || r.status === "maintenance" || r.status === "on-loan" || !can("share", "resource", dept, true);
   const toggle = (v: boolean) =>
     share.mutate({ id: r.id, shared: v }, { onSuccess: () => toast.success(t(v ? "resources.toast.offered" : "resources.toast.kept", { name: r.name })) });
   const shareSwitch = <Switch aria-label={t("resources.share.aria", { name: r.name })} isSelected={r.shared} isDisabled={cannotShare} onChange={toggle} />;

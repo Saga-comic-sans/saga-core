@@ -9,7 +9,7 @@ x-certs: &certs
 
 services:
   postgres:
-    image: saga/backup:dev
+    image: ${BACKUP_IMAGE:-saga/backup:dev}
     pull_policy: never
     command: ["postgres", "-c", "wal_level=replica", "-c", "archive_mode=on", "-c", "archive_command=saga-backup push %p %f", "-c", "archive_timeout=60", "-c", "hba_file=/etc/saga/pg_hba.conf"]
     environment: { POSTGRES_USER: saga, POSTGRES_PASSWORD: saga, POSTGRES_DB: saga, BACKUP_DIR: /var/lib/saga/backups }
@@ -19,11 +19,11 @@ services:
       timeout: 3s
       retries: 20
     volumes: [pg:/var/lib/postgresql/data, backups:/var/lib/saga/backups, ../postgres/pg_hba.conf:/etc/saga/pg_hba.conf:ro]
-    ports: ["5449:5432"]
+    ports: ["${PG_PORT:-5449}:5432"]
     networks: [hospital]
 
   migrate:
-    image: saga/migrate:dev
+    image: ${MIGRATE_IMAGE:-saga/migrate:dev}
     environment: { GOOSE_DBSTRING: "postgres://saga:saga@postgres:5432/saga?sslmode=disable" }
     depends_on: { postgres: { condition: service_healthy } }
     restart: "no"
@@ -32,18 +32,18 @@ services:
   certs:
     <<: *certs
     volumes:
-      - ../pki/out/${EXTRA_NODE}/grpc.chain.crt:/src/grpc.chain.crt:ro
-      - ../pki/out/${EXTRA_NODE}/grpc.key:/src/grpc.key:ro
-      - ../pki/out/root.crt:/src/root.crt:ro
+      - ${PKI_OUT:-../pki/out}/${EXTRA_NODE}/grpc.chain.crt:/src/grpc.chain.crt:ro
+      - ${PKI_OUT:-../pki/out}/${EXTRA_NODE}/grpc.key:/src/grpc.key:ro
+      - ${PKI_OUT:-../pki/out}/root.crt:/src/root.crt:ro
       - certs:/certs
 
   certs-pd:
     <<: *certs
     environment: { SVC: pd }
     volumes:
-      - ../pki/out/${EXTRA_NODE}/pd.chain.crt:/src/pd.chain.crt:ro
-      - ../pki/out/${EXTRA_NODE}/pd.key:/src/pd.key:ro
-      - ../pki/out/root.crt:/src/root.crt:ro
+      - ${PKI_OUT:-../pki/out}/${EXTRA_NODE}/pd.chain.crt:/src/pd.chain.crt:ro
+      - ${PKI_OUT:-../pki/out}/${EXTRA_NODE}/pd.key:/src/pd.key:ro
+      - ${PKI_OUT:-../pki/out}/root.crt:/src/root.crt:ro
       - certs-pd:/certs
 
   nats:
@@ -56,13 +56,13 @@ services:
       timeout: 3s
       retries: 20
     volumes:
-      - ../nats/entrypoint.sh:/etc/nats/entrypoint.sh:ro
-      - ../pki/out/${EXTRA_NODE}/nats.chain.crt:/certs/nats.chain.crt:ro
-      - ../pki/out/${EXTRA_NODE}/nats.key:/certs/nats.key:ro
-      - ../pki/out/root.crt:/certs/root.crt:ro
+      - ${NATS_DIR:-../nats}/entrypoint.sh:/etc/nats/entrypoint.sh:ro
+      - ${PKI_OUT:-../pki/out}/${EXTRA_NODE}/nats.chain.crt:/certs/nats.chain.crt:ro
+      - ${PKI_OUT:-../pki/out}/${EXTRA_NODE}/nats.key:/certs/nats.key:ro
+      - ${PKI_OUT:-../pki/out}/root.crt:/certs/root.crt:ro
       - nats:/data
       - nats-users:/nats-users
-    ports: ["4239:4222", "8239:8222"]
+    ports: ["${NATS_PORT:-4239}:4222", "${NATS_MON_PORT:-8239}:8222"]
     networks:
       hospital: { aliases: ["nats.${EXTRA_NODE}.saga"] }
       wan_ab: { aliases: ["nats.${EXTRA_NODE}.saga"] }
@@ -70,15 +70,15 @@ services:
       wan_bc: { aliases: ["nats.${EXTRA_NODE}.saga"] }
 
   pd:
-    image: saga/pd:dev
+    image: ${PD_IMAGE:-saga/pd:dev}
     environment:
       PD_ID: "${EXTRA_NODE:?set EXTRA_NODE=node-<id>}"
       PD_DATA_DIR: /data
       PD_ADDR: ":7000"
       PD_SEEDS: "pd.node-a.saga:7000,pd.node-b.saga:7000,pd.node-c.saga:7000"
       PD_ADMIN_ADDR: ":7443"
-      PD_PROFILE_NAME: "Hospital ${EXTRA_NODE}"
-      PD_PROFILE_CITY: "Tlemcen"
+      PD_PROFILE_NAME: "${PROFILE_NAME:-Hospital ${EXTRA_NODE}}"
+      PD_PROFILE_CITY: "${PROFILE_CITY:-Tlemcen}"
       PD_NODE_GRPC_ADDR: "grpc.${EXTRA_NODE}.saga:9090"
       PD_NODE_NATS_URL: "tls://nats.${EXTRA_NODE}.saga:4222"
       PD_BACKUP_ADDR: "backup.${EXTRA_NODE}.saga:9443"
@@ -92,7 +92,7 @@ services:
       retries: 20
     volumes: [pd:/data, certs-pd:/certs:ro]
     depends_on: { certs-pd: { condition: service_completed_successfully } }
-    ports: ["7089:7080", "7009:7000", "7449:7443"]
+    ports: ["${PD_HTTP_PORT:-7089}:7080", "${PD_PORT:-7009}:7000", "${PD_ADMIN_PORT:-7449}:7443"]
     networks:
       hospital: { aliases: ["pd.${EXTRA_NODE}.saga"] }
       wan_ab: { aliases: ["pd.${EXTRA_NODE}.saga"] }
@@ -100,7 +100,7 @@ services:
       wan_bc: { aliases: ["pd.${EXTRA_NODE}.saga"] }
 
   node:
-    image: saga/node:dev
+    image: ${NODE_IMAGE:-saga/node:dev}
     environment:
       NODE_ID: "${EXTRA_NODE}"
       DATABASE_URL: "postgres://saga:saga@postgres:5432/saga?sslmode=disable"
@@ -122,24 +122,36 @@ services:
       migrate: { condition: service_completed_successfully }
       certs: { condition: service_completed_successfully }
       nats: { condition: service_healthy }
-    ports: ["8089:8080"]
+    ports: ["${API_PORT:-8089}:8080"]
     networks:
       hospital: { aliases: ["grpc.${EXTRA_NODE}.saga"] }
       wan_ab: { aliases: ["grpc.${EXTRA_NODE}.saga"] }
       wan_ac: { aliases: ["grpc.${EXTRA_NODE}.saga"] }
       wan_bc: { aliases: ["grpc.${EXTRA_NODE}.saga"] }
 
+  web:
+    image: ${WEB_IMAGE:-saga/web:dev}
+    environment: { NODE_UPSTREAM: "node:8080" }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:3000/ || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    depends_on: { node: { condition: service_healthy } }
+    ports: ["${WEB_PORT:-3009}:3000"]
+    networks: [hospital]
+
   certs-backup:
     <<: *certs
     environment: { SVC: backup, OWNER: "70" }
     volumes:
-      - ../pki/out/${EXTRA_NODE}/backup.chain.crt:/src/backup.chain.crt:ro
-      - ../pki/out/${EXTRA_NODE}/backup.key:/src/backup.key:ro
-      - ../pki/out/root.crt:/src/root.crt:ro
+      - ${PKI_OUT:-../pki/out}/${EXTRA_NODE}/backup.chain.crt:/src/backup.chain.crt:ro
+      - ${PKI_OUT:-../pki/out}/${EXTRA_NODE}/backup.key:/src/backup.key:ro
+      - ${PKI_OUT:-../pki/out}/root.crt:/src/root.crt:ro
       - certs-backup:/certs
 
   backup:
-    image: saga/backup:dev
+    image: ${BACKUP_IMAGE:-saga/backup:dev}
     pull_policy: never
     entrypoint: ["saga-backup", "run"]
     user: postgres
@@ -160,11 +172,11 @@ services:
     volumes:
       - backups:/var/lib/saga/backups
       - certs-backup:/certs:ro
-      - ../pki/out/${EXTRA_NODE}/backup.pub:/keys/backup.pub:ro
+      - ${PKI_OUT:-../pki/out}/${EXTRA_NODE}/backup.pub:/keys/backup.pub:ro
     depends_on:
       postgres: { condition: service_healthy }
       certs-backup: { condition: service_completed_successfully }
-    ports: ["9189:9080"]
+    ports: ["${BACKUP_PORT:-9189}:9080"]
     networks:
       hospital: { aliases: ["backup.${EXTRA_NODE}.saga"] }
       wan_ab: { aliases: ["backup.${EXTRA_NODE}.saga"] }
