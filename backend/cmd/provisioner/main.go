@@ -361,6 +361,7 @@ func (p *provisioner) run(j *job) {
 	}{
 		{"certificates", []string{pki, "new-node", id}},
 		{"certificates", []string{pki, "issue", id}},
+		{"certificates", []string{pki, "backup-key", id}}, // age key the node's backup service encrypts to
 		{"starting", []string{"docker", "compose", "-p", "saga-" + id, "-f", filepath.Join(p.repo, "deploy/compose/extra-node.yml"), "up", "-d", "--wait"}},
 	}
 	for _, s := range steps {
@@ -387,6 +388,7 @@ func (p *provisioner) nodeEnv(k int, id string, j *job) []string {
 		"PKI_OUT=" + p.pkiOut, "EXTRA_NODE=" + id, "PROFILE_NAME=" + j.Hospital, "PROFILE_CITY=" + j.City,
 		port("WEB_PORT", 3000), port("API_PORT", 8080), port("PG_PORT", 5440), port("NATS_PORT", 4230),
 		port("NATS_MON_PORT", 8230), port("PD_HTTP_PORT", 7080), port("PD_PORT", 7000), port("PD_ADMIN_PORT", 7440),
+		port("BACKUP_PORT", 9180),
 	}
 }
 

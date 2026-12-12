@@ -17,7 +17,7 @@ import { useOutbreakNodes } from "@/features/surveillance";
 import { useNodeIdentity } from "@/features/health";
 import { HospitalDrawer, useWorkflows } from "@/features/workflows";
 import { useMe } from "@/features/auth";
-import { AddHospitalNode } from "@/features/onboarding";
+import { AddHospitalNode, RemoveHospitalNode } from "@/features/onboarding";
 import { useCan, WHOLE_HOSPITAL } from "@/shared/lib/use-can";
 import type { Hospital } from "@/mocks/types";
 
@@ -132,6 +132,7 @@ function NetworkPage() {
                   <Button size="sm" variant="primary" icon={FlowArrowIcon} isDisabled={!sendable} onPress={() => sendable && navigate({ to: "/workflows", search: { run: sendable.id, to: sel.id } })}>
                     {!sendable ? "No workflow to send" : sel.status === "offline" ? "Queue request" : "Send request"}
                   </Button>
+                  {isAdmin && <RemoveHospitalNode node={sel.node} name={sel.name} />}
                 </div>
               </section>
             )}
