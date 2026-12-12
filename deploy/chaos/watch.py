@@ -58,6 +58,35 @@ def snapshot():
     return s
 
 
+def backup(h):
+    d = fetch(h, 9080, 918, "/healthz")
+    if d is None:
+        return "down"
+    b = d.get("backup") or {}
+    q = b.get("queue_size", 0)
+    if b.get("under_replicated"):
+        return f"under ({q} queued)"
+    return "ok" if not q else f"{q} queued"
+
+
+def table(title):
+    s = snapshot()
+    peers = [f"node-{h}" for h in HOSPITALS]
+    cell = lambda v: {"ok": f"{GREEN}ok{RESET}", "up": f"{GREEN}up{RESET}", "pd": "pd", "leader": f"{CYAN}leader{RESET}"}.get(v, f"{RED}{v}{RESET}" if v in ("down", "unreachable") else (f"{YELLOW}{v}{RESET}" if v not in ("follower", "-") else v))
+    head = ["hospital", "backend", "PD", "membership"] + [f"→ {name(p)}" for p in peers] + ["backups"]
+    rows = []
+    for h in HOSPITALS:
+        n = f"node-{h}"
+        links = [("-" if p == n else s.get(f"{n}|peer|{p}", "?")) for p in peers]
+        rows.append([name(n), s.get(f"{n}|status", s.get(f"{n}|api", "?")), s.get(f"{n}|pd", "?"), s.get(f"{n}|cluster", "?")] + links + [backup(h)])
+    widths = [max(len(head[i]), *(len(r[i]) for r in rows)) for i in range(len(head))]
+    print(f"\n  {BOLD}{title}{RESET}  {DIM}{time.strftime('%H:%M:%S')} · PD leader: {name(s['pd|leader']) if s.get('pd|leader') else 'none'}{RESET}")
+    print("  " + "  ".join(f"{DIM}{head[i]:<{widths[i]}}{RESET}" for i in range(len(head))))
+    for r in rows:
+        print("  " + "  ".join(cell(r[i]) + " " * (widths[i] - len(r[i])) if i else f"{r[i]:<{widths[i]}}" for i in range(len(r))))
+    sys.stdout.flush()
+
+
 def describe(key, old, new):
     parts = key.split("|")
     if parts[0] == "pd":
@@ -107,6 +136,9 @@ def main():
 
 if __name__ == "__main__":
     try:
+        if len(sys.argv) > 2 and sys.argv[1] == "--table":
+            table(sys.argv[2])
+            sys.exit(0)
         main()
     except KeyboardInterrupt:
         sys.exit(0)

@@ -67,6 +67,8 @@ pause() {
 }
 
 WATCH_PID=""
+overview() { python3 "$DIR/watch.py" --table "$1"; }
+
 watch_start() { python3 "$DIR/watch.py" & WATCH_PID=$!; }
 watch_stop() { [[ -n "$WATCH_PID" ]] && kill "$WATCH_PID" 2>/dev/null; wait "$WATCH_PID" 2>/dev/null; WATCH_PID=""; }
 trap 'watch_stop; exit 130' INT TERM
@@ -96,15 +98,22 @@ act() {
   if ((${#ONLY[@]})) && [[ " ${ONLY[*]} " != *" $n "* ]]; then return; fi
   card "$n" "$title" "${desc[@]}"
   ((${#look[@]})) && browser "${look[@]}"
+  overview "network before act $n"
   pause "start act $n"
   rule
   watch_start
-  bash "$DIR/scenarios/$script.sh" ${args[@]+"${args[@]}"}
+  bash "$DIR/scenarios/$script.sh" ${args[@]+"${args[@]}"} &
+  local spid=$!
+  ( sleep "${OVERVIEW_AFTER:-20}"; kill -0 "$spid" 2>/dev/null && overview "network during act $n (fault active)" ) &
+  local opid=$!
+  wait "$spid"
   local rc=$?
+  kill "$opid" 2>/dev/null; wait "$opid" 2>/dev/null
   watch_stop
   rule
   if ((rc == 0)); then RESULTS+=("${G}✔${Z} act $n  $title"); else RESULTS+=("${R}✖${Z} act $n  $title"); fi
   recover
+  overview "network after act $n"
   pause "next act"
 }
 
