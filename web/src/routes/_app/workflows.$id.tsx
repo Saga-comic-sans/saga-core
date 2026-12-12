@@ -13,10 +13,11 @@ import { ErrorState } from "@/components/ui/feedback";
 import { PageLoader } from "@/components/brand/loader";
 import { FlowCard, NODE_META, type FlowData } from "@/components/workflows/flow-nodes";
 import { Inspector } from "@/components/workflows/inspector";
-import { useSaveWorkflow, useWorkflow } from "@/features/workflows";
+import { useNetworkHospitals, useSaveWorkflow, useWorkflow } from "@/features/workflows";
+import { useNodeIdentity } from "@/features/health";
 import { ago } from "@/lib/format";
 import { cx } from "@/lib/cx";
-import type { FlowNode, Workflow } from "@/features/workflows";
+import type { FlowNode, NetworkHospital, Workflow } from "@/features/workflows";
 
 export const Route = createFileRoute("/_app/workflows/$id")({ component: BuilderPage });
 
@@ -42,6 +43,8 @@ function Builder({ initial }: { initial: Workflow }) {
   const [selected, setSelected] = useState<string | null>("danger");
   const [pan, setPan] = useState(false);
   const save = useSaveWorkflow();
+  const { node } = useNodeIdentity();
+  const { data: hospitals = [] } = useNetworkHospitals();
   const navigate = useNavigate();
   const flow = useReactFlow();
 
@@ -124,11 +127,11 @@ function Builder({ initial }: { initial: Workflow }) {
             <CaretRightIcon size={14} className="text-faint-foreground" />
             <span className="text-body-strong">{wf.title}</span>
             <Chip tone={wf.status === "active" ? "green" : "neutral"}>{wf.status === "active" ? `Live · v${wf.version}` : `Draft · v${wf.version + 1}`}</Chip>
-            <span className="text-meta text-faint-foreground">{save.isPending ? "Saving on node-03…" : dirty ? "Unsaved changes · ⌘S to save" : `Saved on node-03 · ${ago(savedAt)}`}</span>
+            <span className="text-meta text-faint-foreground">{save.isPending ? `Saving on ${node}…` : dirty ? "Unsaved changes · ⌘S to save" : `Saved on ${node} · ${ago(savedAt)}`}</span>
           </nav>
           <div className="flex items-center gap-2">
-            <Button variant="ghost" icon={ClockCounterClockwiseIcon} onPress={() => toast(`${wf.code} history`, { description: `v${wf.version} published by ${wf.definedBy}. Earlier versions stay on node-03.` })}>History</Button>
-            <Button icon={PlayIcon} onPress={() => toast.success("Test run passed", { description: `A dry run reached ${wf.targets === "all" ? 7 : wf.targets.length} hospitals in the sandbox. Nothing was sent.` })}>Test run</Button>
+            <Button variant="ghost" icon={ClockCounterClockwiseIcon} onPress={() => toast(`${wf.code} history`, { description: wf.version ? `Live version v${wf.version}, last published or saved by ${wf.definedBy} ${ago(wf.updatedAt)}. ${wf.runs} run${wf.runs === 1 ? "" : "s"} so far.` : `Draft, never published. Last saved by ${wf.definedBy} ${ago(wf.updatedAt)}.` })}>History</Button>
+            <Button icon={PlayIcon} onPress={() => { const d = dryRun(wf, hospitals); (d.ok ? toast.success : toast.error)(d.ok ? "Dry run: nothing was sent" : "This workflow cannot run yet", { description: d.lines.join(" · ") }); }}>Test run</Button>
             {!wf.own && <span className="text-meta text-faint-foreground">Published by another hospital · read-only</span>}
             {wf.own && dirty && <Button onPress={() => persist()} isDisabled={save.isPending}>Save draft</Button>}
             {wf.own && <Button variant="primary" icon={BroadcastIcon} onPress={() => persist(true)} isDisabled={save.isPending}>Publish to network</Button>}
@@ -198,4 +201,30 @@ function Builder({ initial }: { initial: Workflow }) {
       </div>
     </>
   );
+}
+
+/** Who a launch would ask and what it would change, from live data; sends nothing. */
+function dryRun(wf: Workflow, hospitals: NetworkHospital[]): { ok: boolean; lines: string[] } {
+  const lines: string[] = [];
+  let ok = true;
+  if (wf.scope !== "external") lines.push(`asks ${wf.roles.join(", ") || "executors"} of this hospital`);
+  if (wf.scope !== "internal") {
+    const peers = hospitals.filter((h) => h.status !== "local" && (wf.targets === "all" || wf.targets.includes(h.id)));
+    const offline = peers.filter((h) => h.status === "offline").length;
+    if (!peers.length) {
+      ok = false;
+      lines.push("no hospital of the network to ask");
+    } else {
+      const first = wf.nearestFirst && peers.length > wf.maxResponders ? `nearest ${wf.maxResponders} first, then one more per decline` : "all at once";
+      lines.push(`asks ${peers.length} hospital${peers.length > 1 ? "s" : ""} (${first}${offline ? `, ${offline} offline: queued` : ""})`);
+    }
+  }
+  const missing = wf.fields.filter((f) => !f.label.trim() || (f.type === "select" && !f.options?.length));
+  if (missing.length) {
+    ok = false;
+    lines.push(`${missing.length} field${missing.length > 1 ? "s" : ""} incomplete`);
+  }
+  for (const a of wf.actions) lines.push(`on ${a.on}: ${a.kind}${a.op ? ` ${a.op}` : ""}${a.resource ? ` ${a.resource}` : a.table ? ` ${a.table}.${a.field}` : ""}`);
+  lines.push(`answer within ${wf.responseMinutes} min${wf.escalate ? `, then escalate to ${wf.escalateTo}` : ""}`);
+  return { ok, lines };
 }

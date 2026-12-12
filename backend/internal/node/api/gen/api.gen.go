@@ -1346,6 +1346,16 @@ type FlowNodeKind string
 
 // Health defines model for Health.
 type Health struct {
+	// Hospital This node's hospital name; shown before sign-in.
+	//
+	// Example: CHU Alger
+	Hospital *string `json:"hospital,omitempty"`
+
+	// Node This node's id; shown before sign-in.
+	//
+	// Example: node-a
+	Node *string `json:"node,omitempty"`
+
 	// Outbox Backlog of events not yet published to other nodes. Field names follow issue
 	Outbox *OutboxHealth `json:"outbox,omitempty"`
 
@@ -1789,6 +1799,9 @@ type Resource struct {
 	Id           string  `json:"id"`
 	Level        float32 `json:"level"`
 	LevelLabel   string  `json:"levelLabel"`
+
+	// LoanId The open loan, to return it.
+	LoanId *string `json:"loanId,omitempty"`
 
 	// LoanedTo Hospital id of the borrower.
 	LoanedTo  *string        `json:"loanedTo,omitempty"`

@@ -132,9 +132,10 @@ function WordPath() {
   return <path d={WORD_PATH} fill="currentColor" />;
 }
 
-const BOOT = ["Starting node-03", "Opening the local database", "Joining the hospital network", "Syncing with 6 hospitals"];
+const boot = (node = "this node") => [`Starting ${node}`, "Opening the local database", "Joining the hospital network", "Syncing with the network"];
 
-export function SplashScreen({ message }: { message?: string }) {
+export function SplashScreen({ message, node }: { message?: string; node?: string }) {
+  const BOOT = boot(node);
   const [n, setN] = useState(0);
   useEffect(() => {
     if (message) return;

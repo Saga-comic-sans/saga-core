@@ -23,7 +23,11 @@ func (h *Platform) GetHealth(ctx context.Context, _ gen.GetHealthRequestObject) 
 	if err := h.health(ctx); err != nil {
 		return gen.GetHealth503JSONResponse{Error: "unavailable", Message: "A dependency of this node is down"}, nil
 	}
-	return gen.GetHealth200JSONResponse{Status: "ok"}, nil
+	out := gen.GetHealth200JSONResponse{Status: "ok"}
+	if node, hospital, err := h.svc.Identity(ctx); err == nil && node != "" {
+		out.Node, out.Hospital = &node, &hospital
+	}
+	return out, nil
 }
 
 func (h *Platform) ListHospitals(ctx context.Context, _ gen.ListHospitalsRequestObject) (gen.ListHospitalsResponseObject, error) {

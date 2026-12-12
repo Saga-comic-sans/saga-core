@@ -13,7 +13,7 @@ import (
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
-func toResource(r sqlc.Resource, loanedTo uuid.UUID) resources.Resource {
+func toResource(r sqlc.Resource, loanedTo, loanID uuid.UUID) resources.Resource {
 	out := resources.Resource{
 		ID: r.ID, OriginPeerID: fromPgUUID(r.OriginPeerID), Code: r.Code, Name: r.Name, Sub: r.Sub, Type: r.Type, Group: r.Group,
 		Location: r.Location, Status: r.Status, Quantity: intPtr(r.Quantity), Threshold: intPtr(r.Threshold),
@@ -21,6 +21,9 @@ func toResource(r sqlc.Resource, loanedTo uuid.UUID) resources.Resource {
 	}
 	if loanedTo != uuid.Nil {
 		out.LoanedTo = &loanedTo
+	}
+	if loanID != uuid.Nil {
+		out.LoanID = &loanID
 	}
 	return out
 }
@@ -49,7 +52,7 @@ func (s *Store) ListResources(ctx context.Context, tx domain.Tx, dept string) ([
 			ID: r.ID, OriginPeerID: r.OriginPeerID, DepartmentID: r.DepartmentID, Code: r.Code, Name: r.Name, Sub: r.Sub,
 			Type: r.Type, Group: r.Group, Location: r.Location, Status: r.Status, Quantity: r.Quantity, Threshold: r.Threshold,
 			Shared: r.Shared, Version: r.Version, UpdatedAt: r.UpdatedAt,
-		}, r.LoanedTo)
+		}, r.LoanedTo, r.LoanID)
 	}
 	return out, mapErr(err)
 }
@@ -76,7 +79,7 @@ func (s *Store) ResourceForUpdate(ctx context.Context, tx domain.Tx, id uuid.UUI
 		ID: r.ID, OriginPeerID: r.OriginPeerID, DepartmentID: r.DepartmentID, Code: r.Code, Name: r.Name, Sub: r.Sub,
 		Type: r.Type, Group: r.Group, Location: r.Location, Status: r.Status, Quantity: r.Quantity, Threshold: r.Threshold,
 		Shared: r.Shared, Version: r.Version, UpdatedAt: r.UpdatedAt,
-	}, r.LoanedTo), nil
+	}, r.LoanedTo, r.LoanID), nil
 }
 
 func (s *Store) SelfPeerID(ctx context.Context, tx domain.Tx) (uuid.UUID, error) {

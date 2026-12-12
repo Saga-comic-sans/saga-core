@@ -1,18 +1,18 @@
 -- name: ListDepartmentResources :many
-SELECT r.*, l.to_peer_id AS loaned_to
+SELECT r.*, l.to_peer_id AS loaned_to, l.id AS loan_id
 FROM resources r
 LEFT JOIN LATERAL (
-    SELECT to_peer_id FROM loans WHERE resource_id = r.id AND returned_at IS NULL ORDER BY since DESC LIMIT 1
+    SELECT id, to_peer_id FROM loans WHERE resource_id = r.id AND returned_at IS NULL ORDER BY since DESC LIMIT 1
 ) l ON true
 WHERE r.department_id = $1
 ORDER BY r.type, r."group", r.code
 LIMIT 1000;
 
 -- name: GetResource :one
-SELECT r.*, l.to_peer_id AS loaned_to
+SELECT r.*, l.to_peer_id AS loaned_to, l.id AS loan_id
 FROM resources r
 LEFT JOIN LATERAL (
-    SELECT to_peer_id FROM loans WHERE resource_id = r.id AND returned_at IS NULL ORDER BY since DESC LIMIT 1
+    SELECT id, to_peer_id FROM loans WHERE resource_id = r.id AND returned_at IS NULL ORDER BY since DESC LIMIT 1
 ) l ON true
 WHERE r.id = $1;
 

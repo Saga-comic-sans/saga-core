@@ -5,7 +5,7 @@ import { PageHeader, PageTitle } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/badges";
-import { SearchField, Select, TextField } from "@/components/ui/fields";
+import { SearchField, Select, TextField, fieldClass } from "@/components/ui/fields";
 import { Tabs, SegmentedControl } from "@/components/ui/tabs";
 import { Dialog } from "@/components/ui/overlays";
 import { ErrorState, Skeleton } from "@/components/ui/feedback";
@@ -15,8 +15,8 @@ import type { DepartmentId } from "@/mocks/types";
 import { deptName } from "@/lib/departments";
 import { isApiError } from "@/shared/api/errors";
 import { useT } from "@/i18n";
-import { useResources } from "../api/queries";
-import { useCreateResource, useUpdateResource } from "../api/mutations";
+import { useLendTargets, useResources } from "../api/queries";
+import { useCreateResource, useLendResource, useUpdateResource } from "../api/mutations";
 import { countByTab, isStock } from "../api/mappers";
 import { RESOURCE_STATUS, RESOURCE_TAB_LABEL } from "../lib/resources";
 import { RESOURCE_TABS, type Resource, type ResourceStatus, type ResourceTab, type ResourceType } from "../types";
@@ -33,6 +33,7 @@ export function ResourcesPage() {
   const { data, isLoading, isError, refetch } = useResources(dept);
   const [adding, setAdding] = useState(false);
   const [stock, setStock] = useState<Resource | null>(null);
+  const [lending, setLending] = useState<Resource | null>(null);
 
   const filtered = useMemo(() => {
     const needle = q.toLowerCase();
@@ -92,11 +93,12 @@ export function ResourcesPage() {
               onSelectionChange={(v) => setSearch({ tab: v === "all" ? undefined : (v as ResourceTab) })}
             />
           </div>
-          {isError ? <ErrorState title={t("resources.error.title")} onRetry={() => refetch()} /> : <ResourceGrid items={filtered} loading={isLoading} dept={dept} onEditStock={setStock} onClearFilters={q || status ? () => setSearch({ q: undefined, status: undefined }) : undefined} />}
+          {isError ? <ErrorState title={t("resources.error.title")} onRetry={() => refetch()} /> : <ResourceGrid items={filtered} loading={isLoading} dept={dept} onEditStock={setStock} onLend={setLending} onClearFilters={q || status ? () => setSearch({ q: undefined, status: undefined }) : undefined} />}
         </Card>
       </div>
       <AddResourceDialog isOpen={adding} onOpenChange={setAdding} dept={dept} />
       {stock && <StockDialog resource={stock} onClose={() => setStock(null)} />}
+      {lending && <LendDialog resource={lending} onClose={() => setLending(null)} />}
     </>
   );
 }
@@ -184,6 +186,55 @@ function StockDialog({ resource, onClose }: { resource: Resource; onClose: () =>
         autoFocus
         description={resource.threshold && n < resource.threshold ? t("resources.stock.below") : undefined}
       />
+    </Dialog>
+  );
+}
+
+function LendDialog({ resource, onClose }: { resource: Resource; onClose: () => void }) {
+  const t = useT();
+  const lend = useLendResource();
+  const { data: hospitals = [], isLoading } = useLendTargets();
+  const stock = resource.type === "blood" || resource.type === "pharmacy";
+  const week = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+  const [hospitalId, setHospitalId] = useState<string | null>(null);
+  const [qty, setQty] = useState("1");
+  const [due, setDue] = useState(week);
+  const n = Number(qty);
+  const okQty = Number.isInteger(n) && n >= 1 && (!stock || n <= (resource.quantity ?? 0));
+  return (
+    <Dialog
+      isOpen
+      onOpenChange={(o) => !o && onClose()}
+      size="sm"
+      title={t("resources.lend.title")}
+      description={t("resources.lend.description", { name: resource.name })}
+      footer={(close) => (
+        <>
+          <Button variant="ghost" onPress={close}>{t("resources.cancel")}</Button>
+          <Button
+            variant="primary"
+            isDisabled={!hospitalId || !okQty || !due || lend.isPending}
+            onPress={() => lend.mutate({ id: resource.id, hospitalId: hospitalId!, quantity: stock ? n : 1, dueAt: new Date(`${due}T18:00:00`).toISOString() }, { onSuccess: close })}
+          >
+            {t("resources.lend.submit")}
+          </Button>
+        </>
+      )}
+    >
+      <div className="flex flex-col gap-4">
+        <Select
+          label={t("resources.lend.hospital")}
+          placeholder={isLoading ? "…" : undefined}
+          selectedKey={hospitalId}
+          onSelectionChange={(k) => setHospitalId(String(k))}
+          options={hospitals.map((h) => ({ id: h.id, label: `${h.name} · ${h.node}` }))}
+        />
+        {stock && <TextField label={t("resources.lend.quantity")} inputMode="numeric" value={qty} onChange={setQty} description={`${resource.quantity ?? 0} ${t("resources.lend.inStock")}`} />}
+        <label className="flex flex-col gap-1.5">
+          <span className="text-body-strong">{t("resources.lend.due")}</span>
+          <input type="date" className={fieldClass} value={due} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setDue(e.target.value)} />
+        </label>
+      </div>
     </Dialog>
   );
 }

@@ -1,6 +1,6 @@
 import { AmbulanceIcon, BabyCarriageIcon, BabyIcon, DnaIcon, HeartbeatIcon, HospitalIcon, PulseIcon, ScissorsIcon, type Icon } from "@phosphor-icons/react";
 import type { DepartmentId } from "@/mocks/types";
-import { departments } from "@/mocks/seed/network";
+import { useDepartmentNames } from "@/shared/stores/departments-store";
 
 export const DEPT_ICON: Record<DepartmentId, Icon> = {
   cardiology: HeartbeatIcon,
@@ -14,5 +14,5 @@ export const DEPT_ICON: Record<DepartmentId, Icon> = {
 
 export const deptIcon = (id: string): Icon => DEPT_ICON[id as DepartmentId] ?? HospitalIcon;
 
-export const deptName = (id: string) => departments.find((d) => d.id === id)?.name ?? id;
-export { departments };
+/** Name from the node's departments (loaded by the app shell); the id until then. */
+export const deptName = (id: string) => useDepartmentNames.getState().names[id] ?? id;
