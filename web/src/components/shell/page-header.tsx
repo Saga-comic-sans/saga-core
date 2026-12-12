@@ -6,6 +6,7 @@ import { Chip, Kbd } from "@/components/ui/badges";
 import { Menu, MenuItem, Popover } from "@/components/ui/overlays";
 import { deptIcon } from "@/lib/departments";
 import { useDepartments } from "@/features/auth";
+import { useNodeIdentity } from "@/features/health";
 import { NotificationBell } from "@/features/notifications";
 import { LiveStatus } from "@/shared/components/common/live-status";
 import { useDepartment, usePalette } from "@/stores/ui";
@@ -47,6 +48,7 @@ function CommandTrigger() {
 
 function DepartmentSwitcher() {
   const t = useT();
+  const { hospital, node } = useNodeIdentity();
   const { dept, setDept } = useDepartment();
   const { data: departments = [] } = useDepartments();
   const deptName = (id: string) => departments.find((d) => d.id === id)?.name ?? id;
@@ -63,11 +65,11 @@ function DepartmentSwitcher() {
         <span className="hidden text-body-strong sm:inline">{deptName(dept)}</span>
         {departments.find((d) => d.id === dept)?.closed && <Chip tone="outline">{t("header.closed")}</Chip>}
         <span className="hidden size-[3px] rounded-full bg-faint-foreground xl:block" aria-hidden />
-        <span className="hidden text-body text-faint-foreground xl:inline">CHU Alger</span>
+        {hospital && <span className="hidden text-body text-faint-foreground xl:inline">{hospital}</span>}
         <CaretUpDownIcon size={14} className="text-faint-foreground" />
       </AriaButton>
       <Popover placement="bottom end" className="w-72">
-        <div className="px-3 pb-1 pt-3 text-label text-faint-foreground">{t("header.departments", { hospital: "CHU Alger" })}</div>
+        <div className="px-3 pb-1 pt-3 text-label text-faint-foreground">{t("header.departments", { hospital: hospital || node })}</div>
         <Menu
           aria-label="Departments"
           onAction={(k) => {
