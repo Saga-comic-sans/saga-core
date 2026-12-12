@@ -101,6 +101,13 @@ var DefaultRegistry = Registry{
 	"run.fulfilled":      1,
 	"run.cancelled":      1,
 	"run.received":       1,
+
+	"fl.capabilities.published": 1,
+	"fl.session.started":        1,
+	"fl.round.started":          1,
+	"fl.update.submitted":       1,
+	"fl.session.completed":      1,
+	"fl.session.failed":         1,
 }
 
 // SchemaVersion returns the version of a registered type.

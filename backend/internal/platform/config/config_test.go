@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParsePeers(t *testing.T) {
@@ -77,10 +78,12 @@ func TestLoadNode(t *testing.T) {
 		{name: "missing NODE_ID", env: map[string]string{}, wantErr: "NODE_ID"},
 		{name: "bad NODE_ID", env: map[string]string{"NODE_ID": "hospital_a"}, wantErr: "NODE_ID"},
 		{name: "bad PEERS", env: map[string]string{"NODE_ID": "node-a", "PEERS_STATIC": "true", "PEERS": "node-a=x:1|nats://x:1"}, wantErr: "PEERS"},
+		{name: "bad FL_TRAINER_TIMEOUT", env: map[string]string{"NODE_ID": "node-a", "FL_TRAINER_TIMEOUT": "soon"}, wantErr: "FL_TRAINER_TIMEOUT"},
+		{name: "zero FL_INTERVAL", env: map[string]string{"NODE_ID": "node-a", "FL_INTERVAL": "0s"}, wantErr: "FL_INTERVAL"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			for _, k := range []string{"NODE_ID", "PEERS", "PEERS_STATIC", "PD_ADDR", "DATABASE_URL", "NATS_URL", "TLS_CERT_FILE", "TLS_KEY_FILE", "TLS_ROOT_FILE"} {
+			for _, k := range append([]string{"NODE_ID", "PEERS", "PEERS_STATIC", "PD_ADDR", "DATABASE_URL", "NATS_URL", "TLS_CERT_FILE", "TLS_KEY_FILE", "TLS_ROOT_FILE"}, flKeys...) {
 				t.Setenv(k, "")
 			}
 			for k, v := range base {
@@ -101,6 +104,51 @@ func TestLoadNode(t *testing.T) {
 			}
 			if c.NodeID != "node-a" || len(c.Peers) != tt.wantPeers || c.PDAddr != tt.wantPD {
 				t.Fatalf("got %+v", c)
+			}
+		})
+	}
+}
+
+var flKeys = []string{"FL_DOCKER_HOST", "FL_TRAINER_IMAGE", "FL_JOBS_VOLUME", "FL_JOBS_DIR", "FL_TRAINER_TIMEOUT", "FL_INTERVAL"}
+
+func TestLoadNodeFederatedLearning(t *testing.T) {
+	type fl struct {
+		host, image, volume, dir string
+		timeout, interval        time.Duration
+	}
+	tests := []struct {
+		name string
+		env  map[string]string
+		want fl
+	}{
+		{name: "defaults", want: fl{image: "saga/trainer:dev", dir: "/data/fl", timeout: 5 * time.Minute, interval: 5 * time.Second}},
+		{
+			name: "compose values",
+			env: map[string]string{
+				"FL_DOCKER_HOST": "tcp://docker-proxy-a:2375", "FL_TRAINER_IMAGE": "saga/trainer:1", "FL_JOBS_VOLUME": "saga-fl-jobs-a",
+				"FL_JOBS_DIR": "/srv/fl", "FL_TRAINER_TIMEOUT": "90s", "FL_INTERVAL": "1s",
+			},
+			want: fl{"tcp://docker-proxy-a:2375", "saga/trainer:1", "saga-fl-jobs-a", "/srv/fl", 90 * time.Second, time.Second},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, k := range append([]string{"PEERS", "PEERS_STATIC", "PD_ADDR"}, flKeys...) {
+				t.Setenv(k, "")
+			}
+			for k, v := range map[string]string{"NODE_ID": "node-a", "DATABASE_URL": "postgres://x", "NATS_URL": "nats://x:4222", "TLS_CERT_FILE": "c", "TLS_KEY_FILE": "k", "TLS_ROOT_FILE": "r"} {
+				t.Setenv(k, v)
+			}
+			for k, v := range tt.env {
+				t.Setenv(k, v)
+			}
+			c, err := LoadNode()
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := fl{c.FLDockerHost, c.FLTrainerImage, c.FLJobsVolume, c.FLJobsDir, c.FLTrainerTimeout, c.FLInterval}
+			if got != tt.want {
+				t.Fatalf("got %+v, want %+v", got, tt.want)
 			}
 		})
 	}

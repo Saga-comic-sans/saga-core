@@ -4,15 +4,18 @@ import { Button, IconButton } from "@/components/ui/button";
 import { Checkbox, FieldRow, Select, Switch, TextField } from "@/components/ui/fields";
 import { SegmentedControl } from "@/components/ui/tabs";
 import { StepsEditor, useNetworkHospitals } from "@/features/workflows";
-import { DANGER } from "@/lib/workflows";
+import { DANGER, RESOURCE_KIND_LABEL } from "@/lib/workflows";
 import { cx } from "@/lib/cx";
+import { useT } from "@/i18n";
 import type { Danger, FlowNode, Workflow, WorkflowField } from "@/features/workflows";
 import { NODE_META } from "./flow-nodes";
 
 const Label = ({ children }: { children: React.ReactNode }) => <h4 className="text-label text-faint-foreground">{children}</h4>;
 
 export function Inspector({ kind, wf, onChange, onClose }: { kind: FlowNode["kind"]; wf: Workflow; onChange: (patch: Partial<Workflow>) => void; onClose: () => void }) {
+  const t = useT();
   const m = NODE_META[kind];
+  const resourceTypes = (Object.keys(RESOURCE_KIND_LABEL) as Workflow["resourceType"][]).map((id) => ({ id, label: t(RESOURCE_KIND_LABEL[id]) }));
   return (
     <aside className="glass-strong glass-specular absolute bottom-4 right-4 top-4 z-10 flex w-[300px] flex-col rounded-card animate-fade-up" aria-label={`${m.title} settings`}>
       <div className="flex items-start justify-between px-5 pb-3 pt-5">
@@ -33,7 +36,7 @@ export function Inspector({ kind, wf, onChange, onClose }: { kind: FlowNode["kin
         {kind === "data" && <Fields wf={wf} onChange={onChange} />}
         {kind === "resource" && (
           <>
-            <Select label="Resource type" selectedKey={wf.resourceType} onSelectionChange={(k) => onChange({ resourceType: k as Workflow["resourceType"] })} options={[{ id: "blood", label: "Blood bank" }, { id: "bed", label: "Beds" }, { id: "equipment", label: "Equipment" }, { id: "pharmacy", label: "Pharmacy" }, { id: "records", label: "Records" }, { id: "staff", label: "Staff" }]} />
+            <Select label="Resource type" selectedKey={wf.resourceType} onSelectionChange={(k) => onChange({ resourceType: k as Workflow["resourceType"] })} options={resourceTypes} />
             <TextField label="Resource" value={wf.resource} onChange={(resource) => onChange({ resource })} />
           </>
         )}

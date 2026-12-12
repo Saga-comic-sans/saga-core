@@ -21,6 +21,7 @@ tags:
 - name: search
 - name: analytics
 - name: surveillance
+- name: federated
 paths:
   /healthz:
     servers:
@@ -1937,6 +1938,117 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /federated/overview:
+    get:
+      operationId: getFederatedOverview
+      summary: This node's trainer state and what every hospital can train
+      tags:
+      - federated
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FederatedOverview'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /federated/sessions:
+    get:
+      operationId: listFederatedSessions
+      summary: Federated trainings this hospital coordinates or takes part in, newest first
+      tags:
+      - federated
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FederatedSession'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /federated/sessions/{id}:
+    get:
+      operationId: getFederatedSession
+      summary: A training with its participants, round history and trainer jobs (the id is the training run's id)
+      tags:
+      - federated
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FederatedSessionDetail'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /federated/sessions/{id}/cancel:
+    post:
+      operationId: cancelFederatedSession
+      summary: Stop a training this hospital coordinates (outbox fl.session.failed)
+      tags:
+      - federated
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FederatedSession'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /patients/{id}/predictions:
+    get:
+      operationId: listPatientPredictions
+      summary: The patient's latest risk scores from federated models
+      tags:
+      - federated
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientPrediction'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      description: Needs a session that passed the second factor (403 second_factor_required otherwise).
   /notifications:
     get:
       operationId: listNotifications
@@ -3996,6 +4108,7 @@ components:
           - pharmacy
           - records
           - staff
+          - model
         targets:
           type: array
           items:
@@ -4172,6 +4285,348 @@ components:
       - hospital
       - actor
       - message
+    FederatedModelKind:
+      type: string
+      enum:
+      - mlp
+      - random_forest
+    FederatedTrainer:
+      type: object
+      description: The Python trainer as this node last saw it.
+      properties:
+        available:
+          type: boolean
+        version:
+          type: string
+        tasks:
+          type: array
+          items:
+            type: string
+        modelKinds:
+          type: array
+          items:
+            $ref: '#/components/schemas/FederatedModelKind'
+        error:
+          type: string
+        checkedAt:
+          type: string
+          format: date-time
+      required:
+      - available
+      - version
+      - tasks
+      - modelKinds
+    FederatedCapability:
+      type: object
+      properties:
+        hospitalId:
+          type: string
+          format: uuid
+        node:
+          type: string
+          example: node-b
+        hospital:
+          type: string
+        self:
+          type: boolean
+        task:
+          type: string
+          example: critical_risk
+        modelKind:
+          $ref: '#/components/schemas/FederatedModelKind'
+        trainerVersion:
+          type: string
+        samples:
+          type: integer
+          description: Training rows the hospital holds for the task.
+        publishedAt:
+          type: string
+          format: date-time
+      required:
+      - hospitalId
+      - node
+      - hospital
+      - self
+      - task
+      - modelKind
+      - trainerVersion
+      - samples
+      - publishedAt
+    FederatedOverview:
+      type: object
+      properties:
+        trainer:
+          $ref: '#/components/schemas/FederatedTrainer'
+        capabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/FederatedCapability'
+      required:
+      - trainer
+      - capabilities
+    FederatedComparison:
+      type: object
+      description: This hospital's result, a model trained on its data alone against the federated model (AUC, 0 to 1).
+      properties:
+        aloneHoldoutAuc:
+          type: number
+          format: double
+        aloneTestAuc:
+          type: number
+          format: double
+        federatedHoldoutAuc:
+          type: number
+          format: double
+        federatedTestAuc:
+          type: number
+          format: double
+        predicted:
+          type: integer
+          description: Own patients scored with the final model.
+        error:
+          type: string
+      required:
+      - predicted
+    FederatedSession:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The training run's id.
+        title:
+          type: string
+        coordinator:
+          type: string
+          description: Name of the hospital that launched the training.
+        coordinatorNode:
+          type: string
+        own:
+          type: boolean
+          description: This hospital coordinates it.
+        task:
+          type: string
+        modelKind:
+          $ref: '#/components/schemas/FederatedModelKind'
+        protocol:
+          type: string
+          enum:
+          - fedavg
+          - ensemble_merge
+        rounds:
+          type: integer
+        currentRound:
+          type: integer
+        roundDeadline:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - training
+          - completed
+          - failed
+        failureReason:
+          type: string
+          enum:
+          - not_enough_participants
+          - not_enough_updates
+          - cancelled
+          - trainer_error
+        trainerVersion:
+          type: string
+        comparison:
+          $ref: '#/components/schemas/FederatedComparison'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - title
+      - coordinator
+      - coordinatorNode
+      - own
+      - task
+      - modelKind
+      - protocol
+      - rounds
+      - currentRound
+      - status
+      - trainerVersion
+      - comparison
+      - createdAt
+      - updatedAt
+    FederatedParticipant:
+      type: object
+      properties:
+        hospitalId:
+          type: string
+          format: uuid
+        node:
+          type: string
+        hospital:
+          type: string
+        self:
+          type: boolean
+        samples:
+          type: integer
+        lastRound:
+          type: integer
+      required:
+      - hospitalId
+      - node
+      - hospital
+      - self
+      - lastRound
+    FederatedRoundModel:
+      type: object
+      description: A global model version, without its parameters.
+      properties:
+        id:
+          type: string
+          format: uuid
+        round:
+          type: integer
+        final:
+          type: boolean
+        holdoutAuc:
+          type: number
+          format: double
+          description: Sample-weighted AUC of the participants' local models on their holdout rows, when known.
+        metrics:
+          type: object
+          additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - round
+      - final
+      - metrics
+      - createdAt
+    FederatedUpdate:
+      type: object
+      description: A hospital's update for the current round, held by the coordinator.
+      properties:
+        node:
+          type: string
+        round:
+          type: integer
+        samples:
+          type: integer
+        receivedAt:
+          type: string
+          format: date-time
+      required:
+      - node
+      - round
+      - samples
+      - receivedAt
+    FederatedJob:
+      type: object
+      description: One run of the trainer container on this node.
+      properties:
+        id:
+          type: string
+          format: uuid
+        command:
+          type: string
+          enum:
+          - info
+          - train
+          - aggregate
+          - evaluate
+          - predict
+        status:
+          type: string
+          enum:
+          - running
+          - ok
+          - failed
+          - timeout
+        exitCode:
+          type: integer
+        logTail:
+          type: string
+        error:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - command
+      - status
+      - logTail
+      - error
+      - startedAt
+    FederatedSessionDetail:
+      type: object
+      properties:
+        session:
+          $ref: '#/components/schemas/FederatedSession'
+        participants:
+          type: array
+          items:
+            $ref: '#/components/schemas/FederatedParticipant'
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/FederatedRoundModel'
+        updates:
+          type: array
+          items:
+            $ref: '#/components/schemas/FederatedUpdate'
+        jobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/FederatedJob'
+      required:
+      - session
+      - participants
+      - models
+      - updates
+      - jobs
+    PatientPrediction:
+      type: object
+      properties:
+        task:
+          type: string
+          example: critical_risk
+        score:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          description: Probability from the final federated model; decision support only.
+        sessionId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          description: The training that produced the model.
+        modelKind:
+          $ref: '#/components/schemas/FederatedModelKind'
+        round:
+          type: integer
+        computedAt:
+          type: string
+          format: date-time
+      required:
+      - task
+      - score
+      - sessionId
+      - title
+      - modelKind
+      - round
+      - computedAt
     WorkflowStatusPatch:
       type: object
       properties:

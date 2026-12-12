@@ -36,7 +36,11 @@ deduplicated on its own.
 `outbox.DefaultRegistry` maps each type the node may emit to its schema
 version. `Emit` refuses an unregistered type. Today it holds `ping`, `workflow.published`, `run.created`,
 `run.responded`, `run.fulfilled` and `run.cancelled` (schemas in `backend/events/v1/`; handlers in
-`backend/internal/node/workflow`, registered for every type of `workflow.EventTypes` in `cmd/node`).
+`backend/internal/node/workflow`, registered for every type of `workflow.EventTypes` in `cmd/node`), and the
+federated learning types `fl.capabilities.published`, `fl.session.started`, `fl.round.started`,
+`fl.update.submitted`, `fl.session.completed` and `fl.session.failed` (handlers in
+`backend/internal/node/domain/federated`, registered for `federated.EventTypes`;
+[federated-learning.md](federated-learning.md)).
 Payloads name hospitals by node id: peer ids are local to each node.
 
 To add a type:

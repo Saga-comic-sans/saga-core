@@ -21,6 +21,7 @@ import (
 	analyticsapi "github.com/hikiuzrx/saga/internal/node/api/analytics"
 	assistantapi "github.com/hikiuzrx/saga/internal/node/api/assistant"
 	eventsapi "github.com/hikiuzrx/saga/internal/node/api/events"
+	federatedapi "github.com/hikiuzrx/saga/internal/node/api/federated"
 	identityapi "github.com/hikiuzrx/saga/internal/node/api/identity"
 	notificationsapi "github.com/hikiuzrx/saga/internal/node/api/notifications"
 	patientsapi "github.com/hikiuzrx/saga/internal/node/api/patients"
@@ -34,6 +35,7 @@ import (
 	"github.com/hikiuzrx/saga/internal/node/domain"
 	"github.com/hikiuzrx/saga/internal/node/domain/analytics"
 	"github.com/hikiuzrx/saga/internal/node/domain/assistant"
+	"github.com/hikiuzrx/saga/internal/node/domain/federated"
 	"github.com/hikiuzrx/saga/internal/node/domain/identity"
 	"github.com/hikiuzrx/saga/internal/node/domain/notifications"
 	"github.com/hikiuzrx/saga/internal/node/domain/patients"
@@ -45,6 +47,7 @@ import (
 	"github.com/hikiuzrx/saga/internal/node/outbox"
 	"github.com/hikiuzrx/saga/internal/node/seed"
 	"github.com/hikiuzrx/saga/internal/node/store"
+	"github.com/hikiuzrx/saga/internal/node/trainer"
 	"github.com/hikiuzrx/saga/internal/node/workflow"
 	"github.com/hikiuzrx/saga/internal/platform/config"
 	"github.com/hikiuzrx/saga/internal/platform/ids"
@@ -139,10 +142,24 @@ func main() {
 		IDs:   ids.UUIDv7{},
 		Steps: workflow.ServiceSteps{Resources: resSvc, Patients: patSvc, Lookup: db, Notifier: notifySvc, Clock: clock},
 	})
+	flRunner := trainer.New(trainer.Config{
+		Host: cfg.FLDockerHost, Image: cfg.FLTrainerImage, Volume: cfg.FLJobsVolume, JobsDir: cfg.FLJobsDir,
+		Node: cfg.NodeID, Timeout: cfg.FLTrainerTimeout,
+	}, logger)
+	flSvc := federated.NewService(federated.Deps{
+		Tx: db, Repo: db.FederatedRepo(), Audit: db, Events: store.NewEvents(emitter), Publish: db, Notifier: notifySvc,
+		Clock: clock, IDs: ids.UUIDv7{}, Trainer: flRunner, Logger: logger.With("component", "federated"),
+		Config: federated.Config{Node: cfg.NodeID},
+	})
 	handlers := natsio.Handlers{outbox.TypePing: natsio.PingHandler(logger)}
 	for _, typ := range workflow.EventTypes {
 		handlers[typ] = func(ctx context.Context, tx pgx.Tx, e outbox.Event) error {
 			return wfSvc.Apply(ctx, tx, e.Origin, e.Type, e.Data)
+		}
+	}
+	for _, typ := range federated.EventTypes {
+		handlers[typ] = func(ctx context.Context, tx pgx.Tx, e outbox.Event) error {
+			return flSvc.Apply(ctx, tx, e.Origin, e.Type, e.Data)
 		}
 	}
 	links := natsio.NewLinks(ctx, natsio.ConsumerConfig{
@@ -196,9 +213,11 @@ func main() {
 		Events:  eventsapi.New(listener, 0),
 		Palette: searchapi.New(searchSvc), Analytics: analyticsapi.New(analyticsSvc, platSvc),
 		Surveillance: surveillanceapi.New(survSvc), Workflows: workflowsapi.New(wfSvc),
+		Federated: federatedapi.New(flSvc),
 	}
 	go scanLoop(ctx, logger, survSvc, cfg.SurveillanceInterval)
 	go deadlineLoop(ctx, logger, wfSvc)
+	go flLoop(ctx, logger, flRunner, flSvc, cfg.FLInterval)
 
 	mux := http.NewServeMux()
 	mux.Handle(api.BasePath+"/", api.Handler(server, idSvc, logger))
@@ -398,4 +417,25 @@ func addrPort(addr, def string) string {
 		}
 	}
 	return def
+}
+
+// flLoop removes trainer containers left by a previous process, then runs the
+// federated learning engine every interval until ctx is cancelled. A failed
+// tick is logged and retried at the next one.
+func flLoop(ctx context.Context, logger *slog.Logger, runner *trainer.Docker, svc *federated.Service, every time.Duration) {
+	if err := runner.Cleanup(ctx); err != nil && !errors.Is(err, federated.ErrTrainerUnavailable) {
+		logger.Warn("federated: trainer cleanup", "err", err)
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		if err := svc.Tick(ctx); err != nil && ctx.Err() == nil {
+			logger.Warn("federated tick", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }

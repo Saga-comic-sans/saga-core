@@ -66,6 +66,46 @@ x-web: &web
     retries: 20
   restart: unless-stopped
 
+# Docker socket proxy for the federated-learning trainer: the node may only create, start, wait for, read the
+# logs of, kill and remove containers (plus /_ping). Only on its hospital network, never on a wan_* network.
+x-docker-proxy: &docker-proxy
+  image: tecnativa/docker-socket-proxy:v0.4.2
+  environment:
+    CONTAINERS: 1
+    POST: 1
+    PING: 1
+    ALLOW_RESTARTS: 0
+    ALLOW_START: 0
+    ALLOW_STOP: 0
+    AUTH: 0
+    BUILD: 0
+    COMMIT: 0
+    CONFIGS: 0
+    DISTRIBUTION: 0
+    EVENTS: 0
+    EXEC: 0
+    GRPC: 0
+    IMAGES: 0
+    INFO: 0
+    NETWORKS: 0
+    NODES: 0
+    PLUGINS: 0
+    SECRETS: 0
+    SERVICES: 0
+    SESSION: 0
+    SWARM: 0
+    SYSTEM: 0
+    TASKS: 0
+    VERSION: 0
+    VOLUMES: 0
+  volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+  healthcheck:
+    test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:2375/_ping"]
+    interval: 5s
+    timeout: 3s
+    retries: 20
+  restart: unless-stopped
+
 x-certs: &certs
   image: alpine:3.22
   command: ["sh", "-c", "install -o 65532 -g 65532 -m 0644 /src/$${SVC}.chain.crt /src/root.crt /certs/ && install -o 65532 -g 65532 -m 0600 /src/$${SVC}.key /certs/"]
@@ -115,6 +155,11 @@ services:
       - ../pki/out/root.crt:/src/root.crt:ro
       - certs-a:/certs
 
+  docker-proxy-a:
+    <<: *docker-proxy
+    container_name: saga-docker-proxy-a
+    networks: [hospital-a]
+
   node-a:
     <<: *node
     container_name: saga-node-a
@@ -135,8 +180,14 @@ services:
       GRID_MODEL: ${GRID_MODEL:-Qwen/Qwen3.8-27B}
       FILES_DIR: /data/files
       SURVEILLANCE_INTERVAL: 15m
-    volumes: [files-a:/data/files, certs-a:/certs:ro, nats-users-a:/nats-users, cluster-a:/var/lib/saga/cluster]
+      FL_DOCKER_HOST: tcp://docker-proxy-a:2375
+      FL_TRAINER_IMAGE: saga/trainer:dev
+      FL_JOBS_VOLUME: saga-fl-jobs-a
+      FL_JOBS_DIR: /data/fl
+      FL_TRAINER_TIMEOUT: 5m
+    volumes: [files-a:/data/files, certs-a:/certs:ro, nats-users-a:/nats-users, cluster-a:/var/lib/saga/cluster, fl-jobs-a:/data/fl]
     depends_on:
+      docker-proxy-a: { condition: service_started }
       postgres-a: { condition: service_healthy }
       migrate-a: { condition: service_completed_successfully }
       certs-a: { condition: service_completed_successfully }
@@ -235,6 +286,11 @@ services:
       - ../pki/out/root.crt:/src/root.crt:ro
       - certs-b:/certs
 
+  docker-proxy-b:
+    <<: *docker-proxy
+    container_name: saga-docker-proxy-b
+    networks: [hospital-b]
+
   node-b:
     <<: *node
     container_name: saga-node-b
@@ -255,8 +311,14 @@ services:
       GRID_MODEL: ${GRID_MODEL:-Qwen/Qwen3.8-27B}
       FILES_DIR: /data/files
       SURVEILLANCE_INTERVAL: 15m
-    volumes: [files-b:/data/files, certs-b:/certs:ro, nats-users-b:/nats-users, cluster-b:/var/lib/saga/cluster]
+      FL_DOCKER_HOST: tcp://docker-proxy-b:2375
+      FL_TRAINER_IMAGE: saga/trainer:dev
+      FL_JOBS_VOLUME: saga-fl-jobs-b
+      FL_JOBS_DIR: /data/fl
+      FL_TRAINER_TIMEOUT: 5m
+    volumes: [files-b:/data/files, certs-b:/certs:ro, nats-users-b:/nats-users, cluster-b:/var/lib/saga/cluster, fl-jobs-b:/data/fl]
     depends_on:
+      docker-proxy-b: { condition: service_started }
       postgres-b: { condition: service_healthy }
       migrate-b: { condition: service_completed_successfully }
       certs-b: { condition: service_completed_successfully }
@@ -355,6 +417,11 @@ services:
       - ../pki/out/root.crt:/src/root.crt:ro
       - certs-c:/certs
 
+  docker-proxy-c:
+    <<: *docker-proxy
+    container_name: saga-docker-proxy-c
+    networks: [hospital-c]
+
   node-c:
     <<: *node
     container_name: saga-node-c
@@ -375,8 +442,14 @@ services:
       GRID_MODEL: ${GRID_MODEL:-Qwen/Qwen3.8-27B}
       FILES_DIR: /data/files
       SURVEILLANCE_INTERVAL: 15m
-    volumes: [files-c:/data/files, certs-c:/certs:ro, nats-users-c:/nats-users, cluster-c:/var/lib/saga/cluster]
+      FL_DOCKER_HOST: tcp://docker-proxy-c:2375
+      FL_TRAINER_IMAGE: saga/trainer:dev
+      FL_JOBS_VOLUME: saga-fl-jobs-c
+      FL_JOBS_DIR: /data/fl
+      FL_TRAINER_TIMEOUT: 5m
+    volumes: [files-c:/data/files, certs-c:/certs:ro, nats-users-c:/nats-users, cluster-c:/var/lib/saga/cluster, fl-jobs-c:/data/fl]
     depends_on:
+      docker-proxy-c: { condition: service_started }
       postgres-c: { condition: service_healthy }
       migrate-c: { condition: service_completed_successfully }
       certs-c: { condition: service_completed_successfully }
@@ -434,6 +507,13 @@ services:
     ports: ["3003:3000"]
     networks: [hospital-c]
 
+  trainer:
+    # the federated-learning trainer: built by make build / make up, started per job by each node, never by up
+    build: { context: ../../trainer }
+    image: saga/trainer:dev
+    profiles: [tools]
+    network_mode: none
+
 volumes:
   pg-a:
   pg-b:
@@ -459,6 +539,10 @@ volumes:
   certs-pd-a:
   certs-pd-b:
   certs-pd-c:
+  # explicit names: each node passes its volume to Docker for the trainer container
+  fl-jobs-a: { name: saga-fl-jobs-a }
+  fl-jobs-b: { name: saga-fl-jobs-b }
+  fl-jobs-c: { name: saga-fl-jobs-c }
 
 networks:
   hospital-a:

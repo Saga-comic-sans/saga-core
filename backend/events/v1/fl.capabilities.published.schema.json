@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://saga.local/events/v1/fl.capabilities.published.schema.json",
+  "title": "fl.capabilities.published data",
+  "description": "What this hospital can train. Sent to all, at start and when its trainer or data change.",
+  "type": "object",
+  "required": [
+    "trainerVersion",
+    "capabilities",
+    "publishedAt"
+  ],
+  "properties": {
+    "trainerVersion": {
+      "type": "string"
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "task",
+          "modelKind",
+          "nSamples"
+        ],
+        "properties": {
+          "task": {
+            "type": "string"
+          },
+          "modelKind": {
+            "enum": [
+              "mlp",
+              "random_forest"
+            ]
+          },
+          "nSamples": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "publishedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

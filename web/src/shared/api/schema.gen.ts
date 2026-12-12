@@ -1082,6 +1082,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/federated/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** This node's trainer state and what every hospital can train */
+        get: operations["getFederatedOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/federated/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Federated trainings this hospital coordinates or takes part in, newest first */
+        get: operations["listFederatedSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/federated/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A training with its participants, round history and trainer jobs (the id is the training run's id) */
+        get: operations["getFederatedSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/federated/sessions/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop a training this hospital coordinates (outbox fl.session.failed) */
+        post: operations["cancelFederatedSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/patients/{id}/predictions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The patient's latest risk scores from federated models
+         * @description Needs a session that passed the second factor (403 second_factor_required otherwise).
+         */
+        get: operations["listPatientPredictions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifications": {
         parameters: {
             query?: never;
@@ -1990,7 +2078,7 @@ export interface components {
             danger: components["schemas"]["Danger"];
             resource: string;
             /** @enum {string} */
-            resourceType: "bed" | "equipment" | "blood" | "pharmacy" | "records" | "staff";
+            resourceType: "bed" | "equipment" | "blood" | "pharmacy" | "records" | "staff" | "model";
             /** @description Hospital ids; an empty list means every peer. */
             targets: string[];
             nearestFirst: boolean;
@@ -2071,6 +2159,157 @@ export interface components {
             hospital: string;
             actor: string;
             message: string;
+        };
+        /** @enum {string} */
+        FederatedModelKind: "mlp" | "random_forest";
+        /** @description The Python trainer as this node last saw it. */
+        FederatedTrainer: {
+            available: boolean;
+            version: string;
+            tasks: string[];
+            modelKinds: components["schemas"]["FederatedModelKind"][];
+            error?: string;
+            /** Format: date-time */
+            checkedAt?: string;
+        };
+        FederatedCapability: {
+            /** Format: uuid */
+            hospitalId: string;
+            /** @example node-b */
+            node: string;
+            hospital: string;
+            self: boolean;
+            /** @example critical_risk */
+            task: string;
+            modelKind: components["schemas"]["FederatedModelKind"];
+            trainerVersion: string;
+            /** @description Training rows the hospital holds for the task. */
+            samples: number;
+            /** Format: date-time */
+            publishedAt: string;
+        };
+        FederatedOverview: {
+            trainer: components["schemas"]["FederatedTrainer"];
+            capabilities: components["schemas"]["FederatedCapability"][];
+        };
+        /** @description This hospital's result, a model trained on its data alone against the federated model (AUC, 0 to 1). */
+        FederatedComparison: {
+            /** Format: double */
+            aloneHoldoutAuc?: number;
+            /** Format: double */
+            aloneTestAuc?: number;
+            /** Format: double */
+            federatedHoldoutAuc?: number;
+            /** Format: double */
+            federatedTestAuc?: number;
+            /** @description Own patients scored with the final model. */
+            predicted: number;
+            error?: string;
+        };
+        FederatedSession: {
+            /**
+             * Format: uuid
+             * @description The training run's id.
+             */
+            id: string;
+            title: string;
+            /** @description Name of the hospital that launched the training. */
+            coordinator: string;
+            coordinatorNode: string;
+            /** @description This hospital coordinates it. */
+            own: boolean;
+            task: string;
+            modelKind: components["schemas"]["FederatedModelKind"];
+            /** @enum {string} */
+            protocol: "fedavg" | "ensemble_merge";
+            rounds: number;
+            currentRound: number;
+            /** Format: date-time */
+            roundDeadline?: string;
+            /** @enum {string} */
+            status: "training" | "completed" | "failed";
+            /** @enum {string} */
+            failureReason?: "not_enough_participants" | "not_enough_updates" | "cancelled" | "trainer_error";
+            trainerVersion: string;
+            comparison: components["schemas"]["FederatedComparison"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        FederatedParticipant: {
+            /** Format: uuid */
+            hospitalId: string;
+            node: string;
+            hospital: string;
+            self: boolean;
+            samples?: number;
+            lastRound: number;
+        };
+        /** @description A global model version, without its parameters. */
+        FederatedRoundModel: {
+            /** Format: uuid */
+            id: string;
+            round: number;
+            final: boolean;
+            /**
+             * Format: double
+             * @description Sample-weighted AUC of the participants' local models on their holdout rows, when known.
+             */
+            holdoutAuc?: number;
+            metrics: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @description A hospital's update for the current round, held by the coordinator. */
+        FederatedUpdate: {
+            node: string;
+            round: number;
+            samples: number;
+            /** Format: date-time */
+            receivedAt: string;
+        };
+        /** @description One run of the trainer container on this node. */
+        FederatedJob: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            command: "info" | "train" | "aggregate" | "evaluate" | "predict";
+            /** @enum {string} */
+            status: "running" | "ok" | "failed" | "timeout";
+            exitCode?: number;
+            logTail: string;
+            error: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            finishedAt?: string;
+        };
+        FederatedSessionDetail: {
+            session: components["schemas"]["FederatedSession"];
+            participants: components["schemas"]["FederatedParticipant"][];
+            models: components["schemas"]["FederatedRoundModel"][];
+            updates: components["schemas"]["FederatedUpdate"][];
+            jobs: components["schemas"]["FederatedJob"][];
+        };
+        PatientPrediction: {
+            /** @example critical_risk */
+            task: string;
+            /**
+             * Format: double
+             * @description Probability from the final federated model; decision support only.
+             */
+            score: number;
+            /** Format: uuid */
+            sessionId: string;
+            /** @description The training that produced the model. */
+            title: string;
+            modelKind: components["schemas"]["FederatedModelKind"];
+            round: number;
+            /** Format: date-time */
+            computedAt: string;
         };
         WorkflowStatusPatch: {
             /** @enum {string} */
@@ -4176,6 +4415,122 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    getFederatedOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederatedOverview"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    listFederatedSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederatedSession"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    getFederatedSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederatedSessionDetail"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    cancelFederatedSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FederatedSession"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listPatientPredictions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatientPrediction"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
         };
     };
     listNotifications: {

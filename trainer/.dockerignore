@@ -1,0 +1,6 @@
+# Only requirements.txt and the saga_trainer package go into the image.
+*
+!requirements.txt
+!saga_trainer/
+saga_trainer/**/__pycache__
+saga_trainer/**/*.pyc

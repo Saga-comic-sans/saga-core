@@ -1,6 +1,7 @@
-import { BedIcon, DropIcon, FileTextIcon, HeartbeatIcon, PillIcon, UsersThreeIcon, type Icon } from "@phosphor-icons/react";
+import { BedIcon, DropIcon, FileTextIcon, HeartbeatIcon, PillIcon, TreeStructureIcon, UsersThreeIcon, type Icon } from "@phosphor-icons/react";
 import type { Danger, RequestStatus, Workflow } from "@/features/workflows";
 import type { StatusTone } from "@/components/ui/badges";
+import type { MessageKey } from "@/i18n";
 
 export const DANGER: Record<Danger, { label: string; tone: StatusTone; answer: string }> = {
   low: { label: "Low", tone: "neutral", answer: "Routine. Answer within 24 h." },
@@ -20,6 +21,17 @@ export const REQUEST_STATUS: Record<RequestStatus, { label: string; tone: Status
   expired: { label: "Expired", tone: "neutral" },
 };
 
-export const RESOURCE_KIND_ICON: Record<Workflow["resourceType"], Icon> = { bed: BedIcon, equipment: HeartbeatIcon, blood: DropIcon, pharmacy: PillIcon, records: FileTextIcon, staff: UsersThreeIcon };
+export const RESOURCE_KIND_ICON: Record<Workflow["resourceType"], Icon> = { bed: BedIcon, equipment: HeartbeatIcon, blood: DropIcon, pharmacy: PillIcon, records: FileTextIcon, staff: UsersThreeIcon, model: TreeStructureIcon };
+
+/** Every resource type a workflow can ask for, in the order the builder lists them. */
+export const RESOURCE_KIND_LABEL: Record<Workflow["resourceType"], MessageKey> = {
+  blood: "workflows.resourceType.blood",
+  bed: "workflows.resourceType.bed",
+  equipment: "workflows.resourceType.equipment",
+  pharmacy: "workflows.resourceType.pharmacy",
+  records: "workflows.resourceType.records",
+  staff: "workflows.resourceType.staff",
+  model: "workflows.resourceType.model",
+};
 
 export const targetsLabel = (w: Pick<Workflow, "targets">) => (w.targets === "all" ? "All hospitals" : `${w.targets.length} hospital${w.targets.length > 1 ? "s" : ""}`);
