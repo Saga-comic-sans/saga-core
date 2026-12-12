@@ -5,8 +5,10 @@ import (
 	"context"
 	"embed"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"strconv"
 
 	"github.com/hikiuzrx/saga/internal/database/sqlc"
@@ -18,7 +20,9 @@ import (
 // holdout) and network_test.csv, the same on every hospital. Never real
 // patients (docs/federated-learning.md section 12).
 //
-//go:embed fl/*.csv
+// The CSVs are generated, not committed (fl/README.md): the folder is embedded so the build works without them.
+//
+//go:embed fl
 var flData embed.FS
 
 // SeedFederated loads this hospital's training rows and the shared test set.
@@ -27,8 +31,11 @@ func SeedFederated(ctx context.Context, q *sqlc.Queries, env *Env) error {
 		return err
 	}
 	own, err := flData.ReadFile("fl/" + env.Node + ".csv")
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil // no generated rows for this node: nothing to train (make trainer-sim)
+	}
 	if err != nil {
-		return fmt.Errorf("no federated learning rows for %s: %w", env.Node, err)
+		return fmt.Errorf("federated learning rows for %s: %w", env.Node, err)
 	}
 	if err := loadSamples(ctx, q, env, own, ""); err != nil {
 		return fmt.Errorf("%s.csv: %w", env.Node, err)
