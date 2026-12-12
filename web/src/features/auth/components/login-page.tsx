@@ -9,6 +9,7 @@ import { Checkbox, TextField } from "@/components/ui/fields";
 import { SegmentedControl } from "@/components/ui/tabs";
 import { useLocale, useT, type Locale } from "@/i18n";
 import { useSignIn } from "../api/mutations";
+import { useNodeIdentity } from "../api/queries";
 import { AuthLayout } from "./auth-layout";
 
 const route = getRouteApi("/login");
@@ -16,6 +17,7 @@ const route = getRouteApi("/login");
 const safeNext = (next?: string) => (next && next.startsWith("/") && !next.startsWith("//") ? next : "/patients");
 
 export function LoginPage() {
+  const { data: identity } = useNodeIdentity();
   const t = useT();
   const { locale, setLocale } = useLocale();
   const { next, registered } = route.useSearch();
@@ -42,7 +44,7 @@ export function LoginPage() {
     <AuthLayout>
       <div className="flex flex-col gap-2">
         <LogoMark size={36} className="mb-4 text-foreground lg:hidden" />
-        <h1 className="text-page-title">{t("login.title", { hospital: "CHU Alger" })}</h1>
+        <h1 className="text-page-title">{t("login.title", { hospital: identity?.hospital || "saga" })}</h1>
         <p className="text-body text-muted-foreground">{t("login.subtitle")}</p>
       </div>
       <Form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); submit(); }} validationBehavior="aria">
