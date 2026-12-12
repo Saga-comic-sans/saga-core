@@ -6,6 +6,7 @@ import type { AskInput } from "../types";
 export const assistantService = {
   threads: async () => (await client.GET("/assistant/threads")).data!,
   thread: async (id: string) => (await client.GET("/assistant/threads/{id}", { params: { path: { id } } })).data!,
+  patient: async (id: string) => (await client.GET("/patients/{id}", { params: { path: { id } } })).data!,
   ask: async (body: AskInput) => (await client.POST("/assistant/ask", { body })).data!,
   rename: async (id: string, title: string) =>
     (await client.PATCH("/assistant/threads/{id}", { params: { path: { id } }, body: { title } })).data!,

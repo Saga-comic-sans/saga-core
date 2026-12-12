@@ -242,27 +242,3 @@ export interface CurrentUser extends Staff {
   title: string;
   locale: "en" | "fr" | "ar";
 }
-
-export interface AssistantSource {
-  kind: "patient" | "resource" | "hospital" | "request";
-  id: string;
-  label: string;
-  sub: string;
-}
-
-export interface AssistantMessage {
-  id: string;
-  role: "user" | "assistant";
-  text: string;
-  at: string;
-  sources?: AssistantSource[];
-}
-
-export interface AssistantThread {
-  id: string;
-  title: string;
-  createdAt: string;
-  updatedAt: string;
-  patientId?: string;
-  messages: AssistantMessage[];
-}
