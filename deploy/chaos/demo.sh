@@ -27,6 +27,7 @@ EOF
   esac
 done
 
+export CHAOS_TARGET CHAOS_HOSPITALS CHAOS_HOST CHAOS_RELAY_IP
 W=74
 B=$'\033[1m' D=$'\033[2m' C=$'\033[36m' G=$'\033[32m' R=$'\033[31m' Y=$'\033[33m' M=$'\033[35m' Z=$'\033[0m'
 RELAY=${CHAOS_RELAY_IP:-$CHAOS_HOST}
@@ -86,11 +87,12 @@ RESULTS=()
 act() {
   local n=$1 title=$2 script=$3
   shift 3
-  local args=() desc=() look=() mode=desc
+  local args=() desc=() look=() mode=desc joining=""
   while (($#)); do
     case "$1" in
       --args) mode=args ;;
       --look) mode=look ;;
+      --joining) joining=$2; shift ;;
       *) case $mode in desc) desc+=("$1") ;; args) args+=("$1") ;; look) look+=("$1") ;; esac ;;
     esac
     shift
@@ -101,6 +103,8 @@ act() {
   overview "network before act $n"
   pause "start act $n"
   rule
+  local base=$CHAOS_HOSPITALS
+  [[ -n "$joining" ]] && export CHAOS_HOSPITALS="$CHAOS_HOSPITALS $joining"
   watch_start
   bash "$DIR/scenarios/$script.sh" ${args[@]+"${args[@]}"} &
   local spid=$!
@@ -112,6 +116,7 @@ act() {
   watch_stop
   rule
   if ((rc == 0)); then RESULTS+=("${G}✔${Z} act $n  $title"); else RESULTS+=("${R}✖${Z} act $n  $title"); fi
+  ((rc == 0)) || export CHAOS_HOSPITALS="$base"
   recover
   overview "network after act $n"
   pause "next act"
@@ -170,6 +175,17 @@ act 6 "A backup replica goes away" backup-agent-down \
   "queues for the missing replica, which catches up in order on return." \
   "Files on the replica are encrypted: it cannot read Alger's data." \
   --args a 45s
+
+NEW=${DEMO_NEW_HOSPITAL:-d}
+act 7 "A new hospital joins the network" add-node \
+  "Tlemcen (node-$NEW) is created on the VPS, signed on the admin's laptop" \
+  "(the root key never leaves it), then started. PD admits it as a learner," \
+  "every hospital links to it and its backups are placed on two peers." \
+  --joining "$NEW" \
+  --args "$NEW" \
+  --look "Network page: Tlemcen appears and links to every hospital" \
+         "Backups panel: Tlemcen's copies appear on two peers" \
+         "$(console "$NEW") once it is up"
 
 echo
 printf "${B}scorecard${Z}\n"
