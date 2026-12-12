@@ -58,7 +58,7 @@ SELECT count(*) FROM audit_events;
 SELECT * FROM audit_events WHERE id > sqlc.arg(after) ORDER BY id LIMIT sqlc.arg(page_size);
 
 -- name: TruncatePlatform :exec
-TRUNCATE audit_events, inbox, outbox, node_settings;
+TRUNCATE audit_events, inbox, outbox_sends, outbox_expired, outbox, node_settings;
 
 -- name: ReconcilePeer :execrows
 INSERT INTO peers (id, node_id, name, city, lat, lng, grpc_addr, nats_url, status, created_at, updated_at)
