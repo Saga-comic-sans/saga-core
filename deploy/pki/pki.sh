@@ -337,7 +337,7 @@ EOF
 
   local bundle=${BUNDLE_OUT:-$OFFLINE_DIR/$node-admission.tar}
   mkdir -p "$(dirname "$bundle")"
-  tar -C "$work" -cf "$bundle" "${files[@]}"
+  COPYFILE_DISABLE=1 tar --format ustar -C "$work" -cf "$bundle" "${files[@]}"
   rm -rf "$work"
   log_issue "$node" "{\"node\":\"$node\",\"ca_fingerprint_sha256\":\"$ca_fp\",\"not_after\":\"$not_after\",\"issued_at\":\"$issued_at\"}"
   echo "signed: $node, intermediate SHA256:$ca_fp, valid until $not_after"
