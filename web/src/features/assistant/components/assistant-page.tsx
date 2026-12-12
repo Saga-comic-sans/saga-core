@@ -14,7 +14,7 @@ import { ago } from "@/lib/format";
 import { cx } from "@/lib/cx";
 import { useT, type MessageKey } from "@/i18n";
 import { useAskAssistant, useDeleteAssistantThread } from "../api/mutations";
-import { useAssistantThread, useAssistantThreads } from "../api/queries";
+import { useAssistantPatient, useAssistantThread, useAssistantThreads } from "../api/queries";
 import { submissionText } from "../lib/frame-protocol";
 import type { AssistantSource, ChatMessage, FormSubmission } from "../types";
 import { UiComponentFrame } from "./ui-component-frame";
@@ -47,8 +47,7 @@ export function AssistantPage() {
   const messages = thread.data?.messages ?? [];
   const lastAnswer = [...messages].reverse().find((m) => m.role === "assistant");
   const selected = messages.find((m) => m.id === selectedId) ?? lastAnswer;
-  // The patient's name comes from the rows the answers cited (the patients API is not on this branch yet).
-  const patientName = patientId ? messages.flatMap((m) => m.sources).find((s) => s.kind === "patient" && s.id === patientId)?.label : undefined;
+  const patientName = useAssistantPatient(patientId).data;
 
   const send = useCallback(
     (text: string) => {
