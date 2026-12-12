@@ -35,7 +35,7 @@ services:
     image: ${SAGA_IMAGES:-saga}/backup:${SAGA_TAG:-dev}
     pull_policy: missing
     container_name: postgres
-    command: ["postgres", "-c", "wal_level=replica", "-c", "archive_mode=on", "-c", "archive_command=saga-backup push %p %f", "-c", "archive_timeout=60", "-c", "hba_file=/etc/saga/pg_hba.conf"]
+    command: ["postgres", "-c", "wal_level=replica", "-c", "archive_mode=on", "-c", "archive_command=saga-backup push %p %f", "-c", "archive_timeout=1800", "-c", "hba_file=/etc/saga/pg_hba.conf"]
     environment:
       POSTGRES_USER: saga
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
