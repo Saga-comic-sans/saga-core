@@ -9,6 +9,7 @@ CHAOS_HOSPITALS=${CHAOS_HOSPITALS:-a b c}
 CHAOS_HOST=${CHAOS_HOST:-localhost}
 PUMBA_IMAGE=${PUMBA_IMAGE:-gaiaadm/pumba:0.11.4}
 TC_IMAGE=${TC_IMAGE:-ghcr.io/alexei-led/pumba-alpine-nettools@sha256:02a82ce2d64796dbf08fd1277c223eae5b9c9610337ddcb8417da01038cb43a6}
+CHAOS_RELAY_IP=${CHAOS_RELAY_IP:-$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}')}
 DEMO_EMAIL=${DEMO_EMAIL:-yacine.haddad@chu-alger.dz}
 DEMO_PASSWORD=${DEMO_PASSWORD:-saga-demo-2026}
 
@@ -47,7 +48,7 @@ container() {
 uplink() {
   local h=$1
   if [[ "$CHAOS_TARGET" == incus ]]; then
-    echo "uplink"
+    echo "uplink pd node backup"
   else
     echo "$(container "$h" pd) $(container "$h" nats) $(container "$h" backup) $(container "$h" node)"
   fi
@@ -95,7 +96,11 @@ interfaces() {
 
 wan_targets() {
   local h=$1 c=$2 net
-  [[ "$CHAOS_TARGET" == incus ]] && return
+  if [[ "$CHAOS_TARGET" == incus ]]; then
+    [[ -n "$CHAOS_RELAY_IP" ]] || die "set CHAOS_RELAY_IP (the VPS public IP)"
+    echo "--target $CHAOS_RELAY_IP/32"
+    return
+  fi
   for net in $(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$c"); do
     [[ "$net" == saga-wan-* ]] || continue
     echo "--target $(docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' "$net")"
@@ -123,18 +128,35 @@ port_base() {
   esac
 }
 
-url() {
-  local h=$1 svc=$2
-  echo "http://$CHAOS_HOST:$(port_base "$svc")$(index_of "$h")"
+inner_port() {
+  case "$1" in
+    node) echo 8080 ;;
+    pd) echo 7080 ;;
+    backup) echo 9080 ;;
+    web) echo 3000 ;;
+  esac
 }
 
-get() { curl -fsS --max-time 5 "$@"; }
+url() {
+  local h=$1 svc=$2
+  if [[ "$CHAOS_TARGET" == incus ]]; then
+    echo "http://127.0.0.1:$(inner_port "$svc")"
+  else
+    echo "http://$CHAOS_HOST:$(port_base "$svc")$(index_of "$h")"
+  fi
+}
+
+hcurl() {
+  local h=$1
+  shift
+  on_host "$h" curl -fsS --max-time 5 "$@"
+}
 
 json() { python3 -c "import sys,json; d=json.load(sys.stdin); v=eval(sys.argv[1], {'d': d}); print(v if not isinstance(v, (dict, list)) else json.dumps(v))" "$1"; }
 
-health()        { get "$(url "$1" node)/healthz" | json "$2" 2>/dev/null || echo "?"; }
-pd_status()     { get "$(url "$1" pd)/status" | json "$2" 2>/dev/null || echo "?"; }
-backup_health() { get "$(url "$1" backup)/healthz" | json "$2" 2>/dev/null || echo "?"; }
+health()        { hcurl "$1" "$(url "$1" node)/healthz" | json "$2" 2>/dev/null || echo "?"; }
+pd_status()     { hcurl "$1" "$(url "$1" pd)/status" | json "$2" 2>/dev/null || echo "?"; }
+backup_health() { hcurl "$1" "$(url "$1" backup)/healthz" | json "$2" 2>/dev/null || echo "?"; }
 
 sql() {
   local h=$1 q=$2
@@ -168,17 +190,18 @@ leader() {
 peer_nats() { health "$1" "d['nats']['peers'].get('node-$2', {}).get('nats', 'missing')"; }
 
 ping() {
-  local from=$1 to=$2 jar
-  jar=$(mktemp)
-  local api
+  local from=$1 to=$2 jar api code id
+  if [[ "$CHAOS_TARGET" == incus ]]; then jar=/tmp/chaos-$$.jar; else jar=$(mktemp); fi
   api="$(url "$from" node)/api/v1"
-  curl -fsS -c "$jar" -b "$jar" -H 'content-type: application/json' \
-    --data "{\"email\":\"$DEMO_EMAIL\",\"password\":\"$DEMO_PASSWORD\"}" "$api/auth/sign-in" >/dev/null || { rm -f "$jar"; return 1; }
-  local code
-  code=$(curl -fsS -c "$jar" -b "$jar" "$api/dev/second-factor" | json "d['code']") || { rm -f "$jar"; return 1; }
-  curl -fsS -c "$jar" -b "$jar" -H 'content-type: application/json' --data "{\"code\":\"$code\"}" "$api/auth/second-factor" >/dev/null || { rm -f "$jar"; return 1; }
-  curl -fsS -c "$jar" -b "$jar" -H 'content-type: application/json' --data "{\"to\":\"node-$to\"}" "$api/dev/ping" | json "d['eventId']"
-  rm -f "$jar"
+  id=$(
+    hcurl "$from" -c "$jar" -b "$jar" -H 'content-type: application/json' \
+      --data "{\"email\":\"$DEMO_EMAIL\",\"password\":\"$DEMO_PASSWORD\"}" "$api/auth/sign-in" >/dev/null &&
+    code=$(hcurl "$from" -c "$jar" -b "$jar" "$api/dev/second-factor" | json "d['code']") &&
+    hcurl "$from" -c "$jar" -b "$jar" -H 'content-type: application/json' --data "{\"code\":\"$code\"}" "$api/auth/second-factor" >/dev/null &&
+    hcurl "$from" -c "$jar" -b "$jar" -H 'content-type: application/json' --data "{\"to\":\"node-$to\"}" "$api/dev/ping" | json "d['eventId']"
+  ) || true
+  on_host "$from" rm -f "$jar"
+  [[ -n "$id" ]] && echo "$id"
 }
 
 delivered() { [[ "$(sql "$1" "SELECT count(*) FROM inbox WHERE event_id = '$2'")" == "1" ]]; }

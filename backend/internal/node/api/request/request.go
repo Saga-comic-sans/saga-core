@@ -14,6 +14,7 @@ type Info struct {
 	IP        string
 	UserAgent string
 	Localhost bool
+	PlainHTTP bool
 }
 
 type key struct{}
@@ -37,16 +38,19 @@ func Describe(r *http.Request, id string) Info {
 	return Info{
 		ID: id, IP: ip, UserAgent: r.UserAgent(),
 		Localhost: host == "localhost" || host == "127.0.0.1" || host == "::1" || strings.HasSuffix(host, ".localhost"),
+		PlainHTTP: strings.EqualFold(strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0]), "http"),
 	}
 }
 
 func SessionCookie(ctx context.Context, token string) string {
 	c := http.Cookie{
 		Name: CookieName, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
-		Secure: !From(ctx).Localhost,
+		Secure: secure(From(ctx)),
 	}
 	if token == "" {
 		c.MaxAge = -1
 	}
 	return c.String()
 }
+
+func secure(i Info) bool { return !i.Localhost && !i.PlainHTTP }
