@@ -56,6 +56,50 @@ backup placement from its own PD.
 `deploy/recovery/recover.sh <node>` (Makefile: `make recover NODE=node-b`) runs
 steps 3–6 on the dev stack after steps 1–2.
 
+## Worked example
+
+Four hospitals, `backup.default_rf = 2`. Placement gives node-b's backups to
+node-c and node-d.
+
+| Node | City | PD |
+|---|---|---|
+| node-a | Algiers | voter |
+| node-b | Oran | voter |
+| node-c | Constantine | voter |
+| node-d | Annaba | learner |
+
+1. **Normal day.** At 02:00 node-b's agent takes `base-…T020000Z-…040`; all
+   day its WAL segments `…040` → `…07B` are encrypted, signed and pushed to
+   node-c and node-d, which store them but cannot read them.
+2. **14:00, node-b's disk dies.** The last segment that reached a replica was
+   `…07B` (13:59:20). Its lease expires and PD shows it `down`; it stays an
+   approved member. Raft keeps a majority (a, c). node-a and node-c keep
+   messages for node-b in their `to-node-b` consumers. After `down_grace`
+   (24 h) the backups node-b held for others get new replicas.
+3. **Revoke** the old intermediate on any PD
+   (`POST /members/node-b/revoke-intermediate`); queued messages survive.
+4. **Re-admit:** `node-csr` on the new server, offline `sign-node` (same id,
+   same age key), `node-install`, `issue`.
+5. **PD and backup agent only.** node-b's empty PD joins through its seeds;
+   the leader sees a new unrevoked intermediate, removes and re-adds node-b as
+   a learner; an admin promotes it back. node-b's PD now knows its placement.
+6. **Restore** (age key piped from offline storage):
+   `saga-restore --node node-b --pd http://pd.node-b.saga:7080 --identity - < backup-node-b.key`
+   - lists node-c and node-d: node-c is missing `…065`, node-d's `…071` fails
+     its signature;
+   - chain: `base-…040`, then `…040`–`…07B`, taking `…065` from node-d and
+     `…071` from node-c;
+   - fetch, verify, decrypt, replay, promote; report: base `…040` from
+     node-c, last WAL `…07B`, last transaction 13:59:18, rejected node-d
+     `…071`.
+7. **Start the rest.** node-b's backend rebuilds its consumers and NATS users
+   from PD; node-a and node-c deliver everything addressed to node-b since
+   14:00; archiving resumes on a new timeline.
+
+Lost: transactions from 13:59:18 to 14:00, and sends node-b had queued but
+peers had not pulled. Nothing addressed to node-b. `make drill-restore
+NODE=node-b` runs the same story on the dev stack.
+
 ## saga-restore
 
 Runs on the replacement machine (in the dev stack, inside the node's backup

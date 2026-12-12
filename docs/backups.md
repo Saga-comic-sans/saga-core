@@ -12,6 +12,40 @@ Identities are in [pki-and-mtls.md](pki-and-mtls.md), membership in
 > **Planned:** restore and point-in-time recovery (recovery issue), S3/RustFS
 > storage.
 
+## Base backups and WAL
+
+A node's backups are two kinds of files, and a restore needs both:
+
+| | Base backup | WAL segment |
+|---|---|---|
+| What | A full copy of the database at one moment | Every change since, in 16 MB files |
+| Made by | `pg_basebackup`, daily or on demand | Postgres's `archive_command`, about every minute (`archive_timeout = 60`) or when a segment fills |
+| Example | `base-20261211T020000Z-000000010000000000000040` | `000000010000000000000040` … `00000001000000000000007B` |
+| Alone | The database as of 02:00 | Nothing: WAL replays only on top of a base |
+
+`base (02:00) + WAL 040 → 07B = the database as of 13:59`. Base backups only
+would lose up to a day; WAL keeps the loss to about a minute. Retention keeps
+the last `keep_base` bases and the WAL after the oldest of them.
+
+## The backup agent
+
+One process per hospital, `saga-backup run`, in its own container
+(`backup-<h>`).
+
+- **For its own node:** picks up the WAL segments Postgres hands it
+  (`saga-backup push` only copies to local disk, never the network), takes the
+  base backups, encrypts and signs every file, pushes it to the node's
+  replicas with one queue per replica, applies retention and reports to PD.
+- **For other nodes:** accepts files only from the owner's `backup` identity
+  when it is a current replica, checks them, fsyncs before acking, takes over
+  or releases copies when placement changes, and serves `ListBackups`/`Fetch`
+  to the owner during a restore.
+- **Holds:** the node's `backup` certificate and key, `root.crt`, the age
+  **public** key. **Never** the age private key; only `saga-restore` uses it,
+  for one restore.
+- **Health:** `GET :9080/healthz` (queue, oldest unsafe file, last base backup,
+  lag per replica, rejections).
+
 ## Pieces
 
 ```mermaid

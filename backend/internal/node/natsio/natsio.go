@@ -29,12 +29,14 @@ func ConsumerName(target string) string { return "to-" + target }
 
 type TLSFiles struct{ Cert, Key, Root string }
 
-func Connect(rawURL string, files TLSFiles, name string, logger *slog.Logger, opts ...mtls.Option) (*nats.Conn, error) {
+func ServerName(node string) string { return "nats." + node + ".saga" }
+
+func Connect(rawURL, serverName string, files TLSFiles, name string, logger *slog.Logger, opts ...mtls.Option) (*nats.Conn, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return nil, fmt.Errorf("nats url %q: %w", rawURL, err)
 	}
-	tlsCfg, err := mtls.ClientConfig(files.Cert, files.Key, files.Root, u.Hostname(),
+	tlsCfg, err := mtls.ClientConfig(files.Cert, files.Key, files.Root, serverName,
 		append([]mtls.Option{mtls.WithPeerCheck(mtls.RequireService("nats"))}, opts...)...)
 	if err != nil {
 		return nil, err

@@ -519,7 +519,7 @@ func (q *Queries) SetPeerProfile(ctx context.Context, arg SetPeerProfileParams) 
 }
 
 const truncatePlatform = `-- name: TruncatePlatform :exec
-TRUNCATE audit_events, inbox, outbox, node_settings
+TRUNCATE audit_events, inbox, outbox_sends, outbox_expired, outbox, node_settings
 `
 
 func (q *Queries) TruncatePlatform(ctx context.Context) error {
