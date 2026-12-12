@@ -260,15 +260,16 @@ real nodes.**
 Each service presents `<svc>.chain.crt` (its certificate followed by the
 node's intermediate), because peers hold only `root.crt`.
 
-Backups use three separate keys (Planned, only the keys exist):
+Backups use three separate keys ([backups.md](backups.md)):
 
 - **In transit:** mTLS between `backup` agents, with the `backup` service key.
 - **Secrecy at rest:** segments encrypted with the node's age public key
   (`out/<node>/backup.pub`); only the offline age key
   (`out/offline/backup-<node>.key`) decrypts them.
 - **Origin and integrity at rest:** the agent signs each segment's SHA-256
-  with its `backup` service key; the signature and chain are stored with the
-  segment and verified on restore.
+  with its `backup` service key (`internal/platform/sigs`); the signature and
+  chain are stored in a `.sig.json` sidecar, verified by every replica on
+  receipt and on listing, and again on restore.
 
 ### The mtls package
 

@@ -60,14 +60,16 @@ func Connect(rawURL string, files TLSFiles, name string, logger *slog.Logger, op
 	)
 }
 
+var MaxAge = StreamMaxAge
+
 func StreamConfig(self string) jetstream.StreamConfig {
 	return jetstream.StreamConfig{
 		Name:       StreamName(self),
 		Subjects:   []string{"saga." + self + ".>"},
 		Storage:    jetstream.FileStorage,
 		Retention:  jetstream.LimitsPolicy,
-		MaxAge:     StreamMaxAge,
-		Duplicates: DuplicateWindow,
+		MaxAge:     MaxAge,
+		Duplicates: min(DuplicateWindow, MaxAge),
 	}
 }
 
@@ -145,8 +147,16 @@ func SetupUntilDone(ctx context.Context, js jetstream.JetStream, self string, pe
 type Publisher struct{ JS jetstream.JetStream }
 
 func (p Publisher) Publish(ctx context.Context, subject, msgID string, data []byte) error {
-	_, err := p.JS.Publish(ctx, subject, data, jetstream.WithMsgID(msgID))
+	_, err := p.PublishSeq(ctx, subject, msgID, data)
 	return err
+}
+
+func (p Publisher) PublishSeq(ctx context.Context, subject, msgID string, data []byte) (uint64, error) {
+	ack, err := p.JS.Publish(ctx, subject, data, jetstream.WithMsgID(msgID))
+	if err != nil {
+		return 0, err
+	}
+	return ack.Sequence, nil
 }
 
 func sleep(ctx context.Context, d time.Duration) bool {

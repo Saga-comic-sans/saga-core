@@ -11,6 +11,7 @@ service PDService {
   rpc Join(JoinRequest) returns (JoinResponse);
   rpc UpdateProfile(UpdateProfileRequest) returns (UpdateProfileResponse);
   rpc Watch(WatchRequest) returns (stream WatchResponse);
+  rpc ReportBackup(ReportBackupRequest) returns (ReportBackupResponse);
 }
 
 message PingRequest {}
@@ -133,4 +134,16 @@ message WatchResponse {
   repeated Transfer transfers = 3;
   uint64 applied_index = 4;
   bool has_leader = 5;
+}
+
+message ReportBackupRequest {
+  string owner = 1;
+  repeated string replicas = 2;
+  string latest_base = 3;
+  int64 latest_base_unix_ms = 4;
+  map<string, string> safe_wal = 5;
+}
+
+message ReportBackupResponse {
+  uint64 index = 1;
 }

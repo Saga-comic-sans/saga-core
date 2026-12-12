@@ -49,6 +49,7 @@ type Querier interface {
 	// (window 0 = the last 24 h), by diagnosis code. Replicas are not counted.
 	CountAdmissionsByWindow(ctx context.Context, arg CountAdmissionsByWindowParams) ([]CountAdmissionsByWindowRow, error)
 	CountAuditEvents(ctx context.Context) (int64, error)
+	CountExpiredFor(ctx context.Context, peer string) (int64, error)
 	CountPatientsByStatus(ctx context.Context, arg CountPatientsByStatusParams) ([]CountPatientsByStatusRow, error)
 	DeleteAssistantThread(ctx context.Context, arg DeleteAssistantThreadParams) (int64, error)
 	DeleteColumn(ctx context.Context, arg DeleteColumnParams) error
@@ -98,6 +99,7 @@ type Querier interface {
 	InsertNotification(ctx context.Context, arg InsertNotificationParams) error
 	InsertOutbox(ctx context.Context, arg InsertOutboxParams) error
 	InsertOutboxEvent(ctx context.Context, arg InsertOutboxEventParams) error
+	InsertOutboxSend(ctx context.Context, arg InsertOutboxSendParams) error
 	InsertOwnershipTransfer(ctx context.Context, arg InsertOwnershipTransferParams) (int64, error)
 	InsertPatient(ctx context.Context, arg InsertPatientParams) error
 	InsertRecordEvent(ctx context.Context, arg InsertRecordEventParams) error
@@ -172,6 +174,7 @@ type Querier interface {
 	MarkOutboxPublished(ctx context.Context, arg MarkOutboxPublishedParams) error
 	MarkPeerRemoved(ctx context.Context, arg MarkPeerRemovedParams) (int64, error)
 	MarkResponseFulfilled(ctx context.Context, arg MarkResponseFulfilledParams) error
+	MarkSendsExpired(ctx context.Context, arg MarkSendsExpiredParams) (int64, error)
 	MarkSessionSecondFactor(ctx context.Context, id uuid.UUID) error
 	MaxHLC(ctx context.Context) (int64, error)
 	MoveOrigin(ctx context.Context, arg MoveOriginParams) (int32, error)

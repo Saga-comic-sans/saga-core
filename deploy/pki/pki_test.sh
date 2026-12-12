@@ -52,10 +52,10 @@ echo "2. private keys stay where they belong"
 [[ -f "$OFF/root.key" ]] && ok "root.key on the offline machine" || bad "root.key missing offline"
 [[ -z "$(find "$NODE" "$WIRE" -name 'root.key')" ]] && ok "root.key nowhere else" || bad "root.key found off the offline machine"
 [[ -z "$(find "$NODE" "$WIRE" -name 'backup-*.key')" ]] && ok "no age private key outside the offline machine" || bad "age private key leaked"
-if command -v age-keygen >/dev/null 2>&1; then
+if command -v age-keygen >/dev/null 2>&1 || command -v go >/dev/null 2>&1; then
   [[ -f "$OFF/backup-node-x.key" && -f "$NODE/node-x/backup.pub" ]] && ok "age key pair split: private offline, public on the node" || bad "age key pair"
 else
-  echo "  SKIP age key pair (age-keygen not installed)"
+  echo "  SKIP age key pair (neither age-keygen nor go installed)"
 fi
 bundle_entries=$(tar -tf "$WIRE/node-x-admission.tar" | sort | tr '\n' ' ')
 case "$bundle_entries" in
@@ -120,6 +120,23 @@ openssl x509 -in "$adm.crt" -noout -ext extendedKeyUsage | grep -q 'TLS Web Clie
 [[ -z "$(find "$NODE" "$WIRE" -name 'alice.key')" ]] && ok "admin key stays offline" || bad "admin key leaked"
 expect_fail "new-admin with an invalid name" offline_side new-admin Bad_Name
 expect_fail "new-admin twice without --force" offline_side new-admin alice
+
+if command -v age-keygen >/dev/null 2>&1 || command -v go >/dev/null 2>&1; then
+  offline_side backup-key node-y --out "$WIRE/node-y-backup.pub" >/dev/null
+  grep -q '^age1' "$WIRE/node-y-backup.pub" && ok "backup-key writes the age public key" || bad "backup-key public key"
+  [[ -f "$OFF/backup-node-y.key" && -z "$(find "$NODE" "$WIRE" -name 'backup-*.key')" ]] && ok "backup-key keeps the private key offline" || bad "backup-key private key placement"
+  first=$(cat "$WIRE/node-y-backup.pub")
+  offline_side backup-key node-y --out "$WIRE/again.pub" >/dev/null
+  [[ "$(cat "$WIRE/again.pub")" == "$first" ]] && ok "backup-key reuses an existing key" || bad "backup-key replaced the key without --force"
+fi
+
+if command -v age-keygen >/dev/null 2>&1 || command -v go >/dev/null 2>&1; then
+  key_before=$(cat "$OFF/backup-node-y.key")
+  node_side node-csr node-y --force >/dev/null
+  offline_side sign-node node-y "$NODE/node-y/ca.csr" --yes --force --out "$WIRE/node-y-readmit.tar" >/dev/null
+  [[ "$(cat "$OFF/backup-node-y.key")" == "$key_before" ]] && ok "re-signing a node keeps its backup key" || bad "re-signing replaced the backup key"
+  tar -xOf "$WIRE/node-y-readmit.tar" backup.pub | grep -q '^age1' && ok "re-admission bundle carries the backup public key" || bad "re-admission bundle backup.pub"
+fi
 
 echo "5. dev make targets"
 DEV="$TMP/dev-out"

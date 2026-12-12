@@ -186,6 +186,18 @@ type Outbox struct {
 	PublishedAt   pgtype.Timestamptz
 }
 
+type OutboxExpired struct {
+	EventID   uuid.UUID
+	Peer      string
+	ExpiredAt time.Time
+}
+
+type OutboxSend struct {
+	EventID   uuid.UUID
+	Target    string
+	StreamSeq int64
+}
+
 type OwnershipTransfer struct {
 	PdIndex   int64
 	FromNode  string

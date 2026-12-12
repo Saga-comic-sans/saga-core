@@ -42,13 +42,20 @@ func run(t *testing.T, env []string, name string, args ...string) {
 
 func startExtra(t *testing.T) string {
 	t.Helper()
+	return startExtraNamed(t, fmt.Sprintf("node-x%d", time.Now().UnixNano()%1_000_000_000))
+}
+
+func startExtraNamed(t *testing.T, id string) string {
+	t.Helper()
 	ensurePDVoters(t)
-	id := fmt.Sprintf("node-x%d", time.Now().UnixNano()%1_000_000_000)
 	compose := []string{"compose", "-f", "deploy/compose/extra-node.yml"}
 	env := []string{"EXTRA_NODE=" + id}
 	run(t, env, "docker", append(compose, "down", "-v")...)
 	run(t, nil, "make", "-s", "certs-node", "NODE="+id)
 	t.Cleanup(func() {
+		if pdStatusOf(id) == "approved" {
+			adminPD(t, "/members/"+id+"/revoke", "")
+		}
 		cmd := exec.Command("docker", append(compose, "down", "-v")...)
 		cmd.Dir, cmd.Env = repoRoot, append(os.Environ(), env...)
 		_ = cmd.Run()

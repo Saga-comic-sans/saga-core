@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/hikiuzrx/saga/internal/pd/raftnode"
 	"github.com/hikiuzrx/saga/internal/pd/server"
 	"github.com/hikiuzrx/saga/internal/platform/config"
 	"github.com/hikiuzrx/saga/internal/platform/log"
@@ -24,6 +25,20 @@ func main() {
 		os.Exit(1)
 	}
 	logger := log.New("pd", cfg.LogLevel).With("node_id", cfg.NodeID)
+
+	if len(os.Args) > 1 && os.Args[1] == "recover" {
+		rep, err := raftnode.ForceSoleVoter(context.Background(), raftnode.Config{
+			NodeID: cfg.NodeID, DataDir: cfg.DataDir, TickInterval: cfg.Tick, HeartbeatTick: cfg.HeartbeatTick,
+			ElectionTick: cfg.ElectionTick, SnapshotCount: uint64(cfg.SnapshotCount), Logger: logger,
+		})
+		if err != nil {
+			logger.Error("pd recover", "err", err)
+			os.Exit(1)
+		}
+		logger.Info("pd recovered as the only voter; start it normally, then rejoin the other members as learners",
+			"index", rep.Index, "term", rep.Term, "old_voters", rep.OldVoters, "wal_backup", rep.WALBackup)
+		return
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

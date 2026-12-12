@@ -116,3 +116,8 @@ func (s *Store) ApplyTransfer(ctx context.Context, t cluster.Transfer, now time.
 	})
 	return applied, moved, err
 }
+
+func (s *Store) MarkSendsExpired(ctx context.Context, peer string, from, to uint64, at time.Time) (int64, error) {
+	n, err := s.Q(nil).MarkSendsExpired(ctx, sqlc.MarkSendsExpiredParams{Peer: peer, At: at, FromSeq: int64(from), ToSeq: int64(to)})
+	return n, mapErr(err)
+}

@@ -199,6 +199,8 @@ func (s *Server) Start(ctx context.Context) (err error) {
 		}
 	}()
 	go func() { defer s.wg.Done(); s.renewLeases(ctx) }()
+	s.wg.Add(1)
+	go func() { defer s.wg.Done(); s.syncOwnAddresses(ctx) }()
 	go func() {
 		<-ctx.Done()
 		s.shutdown()
@@ -343,6 +345,34 @@ func (s *Server) renewLeases(ctx context.Context) {
 	}
 }
 
+func (s *Server) syncOwnAddresses(ctx context.Context) {
+	want := s.self()
+	t := time.NewTicker(s.cfg.LeaseInterval)
+	defer t.Stop()
+	for {
+		n := s.Node()
+		m, ok := s.fsm.Member(s.cfg.NodeID)
+		if n != nil && ok && m.Status == fsm.StatusApproved {
+			if m.Addr == want.Addr && m.GRPCAddr == want.GRPCAddr && m.NATSURL == want.NATSURL && m.BackupAddr == want.BackupAddr {
+				return
+			}
+			cmd, _ := fsm.NewCommand(fsm.TypeUpdateAddrs, fsm.UpdateAddresses{
+				NodeID: want.NodeID, Addr: want.Addr, GRPCAddr: want.GRPCAddr, NATSURL: want.NATSURL, BackupAddr: want.BackupAddr,
+			})
+			pctx, cancel := context.WithTimeout(ctx, api.RequestTimeout)
+			if _, err := n.Propose(pctx, cmd); err == nil {
+				s.log.Info("own member addresses updated", "grpc", want.GRPCAddr, "nats", want.NATSURL, "backup", want.BackupAddr)
+			}
+			cancel()
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
 func (s *Server) statusMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -377,6 +407,9 @@ func (s *Server) statusMux() *http.ServeMux {
 			"voters": s.nodesOf(voters), "learners": s.nodesOf(learners),
 			"peers_reachable": s.tr.Reachable(), "peers": s.tr.Stats(),
 		})
+	})
+	mux.HandleFunc("GET /backups", func(w http.ResponseWriter, _ *http.Request) {
+		json.Write(w, http.StatusOK, map[string]any{"backups": s.fsm.Backups()})
 	})
 	mux.HandleFunc("GET /members", func(w http.ResponseWriter, _ *http.Request) {
 		ms, idx := s.fsm.Members()

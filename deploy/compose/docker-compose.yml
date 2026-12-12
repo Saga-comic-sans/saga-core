@@ -1,11 +1,14 @@
 name: saga
 
 x-postgres: &postgres
-  image: postgres:16-alpine
+  image: saga/backup:dev
+  pull_policy: never
+  command: ["postgres", "-c", "wal_level=replica", "-c", "archive_mode=on", "-c", "archive_command=saga-backup push %p %f", "-c", "archive_timeout=60", "-c", "hba_file=/etc/saga/pg_hba.conf"]
   environment:
     POSTGRES_USER: saga
     POSTGRES_PASSWORD: saga
     POSTGRES_DB: saga
+    BACKUP_DIR: /var/lib/saga/backups
   healthcheck:
     test: ["CMD-SHELL", "pg_isready -U saga -d saga"]
     interval: 3s
@@ -42,6 +45,20 @@ x-node: &node
     retries: 20
   restart: unless-stopped
 
+x-backup: &backup
+  build:
+    context: ../../backend
+    dockerfile: docker/backup.Dockerfile
+  image: saga/backup:dev
+  entrypoint: ["saga-backup", "run"]
+  user: postgres
+  healthcheck:
+    test: ["CMD", "saga-backup", "healthcheck"]
+    interval: 5s
+    timeout: 3s
+    retries: 20
+  restart: unless-stopped
+
 x-pd: &pd
   build:
     context: ../../backend
@@ -68,7 +85,7 @@ x-web: &web
 
 x-certs: &certs
   image: alpine:3.22
-  command: ["sh", "-c", "install -o 65532 -g 65532 -m 0644 /src/$${SVC}.chain.crt /src/root.crt /certs/ && install -o 65532 -g 65532 -m 0600 /src/$${SVC}.key /certs/"]
+  command: ["sh", "-c", "install -o $${OWNER:-65532} -g $${OWNER:-65532} -m 0644 /src/$${SVC}.chain.crt /src/root.crt /certs/ && install -o $${OWNER:-65532} -g $${OWNER:-65532} -m 0600 /src/$${SVC}.key /certs/"]
   environment: { SVC: grpc }
   network_mode: none
   restart: "no"
@@ -77,7 +94,7 @@ services:
   postgres-a:
     <<: *postgres
     container_name: saga-postgres-a
-    volumes: [pg-a:/var/lib/postgresql/data]
+    volumes: [pg-a:/var/lib/postgresql/data, backups-a:/var/lib/saga/backups, ../postgres/pg_hba.conf:/etc/saga/pg_hba.conf:ro]
     ports: ["5441:5432"]
     networks: [hospital-a]
 
@@ -124,6 +141,8 @@ services:
       NATS_URL: "tls://nats.node-a.saga:4222"
       NATS_USERS_FILE: /nats-users/users.conf
       PD_ADDR: "pd.node-a.saga:7000"
+      STREAM_MAX_AGE: "${STREAM_MAX_AGE:-720h}"
+      RETENTION_CHECK_INTERVAL: "${RETENTION_CHECK_INTERVAL:-1m}"
       TLS_CERT_FILE: /certs/grpc.chain.crt
       TLS_KEY_FILE: /certs/grpc.key
       TLS_ROOT_FILE: /certs/root.crt
@@ -146,6 +165,41 @@ services:
       hospital-a: { aliases: [grpc.node-a.saga] }
       wan_ab: { aliases: [grpc.node-a.saga] }
       wan_ac: { aliases: [grpc.node-a.saga] }
+
+  certs-backup-a:
+    <<: *certs
+    container_name: saga-certs-backup-a
+    environment: { SVC: backup, OWNER: "70" }
+    volumes:
+      - ../pki/out/node-a/backup.chain.crt:/src/backup.chain.crt:ro
+      - ../pki/out/node-a/backup.key:/src/backup.key:ro
+      - ../pki/out/root.crt:/src/root.crt:ro
+      - certs-backup-a:/certs
+
+  backup-a:
+    <<: *backup
+    container_name: saga-backup-a
+    environment:
+      NODE_ID: node-a
+      DATABASE_URL: "postgres://saga:saga@postgres-a:5432/saga?sslmode=disable"
+      PD_ADDR: "pd.node-a.saga:7000"
+      TLS_CERT_FILE: /certs/backup.chain.crt
+      TLS_KEY_FILE: /certs/backup.key
+      TLS_ROOT_FILE: /certs/root.crt
+      AGE_RECIPIENT_FILE: /keys/backup.pub
+      BACKUP_RF: "2"
+    volumes:
+      - backups-a:/var/lib/saga/backups
+      - certs-backup-a:/certs:ro
+      - ../pki/out/node-a/backup.pub:/keys/backup.pub:ro
+    depends_on:
+      postgres-a: { condition: service_healthy }
+      certs-backup-a: { condition: service_completed_successfully }
+    ports: ["9181:9080", "9541:9444"]
+    networks:
+      hospital-a: { aliases: [backup.node-a.saga] }
+      wan_ab: { aliases: [backup.node-a.saga] }
+      wan_ac: { aliases: [backup.node-a.saga] }
 
   certs-pd-a:
     <<: *certs
@@ -172,6 +226,7 @@ services:
       PD_PROFILE_LNG: "3.0588"
       PD_NODE_GRPC_ADDR: "grpc.node-a.saga:9090"
       PD_NODE_NATS_URL: "tls://nats.node-a.saga:4222"
+      PD_BACKUP_ADDR: "backup.node-a.saga:9443"
       TLS_CERT_FILE: /certs/pd.chain.crt
       TLS_KEY_FILE: /certs/pd.key
       TLS_ROOT_FILE: /certs/root.crt
@@ -197,7 +252,7 @@ services:
   postgres-b:
     <<: *postgres
     container_name: saga-postgres-b
-    volumes: [pg-b:/var/lib/postgresql/data]
+    volumes: [pg-b:/var/lib/postgresql/data, backups-b:/var/lib/saga/backups, ../postgres/pg_hba.conf:/etc/saga/pg_hba.conf:ro]
     ports: ["5442:5432"]
     networks: [hospital-b]
 
@@ -244,6 +299,8 @@ services:
       NATS_URL: "tls://nats.node-b.saga:4222"
       NATS_USERS_FILE: /nats-users/users.conf
       PD_ADDR: "pd.node-b.saga:7000"
+      STREAM_MAX_AGE: "${STREAM_MAX_AGE:-720h}"
+      RETENTION_CHECK_INTERVAL: "${RETENTION_CHECK_INTERVAL:-1m}"
       TLS_CERT_FILE: /certs/grpc.chain.crt
       TLS_KEY_FILE: /certs/grpc.key
       TLS_ROOT_FILE: /certs/root.crt
@@ -266,6 +323,41 @@ services:
       hospital-b: { aliases: [grpc.node-b.saga] }
       wan_ab: { aliases: [grpc.node-b.saga] }
       wan_bc: { aliases: [grpc.node-b.saga] }
+
+  certs-backup-b:
+    <<: *certs
+    container_name: saga-certs-backup-b
+    environment: { SVC: backup, OWNER: "70" }
+    volumes:
+      - ../pki/out/node-b/backup.chain.crt:/src/backup.chain.crt:ro
+      - ../pki/out/node-b/backup.key:/src/backup.key:ro
+      - ../pki/out/root.crt:/src/root.crt:ro
+      - certs-backup-b:/certs
+
+  backup-b:
+    <<: *backup
+    container_name: saga-backup-b
+    environment:
+      NODE_ID: node-b
+      DATABASE_URL: "postgres://saga:saga@postgres-b:5432/saga?sslmode=disable"
+      PD_ADDR: "pd.node-b.saga:7000"
+      TLS_CERT_FILE: /certs/backup.chain.crt
+      TLS_KEY_FILE: /certs/backup.key
+      TLS_ROOT_FILE: /certs/root.crt
+      AGE_RECIPIENT_FILE: /keys/backup.pub
+      BACKUP_RF: "2"
+    volumes:
+      - backups-b:/var/lib/saga/backups
+      - certs-backup-b:/certs:ro
+      - ../pki/out/node-b/backup.pub:/keys/backup.pub:ro
+    depends_on:
+      postgres-b: { condition: service_healthy }
+      certs-backup-b: { condition: service_completed_successfully }
+    ports: ["9182:9080", "9542:9444"]
+    networks:
+      hospital-b: { aliases: [backup.node-b.saga] }
+      wan_ab: { aliases: [backup.node-b.saga] }
+      wan_bc: { aliases: [backup.node-b.saga] }
 
   certs-pd-b:
     <<: *certs
@@ -292,6 +384,7 @@ services:
       PD_PROFILE_LNG: "-0.6308"
       PD_NODE_GRPC_ADDR: "grpc.node-b.saga:9090"
       PD_NODE_NATS_URL: "tls://nats.node-b.saga:4222"
+      PD_BACKUP_ADDR: "backup.node-b.saga:9443"
       TLS_CERT_FILE: /certs/pd.chain.crt
       TLS_KEY_FILE: /certs/pd.key
       TLS_ROOT_FILE: /certs/root.crt
@@ -317,7 +410,7 @@ services:
   postgres-c:
     <<: *postgres
     container_name: saga-postgres-c
-    volumes: [pg-c:/var/lib/postgresql/data]
+    volumes: [pg-c:/var/lib/postgresql/data, backups-c:/var/lib/saga/backups, ../postgres/pg_hba.conf:/etc/saga/pg_hba.conf:ro]
     ports: ["5443:5432"]
     networks: [hospital-c]
 
@@ -364,6 +457,8 @@ services:
       NATS_URL: "tls://nats.node-c.saga:4222"
       NATS_USERS_FILE: /nats-users/users.conf
       PD_ADDR: "pd.node-c.saga:7000"
+      STREAM_MAX_AGE: "${STREAM_MAX_AGE:-720h}"
+      RETENTION_CHECK_INTERVAL: "${RETENTION_CHECK_INTERVAL:-1m}"
       TLS_CERT_FILE: /certs/grpc.chain.crt
       TLS_KEY_FILE: /certs/grpc.key
       TLS_ROOT_FILE: /certs/root.crt
@@ -386,6 +481,41 @@ services:
       hospital-c: { aliases: [grpc.node-c.saga] }
       wan_ac: { aliases: [grpc.node-c.saga] }
       wan_bc: { aliases: [grpc.node-c.saga] }
+
+  certs-backup-c:
+    <<: *certs
+    container_name: saga-certs-backup-c
+    environment: { SVC: backup, OWNER: "70" }
+    volumes:
+      - ../pki/out/node-c/backup.chain.crt:/src/backup.chain.crt:ro
+      - ../pki/out/node-c/backup.key:/src/backup.key:ro
+      - ../pki/out/root.crt:/src/root.crt:ro
+      - certs-backup-c:/certs
+
+  backup-c:
+    <<: *backup
+    container_name: saga-backup-c
+    environment:
+      NODE_ID: node-c
+      DATABASE_URL: "postgres://saga:saga@postgres-c:5432/saga?sslmode=disable"
+      PD_ADDR: "pd.node-c.saga:7000"
+      TLS_CERT_FILE: /certs/backup.chain.crt
+      TLS_KEY_FILE: /certs/backup.key
+      TLS_ROOT_FILE: /certs/root.crt
+      AGE_RECIPIENT_FILE: /keys/backup.pub
+      BACKUP_RF: "2"
+    volumes:
+      - backups-c:/var/lib/saga/backups
+      - certs-backup-c:/certs:ro
+      - ../pki/out/node-c/backup.pub:/keys/backup.pub:ro
+    depends_on:
+      postgres-c: { condition: service_healthy }
+      certs-backup-c: { condition: service_completed_successfully }
+    ports: ["9183:9080", "9543:9444"]
+    networks:
+      hospital-c: { aliases: [backup.node-c.saga] }
+      wan_ac: { aliases: [backup.node-c.saga] }
+      wan_bc: { aliases: [backup.node-c.saga] }
 
   certs-pd-c:
     <<: *certs
@@ -412,6 +542,7 @@ services:
       PD_PROFILE_LNG: "6.6147"
       PD_NODE_GRPC_ADDR: "grpc.node-c.saga:9090"
       PD_NODE_NATS_URL: "tls://nats.node-c.saga:4222"
+      PD_BACKUP_ADDR: "backup.node-c.saga:9443"
       TLS_CERT_FILE: /certs/pd.chain.crt
       TLS_KEY_FILE: /certs/pd.key
       TLS_ROOT_FILE: /certs/root.crt
@@ -450,6 +581,12 @@ volumes:
   cluster-a:
   cluster-b:
   cluster-c:
+  backups-a:
+  backups-b:
+  backups-c:
+  certs-backup-a:
+  certs-backup-b:
+  certs-backup-c:
   files-a:
   files-b:
   files-c:

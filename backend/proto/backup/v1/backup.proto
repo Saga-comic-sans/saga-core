@@ -1,0 +1,82 @@
+syntax = "proto3";
+
+package backup.v1;
+
+service BackupService {
+  rpc PushWAL(stream PushWALRequest) returns (PushWALResponse);
+  rpc PushBaseBackup(stream PushBaseBackupRequest) returns (PushBaseBackupResponse);
+  rpc ListBackups(ListBackupsRequest) returns (ListBackupsResponse);
+  rpc Fetch(FetchRequest) returns (stream FetchResponse);
+  rpc Delete(DeleteRequest) returns (DeleteResponse);
+}
+
+enum Kind {
+  KIND_UNSPECIFIED = 0;
+  KIND_WAL = 1;
+  KIND_BASE = 2;
+}
+
+message Chunk {
+  string owner = 1;
+  string name = 2;
+  bytes sidecar = 3;
+  bytes data = 4;
+}
+
+message PushWALRequest {
+  Chunk chunk = 1;
+}
+
+message PushWALResponse {
+  string name = 1;
+}
+
+message PushBaseBackupRequest {
+  Chunk chunk = 1;
+}
+
+message PushBaseBackupResponse {
+  string name = 1;
+}
+
+message ListBackupsRequest {
+  string owner = 1;
+}
+
+message Entry {
+  Kind kind = 1;
+  string name = 2;
+  int64 size = 3;
+  bytes sidecar = 4;
+  bool valid = 5;
+}
+
+message ListBackupsResponse {
+  repeated Entry entries = 1;
+  int64 used_bytes = 2;
+  int64 quota_bytes = 3;
+}
+
+message FetchRequest {
+  string owner = 1;
+  Kind kind = 2;
+  string name = 3;
+}
+
+message FetchResponse {
+  Chunk chunk = 1;
+}
+
+message FileRef {
+  Kind kind = 1;
+  string name = 2;
+}
+
+message DeleteRequest {
+  string owner = 1;
+  repeated FileRef files = 2;
+}
+
+message DeleteResponse {
+  int32 deleted = 1;
+}

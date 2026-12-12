@@ -126,8 +126,20 @@ func (s *Server) approve(ctx context.Context, req *pdv1.JoinRequest, chainDER []
 			return nil, status.Errorf(codes.PermissionDenied, "%s is %s", req.GetNodeId(), m.Status)
 		}
 		voters, learners := n.ConfState()
-		if contains(voters, raftID) || contains(learners, raftID) {
+		inConf := contains(voters, raftID) || contains(learners, raftID)
+		if inConf && m.CAFingerprint == fp {
 			return s.joinResponse(), nil
+		}
+		if inConf {
+			s.log.Info("re-admitting a member with a new intermediate", "node", req.GetNodeId(), "old", m.CAFingerprint, "new", fp)
+			keep := m
+			keep.CAFingerprint = fp
+			rctx, cancel := context.WithTimeout(ctx, joinTimeout)
+			err := n.ProposeConfChange(rctx, []*raftpb.ConfChangeSingle{{Type: raftpb.ConfChangeType_ConfChangeRemoveNode.Enum(), NodeId: &raftID}}, &keep)
+			cancel()
+			if err != nil {
+				return nil, api.ToStatus(err)
+			}
 		}
 	}
 	member := fsm.Member{

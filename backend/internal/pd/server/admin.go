@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,7 +33,9 @@ func (s *Server) adminServer() (*http.Server, error) {
 	mux.HandleFunc("POST /members/{id}/promote", s.admin(s.promote))
 	mux.HandleFunc("POST /members/{id}/demote", s.admin(s.demote))
 	mux.HandleFunc("POST /members/{id}/revoke", s.admin(s.revoke))
+	mux.HandleFunc("POST /members/{id}/revoke-intermediate", s.admin(s.revokeIntermediate))
 	mux.HandleFunc("POST /members/{id}/decommission", s.admin(s.decommission))
+	mux.HandleFunc("PUT /config/{id}", s.admin(s.setBackupConfig))
 	return &http.Server{
 		Handler: mux, TLSConfig: tlsCfg, ReadHeaderTimeout: 5 * time.Second,
 		ErrorLog: slog.NewLogLogger(s.log.Handler(), slog.LevelDebug),
@@ -169,6 +172,18 @@ func (s *Server) revoke(ctx context.Context, _ *http.Request, id string) error {
 	return err
 }
 
+func (s *Server) revokeIntermediate(ctx context.Context, _ *http.Request, id string) error {
+	if _, err := s.approved(id); err != nil {
+		return err
+	}
+	cmd, err := fsm.NewCommand(fsm.TypeRevokeCA, fsm.Revoke{NodeID: id})
+	if err != nil {
+		return fail(http.StatusBadRequest, "%v", err)
+	}
+	_, err = s.Node().Propose(ctx, cmd)
+	return err
+}
+
 func (s *Server) decommission(ctx context.Context, r *http.Request, id string) error {
 	var body struct {
 		NewOwner string `json:"new_owner"`
@@ -201,6 +216,48 @@ func (s *Server) decommission(ctx context.Context, r *http.Request, id string) e
 		return err
 	}
 	return n.ProposeConfChange(ctx, changes, nil)
+}
+
+func (s *Server) setBackupConfig(ctx context.Context, r *http.Request, key string) error {
+	if !strings.HasPrefix(key, "backup.") {
+		return fail(http.StatusBadRequest, "only backup.* settings can be changed here")
+	}
+	var body struct {
+		Value string `json:"value"`
+	}
+	if err := json.Decode(nil, r, &body); err != nil {
+		return fail(http.StatusBadRequest, `body must be {"value": "<value>"}`)
+	}
+	if err := validBackupSetting(key, body.Value); err != nil {
+		return fail(http.StatusBadRequest, "%s: %v", key, err)
+	}
+	cmd, err := fsm.NewSetConfig(key, body.Value)
+	if err != nil {
+		return fail(http.StatusBadRequest, "%v", err)
+	}
+	_, err = s.Node().Propose(ctx, cmd)
+	return err
+}
+
+func validBackupSetting(key, v string) error {
+	switch {
+	case key == "backup.default_rf", key == "backup.write_quorum", key == "backup.keep_base", strings.HasPrefix(key, "backup.rf."):
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			return errors.New("want a positive integer")
+		}
+	case key == "backup.down_grace":
+		if d, err := time.ParseDuration(v); err != nil || d < 0 {
+			return errors.New("want a duration such as 24h")
+		}
+	case key == "backup.diverse":
+		if _, err := strconv.ParseBool(v); err != nil {
+			return errors.New("want true or false")
+		}
+	default:
+		return errors.New("unknown backup setting")
+	}
+	return nil
 }
 
 func (s *Server) pickLearner(learners []uint64, exclude string) (fsm.Member, bool) {

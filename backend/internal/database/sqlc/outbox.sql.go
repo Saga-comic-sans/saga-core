@@ -12,6 +12,17 @@ import (
 	"github.com/google/uuid"
 )
 
+const countExpiredFor = `-- name: CountExpiredFor :one
+SELECT count(*) FROM outbox_expired WHERE peer = $1
+`
+
+func (q *Queries) CountExpiredFor(ctx context.Context, peer string) (int64, error) {
+	row := q.db.QueryRow(ctx, countExpiredFor, peer)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteInboxOlderThan = `-- name: DeleteInboxOlderThan :execrows
 DELETE FROM inbox WHERE event_id IN (
     SELECT i.event_id FROM inbox i WHERE i.applied_at < $1::timestamptz ORDER BY i.applied_at LIMIT $2
@@ -110,6 +121,22 @@ func (q *Queries) InsertOutboxEvent(ctx context.Context, arg InsertOutboxEventPa
 	return err
 }
 
+const insertOutboxSend = `-- name: InsertOutboxSend :exec
+INSERT INTO outbox_sends (event_id, target, stream_seq) VALUES ($1, $2, $3)
+ON CONFLICT (event_id, target) DO UPDATE SET stream_seq = EXCLUDED.stream_seq
+`
+
+type InsertOutboxSendParams struct {
+	EventID   uuid.UUID
+	Target    string
+	StreamSeq int64
+}
+
+func (q *Queries) InsertOutboxSend(ctx context.Context, arg InsertOutboxSendParams) error {
+	_, err := q.db.Exec(ctx, insertOutboxSend, arg.EventID, arg.Target, arg.StreamSeq)
+	return err
+}
+
 const listUnpublishedOutbox = `-- name: ListUnpublishedOutbox :many
 SELECT o.event_id, o.aggregate, o.aggregate_id, o.version, o.hlc, o.type, o.schema_version, o.data, o.created_at,
        (o.to_peer_ids IS NULL)::boolean AS to_all,
@@ -188,6 +215,34 @@ type MarkOutboxPublishedParams struct {
 func (q *Queries) MarkOutboxPublished(ctx context.Context, arg MarkOutboxPublishedParams) error {
 	_, err := q.db.Exec(ctx, markOutboxPublished, arg.PublishedAt, arg.EventIds)
 	return err
+}
+
+const markSendsExpired = `-- name: MarkSendsExpired :execrows
+INSERT INTO outbox_expired (event_id, peer, expired_at)
+SELECT s.event_id, $1::text, $2::timestamptz FROM outbox_sends s
+WHERE s.stream_seq BETWEEN $3::bigint AND $4::bigint
+  AND s.target IN ($1::text, 'all')
+ON CONFLICT (event_id, peer) DO NOTHING
+`
+
+type MarkSendsExpiredParams struct {
+	Peer    string
+	At      time.Time
+	FromSeq int64
+	ToSeq   int64
+}
+
+func (q *Queries) MarkSendsExpired(ctx context.Context, arg MarkSendsExpiredParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markSendsExpired,
+		arg.Peer,
+		arg.At,
+		arg.FromSeq,
+		arg.ToSeq,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const maxHLC = `-- name: MaxHLC :one

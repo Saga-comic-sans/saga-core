@@ -5,7 +5,9 @@ package chaos
 import (
 	"context"
 	stdjson "encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"path/filepath"
 	"sync"
@@ -37,6 +39,7 @@ type pdStatus struct {
 	Term       uint64          `json:"term"`
 	Applied    uint64          `json:"applied_index"`
 	Reachable  map[string]bool `json:"peers_reachable"`
+	Voters     []string        `json:"voters"`
 }
 
 func readPDStatus(node string) (pdStatus, error) {
@@ -148,7 +151,7 @@ func TestPDRaftStreamIdentity(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if err := stream.Send(&pdv1.StreamRequest{Data: heartbeat(claimFrom, "node-a"), Last: true}); err != nil {
+		if err := stream.Send(&pdv1.StreamRequest{Data: heartbeat(claimFrom, "node-a"), Last: true}); err != nil && !errors.Is(err, io.EOF) {
 			return err
 		}
 		_, err = stream.Recv()
