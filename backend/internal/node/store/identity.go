@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/hikiuzrx/saga/internal/database/sqlc"
@@ -31,18 +33,125 @@ func (s *Store) DepartmentExists(ctx context.Context, tx domain.Tx, id string) (
 	return ok, mapErr(err)
 }
 
+type permissionJSON struct {
+	Action     string `json:"action"`
+	ObjectType string `json:"object_type"`
+	Scope      string `json:"scope"`
+}
+
+func toRole(r sqlc.Role) (identity.Role, error) {
+	var raw []permissionJSON
+	if len(r.Permissions) > 0 {
+		if err := json.Unmarshal(r.Permissions, &raw); err != nil {
+			return identity.Role{}, err
+		}
+	}
+	perms := make([]identity.Permission, len(raw))
+	for i, p := range raw {
+		perms[i] = identity.Permission{Action: p.Action, ObjectType: p.ObjectType, Scope: p.Scope}
+	}
+	return identity.Role{ID: r.ID, Name: r.Name, Permissions: perms}, nil
+}
+
+// PermissionsJSON encodes grants as the roles.permissions column stores them: [{action, object_type, scope}].
+func PermissionsJSON(ps []identity.Permission) ([]byte, error) {
+	raw := make([]permissionJSON, len(ps))
+	for i, p := range ps {
+		raw[i] = permissionJSON{Action: p.Action, ObjectType: p.ObjectType, Scope: p.Scope}
+	}
+	return json.Marshal(raw)
+}
+
 func (s *Store) ListRoles(ctx context.Context, tx domain.Tx) ([]identity.Role, error) {
 	rows, err := s.Q(tx).ListRoles(ctx)
+	if err != nil {
+		return nil, mapErr(err)
+	}
 	out := make([]identity.Role, len(rows))
 	for i, r := range rows {
-		out[i] = identity.Role{ID: r.ID, Name: r.Name}
+		if out[i], err = toRole(r); err != nil {
+			return nil, err
+		}
 	}
-	return out, mapErr(err)
+	return out, nil
 }
 
 func (s *Store) RoleByName(ctx context.Context, tx domain.Tx, name string) (identity.Role, error) {
 	r, err := s.Q(tx).GetRoleByName(ctx, name)
-	return identity.Role{ID: r.ID, Name: r.Name}, mapErr(err)
+	if err != nil {
+		return identity.Role{}, mapErr(err)
+	}
+	return toRole(r)
+}
+
+func (s *Store) RoleByID(ctx context.Context, tx domain.Tx, id uuid.UUID) (identity.Role, error) {
+	r, err := s.Q(tx).GetRole(ctx, id)
+	if err != nil {
+		return identity.Role{}, mapErr(err)
+	}
+	return toRole(r)
+}
+
+func (s *Store) InsertRole(ctx context.Context, tx domain.Tx, r identity.Role) error {
+	perms, err := PermissionsJSON(r.Permissions)
+	if err != nil {
+		return err
+	}
+	return mapErr(s.Q(tx).InsertRole(ctx, sqlc.InsertRoleParams{ID: r.ID, Name: r.Name, Permissions: perms}))
+}
+
+func (s *Store) UpdateRole(ctx context.Context, tx domain.Tx, r identity.Role) error {
+	perms, err := PermissionsJSON(r.Permissions)
+	if err != nil {
+		return err
+	}
+	return mapErr(s.Q(tx).UpdateRole(ctx, sqlc.UpdateRoleParams{ID: r.ID, Name: r.Name, Permissions: perms}))
+}
+
+func (s *Store) DeleteRole(ctx context.Context, tx domain.Tx, id uuid.UUID) (bool, error) {
+	n, err := s.Q(tx).DeleteRole(ctx, id)
+	return n > 0, mapErr(err)
+}
+
+func (s *Store) DepartmentByID(ctx context.Context, tx domain.Tx, id string) (identity.Department, error) {
+	d, err := s.Q(tx).GetDepartment(ctx, id)
+	return identity.Department{ID: d.ID, Name: d.Name, Head: d.Head, Floor: d.Floor, Beds: int(d.Beds)}, mapErr(err)
+}
+
+func (s *Store) InsertDepartment(ctx context.Context, tx domain.Tx, d identity.Department) error {
+	return mapErr(s.Q(tx).InsertDepartment(ctx, sqlc.InsertDepartmentParams{ID: d.ID, Name: d.Name, Head: d.Head, Beds: int32(d.Beds), Floor: d.Floor}))
+}
+
+func (s *Store) UpdateDepartment(ctx context.Context, tx domain.Tx, d identity.Department) error {
+	return mapErr(s.Q(tx).UpdateDepartment(ctx, sqlc.UpdateDepartmentParams{ID: d.ID, Name: d.Name, Head: d.Head, Beds: int32(d.Beds), Floor: d.Floor}))
+}
+
+func (s *Store) DeleteDepartment(ctx context.Context, tx domain.Tx, id string) (bool, error) {
+	n, err := s.Q(tx).DeleteDepartment(ctx, id)
+	return n > 0, mapErr(err)
+}
+
+func (s *Store) LockSetup(ctx context.Context, tx domain.Tx) error {
+	return mapErr(s.Q(tx).LockSetup(ctx))
+}
+
+func (s *Store) AnyStaff(ctx context.Context, tx domain.Tx) (bool, error) {
+	ok, err := s.Q(tx).AnyStaff(ctx)
+	return ok, mapErr(err)
+}
+
+func (s *Store) SetupHospital(ctx context.Context, tx domain.Tx, h identity.Hospital, departments int, now time.Time) error {
+	q := s.Q(tx)
+	if err := q.SetupHospital(ctx, sqlc.SetupHospitalParams{Name: h.Name, At: now}); err != nil {
+		return mapErr(err)
+	}
+	n, err := q.SetupSelfPeer(ctx, sqlc.SetupSelfPeerParams{
+		Name: h.Name, Kind: h.Kind, City: h.City, Wilaya: h.Wilaya, Departments: int32(departments), At: now,
+	})
+	if err == nil && n == 0 {
+		return errors.New("setup: this node has no self peer yet")
+	}
+	return mapErr(err)
 }
 
 func (s *Store) ListStaff(ctx context.Context, tx domain.Tx) ([]identity.Staff, error) {
@@ -169,7 +278,7 @@ func (s *Store) RevokeAllSessions(ctx context.Context, tx domain.Tx, staffID uui
 func (s *Store) InsertInvite(ctx context.Context, tx domain.Tx, inv identity.Invite) error {
 	return mapErr(s.Q(tx).InsertInvite(ctx, sqlc.InsertInviteParams{
 		ID: inv.ID, Email: inv.Email, Name: inv.Name, RoleID: inv.RoleID, DepartmentID: inv.DepartmentID,
-		CodeHash: inv.CodeHash, InvitedBy: pgUUID(inv.InvitedBy), ExpiresAt: inv.ExpiresAt, CreatedAt: inv.CreatedAt,
+		CodeHash: inv.CodeHash, InvitedBy: pgUUID(inv.InvitedBy), ExpiresAt: inv.ExpiresAt, CreatedAt: inv.CreatedAt, Admin: inv.Admin,
 	}))
 }
 
@@ -185,7 +294,7 @@ func (s *Store) InviteEmailLive(ctx context.Context, tx domain.Tx, email string,
 
 func toInvite(i sqlc.Invite, role string) identity.Invite {
 	return identity.Invite{
-		ID: i.ID, Email: i.Email, Name: i.Name, RoleID: i.RoleID, Role: role, DepartmentID: i.DepartmentID,
+		ID: i.ID, Email: i.Email, Name: i.Name, RoleID: i.RoleID, Role: role, DepartmentID: i.DepartmentID, Admin: i.Admin,
 		CodeHash: i.CodeHash, InvitedBy: fromPgUUID(i.InvitedBy), ExpiresAt: i.ExpiresAt, CreatedAt: i.CreatedAt,
 	}
 }
@@ -219,4 +328,33 @@ func (s *Store) SetPreferences(ctx context.Context, tx domain.Tx, p identity.Pre
 	return mapErr(s.Q(tx).UpsertPreferences(ctx, sqlc.UpsertPreferencesParams{
 		StaffID: p.StaffID, Locale: p.Locale, NotifyRequests: p.NotifyRequests, NotifyRecords: p.NotifyRecords, Digest: p.Digest, UpdatedAt: now,
 	}))
+}
+
+func (s *Store) DepartmentOf(ctx context.Context, kind, rawID string) (string, error) {
+	if kind == "department" {
+		ok, err := s.Q(nil).DepartmentExists(ctx, rawID)
+		if err == nil && !ok {
+			err = domain.ErrNotFound
+		}
+		return rawID, mapErr(err)
+	}
+	id, err := uuid.Parse(rawID)
+	if err != nil {
+		return "", domain.ErrNotFound
+	}
+	q := s.Q(nil)
+	var d string
+	switch kind {
+	case "patient":
+		d, err = q.PatientDepartment(ctx, id)
+	case "resource":
+		d, err = q.ResourceDepartment(ctx, id)
+	case "file":
+		d, err = q.FileDepartment(ctx, id)
+	case "loan":
+		d, err = q.LoanDepartment(ctx, id)
+	default:
+		return "", domain.ErrNotFound
+	}
+	return d, mapErr(err)
 }

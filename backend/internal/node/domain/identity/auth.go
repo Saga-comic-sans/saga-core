@@ -90,8 +90,13 @@ func (s *Service) Authenticate(ctx context.Context, token string) (domain.Actor,
 			return domain.Actor{}, err
 		}
 	}
+	// ponytail: one role read per request; cache by role id if it shows up in latency.
+	role, err := s.repo.RoleByID(ctx, nil, st.RoleID)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return domain.Actor{}, err
+	}
 	a := actorOf(st)
-	a.SessionID, a.SecondFactor = sess.ID, sess.SecondFactor
+	a.SessionID, a.SecondFactor, a.Grants = sess.ID, sess.SecondFactor, role.Permissions
 	return a, nil
 }
 
@@ -197,7 +202,7 @@ func (s *Service) Join(ctx context.Context, in JoinInput, c Client) (CurrentUser
 		}
 		st = Staff{
 			ID: s.ids.New(), Name: in.Name, Email: inv.Email, RoleID: inv.RoleID, Role: inv.Role,
-			DepartmentID: in.DepartmentID, Shift: "off", LastActiveAt: &now,
+			DepartmentID: in.DepartmentID, Shift: "off", Admin: inv.Admin, LastActiveAt: &now,
 		}
 		steps := []func() error{
 			func() error { return s.repo.InsertStaff(ctx, tx, st, now) },
@@ -241,7 +246,7 @@ func (s *Service) openSession(ctx context.Context, tx domain.Tx, staffID uuid.UU
 }
 
 func actorOf(st Staff) domain.Actor {
-	return domain.Actor{StaffID: st.ID, Name: st.Name, Admin: st.Admin}
+	return domain.Actor{StaffID: st.ID, Name: st.Name, Admin: st.Admin, DepartmentID: st.DepartmentID}
 }
 
 func required(values map[string]string) map[string]string {

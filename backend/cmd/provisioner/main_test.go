@@ -1,0 +1,38 @@
+package main
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestCORSGuard(t *testing.T) {
+	h := cors(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(202) }))
+	cases := []struct {
+		name, host, origin, ctype string
+		want                      int
+	}{
+		{"local app", "localhost:7900", "http://localhost:3009", "application/json", 202},
+		{"curl, no origin", "127.0.0.1:7900", "", "application/json", 202},
+		{"other site", "localhost:7900", "https://evil.example", "application/json", 403},
+		{"lookalike origin", "localhost:7900", "http://localhost.evil.example", "application/json", 403},
+		{"dns rebinding", "evil.example:7900", "http://evil.example:7900", "application/json", 403},
+		{"simple form post", "localhost:7900", "http://localhost:3009", "text/plain", 415},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := httptest.NewRequest("POST", "/nodes", strings.NewReader("{}"))
+			r.Host = c.host
+			if c.origin != "" {
+				r.Header.Set("Origin", c.origin)
+			}
+			r.Header.Set("Content-Type", c.ctype)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != c.want {
+				t.Fatalf("status %d, want %d", w.Code, c.want)
+			}
+		})
+	}
+}

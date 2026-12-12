@@ -118,7 +118,7 @@ func setup(t *testing.T) *env {
 		Palette:       searchapi.New(search.NewService(db, db.SearchRepo(), db, clock, ids.UUIDv7{})),
 		Analytics:     analyticsapi.New(analytics.NewService(db.AnalyticsRepo(), clock), platSvc),
 	}
-	srv := httptest.NewServer(api.Handler(server, idSvc, slog.New(slog.NewTextHandler(io.Discard, nil))))
+	srv := httptest.NewServer(api.Handler(server, idSvc, db, slog.New(slog.NewTextHandler(io.Discard, nil))))
 	t.Cleanup(srv.Close)
 	t.Cleanup(stopListening)
 

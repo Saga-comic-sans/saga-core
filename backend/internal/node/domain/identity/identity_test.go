@@ -110,6 +110,14 @@ func (f *fakeRepo) RoleByName(_ context.Context, _ domain.Tx, name string) (iden
 	}
 	return identity.Role{}, domain.ErrNotFound
 }
+func (f *fakeRepo) RoleByID(_ context.Context, _ domain.Tx, id uuid.UUID) (identity.Role, error) {
+	for _, r := range f.roles {
+		if r.ID == id {
+			return r, nil
+		}
+	}
+	return identity.Role{}, domain.ErrNotFound
+}
 func (f *fakeRepo) UpdateAssignment(_ context.Context, _ domain.Tx, s identity.Staff, _ time.Time) error {
 	f.staff[s.ID] = s
 	return nil

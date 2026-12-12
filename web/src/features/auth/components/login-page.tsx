@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Form } from "react-aria-components";
-import { FingerprintIcon, InfoIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { FingerprintIcon, HospitalIcon, InfoIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { SplashScreen } from "@/components/brand/loader";
 import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ const safeNext = (next?: string) => (next && next.startsWith("/") && !next.start
 export function LoginPage() {
   const t = useT();
   const { locale, setLocale } = useLocale();
-  const { next } = route.useSearch();
+  const { next, registered } = route.useSearch();
   const navigate = useNavigate();
   const signIn = useSignIn();
   const [email, setEmail] = useState("yacine.haddad@chu-alger.dz");
@@ -65,6 +65,14 @@ export function LoginPage() {
         <InfoIcon size={16} className="mt-px shrink-0" />
         <span>{t("login.demo")}</span>
       </div>
+      {registered && (
+        <p role="status" className="flex items-center gap-2 rounded-panel border border-border bg-muted px-3.5 py-3 text-meta text-muted-foreground">
+          <InfoIcon size={16} className="shrink-0" /> {t("login.registered")}
+        </p>
+      )}
+      <Link to="/register" className="flex h-10 items-center justify-center gap-2 rounded-panel border border-border text-body-strong hover:bg-subtle">
+        <HospitalIcon size={16} /> {t("login.register")}
+      </Link>
       <p className="text-body text-muted-foreground">
         {t("login.new")} <Link to="/join" className="font-medium text-foreground underline decoration-input underline-offset-4 hover:decoration-foreground">{t("login.join")}</Link>
       </p>

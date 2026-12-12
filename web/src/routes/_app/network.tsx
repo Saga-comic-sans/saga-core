@@ -16,6 +16,8 @@ import { useT } from "@/i18n";
 import { useOutbreakNodes } from "@/features/surveillance";
 import { useNodeIdentity } from "@/features/health";
 import { HospitalDrawer, useWorkflows } from "@/features/workflows";
+import { useMe } from "@/features/auth";
+import { AddHospitalNode } from "@/features/onboarding";
 import type { Hospital } from "@/mocks/types";
 
 export const Route = createFileRoute("/_app/network")({
@@ -55,12 +57,17 @@ function NetworkPage() {
     [hospitals, filter, q],
   );
   const sel = hospitals?.find((x) => x.id === selected);
+  const isAdmin = !!useMe().data?.admin;
   const online = hospitals?.filter((x) => x.status === "online").length ?? 0;
   const issues = hospitals?.filter((x) => x.status === "offline" || x.status === "syncing").length ?? 0;
 
   return (
     <>
-      <PageHeader title={<PageTitle k="nav.network" />} />
+      <PageHeader title={<PageTitle k="nav.network" />}>
+        <span title={isAdmin ? undefined : t("settings.adminOnly")}>
+          <AddHospitalNode isDisabled={!isAdmin} />
+        </span>
+      </PageHeader>
       {isError && <ErrorState onRetry={() => refetch()} />}
       <div className="relative h-[calc(100dvh-130px)] min-h-[600px] overflow-hidden rounded-card border border-border">
         {isLoading && <div className="absolute inset-0 z-20 bg-muted"><PageLoader label="Connecting to the network" /></div>}

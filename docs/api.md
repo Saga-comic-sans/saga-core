@@ -20,6 +20,11 @@ Schema: `backend/db/migrations/00001…00008` (goose). Product rules:
 - **Auth**: `POST /auth/sign-in` sets an HTTP-only session cookie. Every other
   endpoint needs it. Patient-record endpoints also need a session that passed
   the second factor (`403 second_factor_required` otherwise).
+- **Permissions**: every patient, record, prescription, resource and workflow operation needs a grant
+  `{action, objectType, scope}` of the caller's role (`backend/internal/node/api/permissions.go` maps each
+  operation). Scope `department` covers the caller's own department, `hospital` every department of this node,
+  `network` also actions that reach other hospitals (sharing, loans, launching or answering workflows). A missing
+  grant is `403 forbidden` and an audited `deny`. Staff, departments, roles and node settings stay admin-only.
 - **Errors**: `{"error": "not_found", "message": "Patient was not found on this node"}`
   with 400 `invalid`, 401 `unauthenticated`, 403 `forbidden` /
   `second_factor_required`, 404 `not_found`, 409 `conflict` (stale `version`),
@@ -79,10 +84,18 @@ its sqlc queries in `backend/internal/database/queries/<module>.sql`.
 | PATCH | `/api/v1/me` | `updateMe` | `name`, `title`, `email`, `phone`, `locale` |
 | PUT | `/api/v1/me/password` | — | `{current, next}` |
 | GET | `/api/v1/me/sessions` | — | Active sessions; `DELETE /api/v1/me/sessions/{id}` revokes |
+| GET | `/api/v1/setup` | onboarding | `{needed}`: true while the node has no staff; public |
+| POST | `/api/v1/setup` | onboarding | `{hospital, admin, departments[]}` → `CurrentUser` + session cookie; creates the default roles; public, 409 once any staff exists |
 | GET | `/api/v1/departments` | replaces seed `departments` | `Department[]` |
-| GET | `/api/v1/roles` | replaces `ROLES` constant | `{id, name}[]` (configurable roles, D-23) |
+| POST | `/api/v1/departments` | onboarding, settings | `{id (slug), name, head, beds, floor}` → `Department`; admin-only, 409 on a taken id |
+| PATCH | `/api/v1/departments/{dept}` | onboarding, settings | `name`, `head`, `beds`, `floor`; admin-only |
+| DELETE | `/api/v1/departments/{dept}` | onboarding, settings | admin-only; 409 while staff, invites, patients or resources use it |
+| GET | `/api/v1/roles` | replaces `ROLES` constant | `{id, name, permissions[]}[]` (configurable roles, D-23) |
+| POST | `/api/v1/roles` | onboarding, settings | `{name, permissions: {action, objectType, scope}[]}` → `Role`; admin-only |
+| PATCH | `/api/v1/roles/{id}` | onboarding, settings | `name`, `permissions`; admin-only |
+| DELETE | `/api/v1/roles/{id}` | onboarding, settings | admin-only; 409 while staff or invites hold it |
 | GET | `/api/v1/staff` | `listStaff` | `Staff[]` |
-| POST | `/api/v1/staff/invites` | `inviteStaff` | `{name, email, role, departmentId}` → `Staff` (pending) + invite code; admin-only |
+| POST | `/api/v1/staff/invites` | `inviteStaff` | `{name, email, role, departmentId, admin?}` → `Staff` (pending) + invite code; admin-only |
 | PATCH | `/api/v1/staff/{id}` | `updateStaff` | `role`, `departmentId`, `admin`; admin-only |
 | DELETE | `/api/v1/staff/{id}` | `removeStaff` | Soft delete (`removed_at`), revokes sessions; admin-only |
 

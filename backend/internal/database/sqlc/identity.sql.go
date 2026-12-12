@@ -13,6 +13,44 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const anyStaff = `-- name: AnyStaff :one
+
+
+SELECT EXISTS (SELECT 1 FROM staff)
+`
+
+// own key: the outbox relay holds 7340043 for its lifetime
+func (q *Queries) AnyStaff(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, anyStaff)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const deleteDepartment = `-- name: DeleteDepartment :execrows
+DELETE FROM departments WHERE id = $1
+`
+
+func (q *Queries) DeleteDepartment(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteDepartment, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteRole = `-- name: DeleteRole :execrows
+DELETE FROM roles WHERE id = $1
+`
+
+func (q *Queries) DeleteRole(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteRole, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const departmentExists = `-- name: DepartmentExists :one
 SELECT EXISTS (SELECT 1 FROM departments WHERE id = $1)
 `
@@ -51,7 +89,7 @@ func (q *Queries) GetCredentials(ctx context.Context, staffID uuid.UUID) (Creden
 }
 
 const getLiveInviteByCode = `-- name: GetLiveInviteByCode :one
-SELECT id, email, name, role_id, department_id, code_hash, invited_by, expires_at, used_at, staff_id, created_at FROM invites WHERE code_hash = $1 AND used_at IS NULL AND expires_at > $2
+SELECT id, email, name, role_id, department_id, code_hash, invited_by, expires_at, used_at, staff_id, created_at, admin FROM invites WHERE code_hash = $1 AND used_at IS NULL AND expires_at > $2
 FOR UPDATE
 `
 
@@ -75,6 +113,7 @@ func (q *Queries) GetLiveInviteByCode(ctx context.Context, arg GetLiveInviteByCo
 		&i.UsedAt,
 		&i.StaffID,
 		&i.CreatedAt,
+		&i.Admin,
 	)
 	return i, err
 }
@@ -93,6 +132,22 @@ func (q *Queries) GetPreferences(ctx context.Context, staffID uuid.UUID) (Prefer
 		&i.NotifyRecords,
 		&i.Digest,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getRole = `-- name: GetRole :one
+SELECT id, name, permissions, created_at FROM roles WHERE id = $1
+`
+
+func (q *Queries) GetRole(ctx context.Context, id uuid.UUID) (Role, error) {
+	row := q.db.QueryRow(ctx, getRole, id)
+	var i Role
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Permissions,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -228,8 +283,8 @@ func (q *Queries) InsertDepartment(ctx context.Context, arg InsertDepartmentPara
 }
 
 const insertInvite = `-- name: InsertInvite :exec
-INSERT INTO invites (id, email, name, role_id, department_id, code_hash, invited_by, expires_at, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO invites (id, email, name, role_id, department_id, code_hash, invited_by, expires_at, created_at, admin)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 `
 
 type InsertInviteParams struct {
@@ -242,6 +297,7 @@ type InsertInviteParams struct {
 	InvitedBy    pgtype.UUID
 	ExpiresAt    time.Time
 	CreatedAt    time.Time
+	Admin        bool
 }
 
 func (q *Queries) InsertInvite(ctx context.Context, arg InsertInviteParams) error {
@@ -255,21 +311,23 @@ func (q *Queries) InsertInvite(ctx context.Context, arg InsertInviteParams) erro
 		arg.InvitedBy,
 		arg.ExpiresAt,
 		arg.CreatedAt,
+		arg.Admin,
 	)
 	return err
 }
 
 const insertRole = `-- name: InsertRole :exec
-INSERT INTO roles (id, name) VALUES ($1, $2)
+INSERT INTO roles (id, name, permissions) VALUES ($1, $2, $3)
 `
 
 type InsertRoleParams struct {
-	ID   uuid.UUID
-	Name string
+	ID          uuid.UUID
+	Name        string
+	Permissions []byte
 }
 
 func (q *Queries) InsertRole(ctx context.Context, arg InsertRoleParams) error {
-	_, err := q.db.Exec(ctx, insertRole, arg.ID, arg.Name)
+	_, err := q.db.Exec(ctx, insertRole, arg.ID, arg.Name, arg.Permissions)
 	return err
 }
 
@@ -468,7 +526,7 @@ func (q *Queries) ListDepartments(ctx context.Context) ([]Department, error) {
 }
 
 const listLiveInvites = `-- name: ListLiveInvites :many
-SELECT i.id, i.email, i.name, i.role_id, i.department_id, i.code_hash, i.invited_by, i.expires_at, i.used_at, i.staff_id, i.created_at, r.name AS role_name
+SELECT i.id, i.email, i.name, i.role_id, i.department_id, i.code_hash, i.invited_by, i.expires_at, i.used_at, i.staff_id, i.created_at, i.admin, r.name AS role_name
 FROM invites i JOIN roles r ON r.id = i.role_id
 WHERE i.used_at IS NULL AND i.expires_at > $1
 ORDER BY i.created_at
@@ -501,6 +559,7 @@ func (q *Queries) ListLiveInvites(ctx context.Context, now time.Time) ([]ListLiv
 			&i.Invite.UsedAt,
 			&i.Invite.StaffID,
 			&i.Invite.CreatedAt,
+			&i.Invite.Admin,
 			&i.RoleName,
 		); err != nil {
 			return nil, err
@@ -629,6 +688,15 @@ func (q *Queries) ListStaff(ctx context.Context) ([]ListStaffRow, error) {
 	return items, nil
 }
 
+const lockSetup = `-- name: LockSetup :exec
+SELECT pg_advisory_xact_lock(7340051)
+`
+
+func (q *Queries) LockSetup(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockSetup)
+	return err
+}
+
 const markInviteUsed = `-- name: MarkInviteUsed :exec
 UPDATE invites SET used_at = $2, staff_id = $3 WHERE id = $1
 `
@@ -714,6 +782,52 @@ func (q *Queries) RevokeSession(ctx context.Context, arg RevokeSessionParams) (i
 	return result.RowsAffected(), nil
 }
 
+const setupHospital = `-- name: SetupHospital :exec
+INSERT INTO node_settings (id, hospital_name, node_id, updated_at)
+SELECT true, $1, p.node_id, $2 FROM peers p WHERE p.is_self
+ON CONFLICT (id) DO UPDATE SET hospital_name = EXCLUDED.hospital_name, updated_at = EXCLUDED.updated_at
+`
+
+type SetupHospitalParams struct {
+	Name string
+	At   time.Time
+}
+
+func (q *Queries) SetupHospital(ctx context.Context, arg SetupHospitalParams) error {
+	_, err := q.db.Exec(ctx, setupHospital, arg.Name, arg.At)
+	return err
+}
+
+const setupSelfPeer = `-- name: SetupSelfPeer :execrows
+UPDATE peers SET name = $1, kind = $2, city = $3, wilaya = $4,
+                 departments = $5, updated_at = $6
+WHERE is_self
+`
+
+type SetupSelfPeerParams struct {
+	Name        string
+	Kind        string
+	City        string
+	Wilaya      string
+	Departments int32
+	At          time.Time
+}
+
+func (q *Queries) SetupSelfPeer(ctx context.Context, arg SetupSelfPeerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setupSelfPeer,
+		arg.Name,
+		arg.Kind,
+		arg.City,
+		arg.Wilaya,
+		arg.Departments,
+		arg.At,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const staffEmailTaken = `-- name: StaffEmailTaken :one
 SELECT EXISTS (
     SELECT 1 FROM staff WHERE lower(email) = lower($1) AND removed_at IS NULL AND id <> $2
@@ -766,6 +880,44 @@ TRUNCATE preferences, invites, sessions, second_factors, credentials, staff, rol
 
 func (q *Queries) TruncateIdentity(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, truncateIdentity)
+	return err
+}
+
+const updateDepartment = `-- name: UpdateDepartment :exec
+UPDATE departments SET name = $2, head = $3, beds = $4, floor = $5 WHERE id = $1
+`
+
+type UpdateDepartmentParams struct {
+	ID    string
+	Name  string
+	Head  string
+	Beds  int32
+	Floor string
+}
+
+func (q *Queries) UpdateDepartment(ctx context.Context, arg UpdateDepartmentParams) error {
+	_, err := q.db.Exec(ctx, updateDepartment,
+		arg.ID,
+		arg.Name,
+		arg.Head,
+		arg.Beds,
+		arg.Floor,
+	)
+	return err
+}
+
+const updateRole = `-- name: UpdateRole :exec
+UPDATE roles SET name = $2, permissions = $3 WHERE id = $1
+`
+
+type UpdateRoleParams struct {
+	ID          uuid.UUID
+	Name        string
+	Permissions []byte
+}
+
+func (q *Queries) UpdateRole(ctx context.Context, arg UpdateRoleParams) error {
+	_, err := q.db.Exec(ctx, updateRole, arg.ID, arg.Name, arg.Permissions)
 	return err
 }
 
