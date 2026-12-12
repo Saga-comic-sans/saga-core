@@ -38,6 +38,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Backup mesh of the network and this node's backup and recovery state
+         * @description Read-only view for the console. Hospitals keep working when PD or the backup agent is unreachable; the matching part is then absent.
+         */
+        get: operations["getBackups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/hospitals/{id}": {
         parameters: {
             query?: never;
@@ -1566,6 +1586,44 @@ export interface components {
         Version: number;
         /** @enum {string} */
         NodeStatus: "local" | "online" | "syncing" | "offline";
+        BackupOverview: {
+            /** @description This node's id */
+            node: string;
+            /** @description PostgreSQL timeline of this node's database; it rises above 1 after a restore from backups */
+            timeline: number;
+            /** @description True when this node's database was restored from its peers' backups (timeline above 1) */
+            restored: boolean;
+            /** @description False when PD did not answer; hospitals is then empty */
+            pdReachable: boolean;
+            agent?: components["schemas"]["BackupAgentStatus"];
+            hospitals: components["schemas"]["BackupMeshEntry"][];
+        };
+        /** @description This node's backup agent; absent when the agent did not answer */
+        BackupAgentStatus: {
+            /** @description WAL segments waiting for a replica */
+            queueSize: number;
+            oldestUnsafeAgeSeconds: number;
+            underReplicated: boolean;
+            /** Format: date-time */
+            lastBaseBackupAt?: string;
+            replicas: {
+                node: string;
+                /** @description Segments this replica is behind */
+                lag: number;
+            }[];
+        };
+        /** @description One hospital's backups as PD last recorded them */
+        BackupMeshEntry: {
+            node: string;
+            latestBase?: string;
+            /** Format: date-time */
+            latestBaseAt?: string;
+            replicas: {
+                node: string;
+                /** @description Newest WAL segment this replica holds durably */
+                safeWal?: string;
+            }[];
+        };
         Hospital: {
             /** Format: uuid */
             id: string;
@@ -2761,6 +2819,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Hospital"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    getBackups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupOverview"];
                 };
             };
             401: components["responses"]["Unauthenticated"];

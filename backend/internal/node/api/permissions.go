@@ -44,7 +44,7 @@ var Open = setOf(
 	"GetHealth", "GetSetup", "SetupNode", "SignIn", "SignOut", "JoinNode", "VerifySecondFactor", "GetDemoSecondFactorCode",
 	"GetMe", "UpdateMe", "ChangePassword", "EnrolSecurityKey", "ListSessions", "RevokeSession",
 	"ListNotifications", "MarkNotificationsRead", "StreamEvents", "ListThreads", "GetThread", "RenameThread", "DeleteThread",
-	"GetHospital", "ListHospitals", "PingPeer", "GetSettings", "ListDepartments", "ListRoles", "ListStaff",
+	"GetHospital", "ListHospitals", "GetBackups", "PingPeer", "GetSettings", "ListDepartments", "ListRoles", "ListStaff",
 	"UpdateSettings", "CreateDepartment", "UpdateDepartment", "DeleteDepartment", "CreateRole", "UpdateRole", "DeleteRole",
 	"InviteStaff", "UpdateStaff", "RemoveStaff", "ListAudit", "VerifyAudit", "ResetDemoData",
 )

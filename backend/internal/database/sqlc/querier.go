@@ -56,6 +56,7 @@ type Querier interface {
 	CountExpiredFor(ctx context.Context, peer string) (int64, error)
 	CountFLSamples(ctx context.Context, arg CountFLSamplesParams) (int32, error)
 	CountPatientsByStatus(ctx context.Context, arg CountPatientsByStatusParams) ([]CountPatientsByStatusRow, error)
+	DatabaseTimeline(ctx context.Context) (int32, error)
 	DeleteAssistantThread(ctx context.Context, arg DeleteAssistantThreadParams) (int64, error)
 	DeleteColumn(ctx context.Context, arg DeleteColumnParams) error
 	DeleteDepartment(ctx context.Context, id string) (int64, error)

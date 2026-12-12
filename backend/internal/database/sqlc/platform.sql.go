@@ -65,6 +65,17 @@ func (q *Queries) CountAuditEvents(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const databaseTimeline = `-- name: DatabaseTimeline :one
+SELECT timeline_id::int AS timeline FROM pg_control_checkpoint()
+`
+
+func (q *Queries) DatabaseTimeline(ctx context.Context) (int32, error) {
+	row := q.db.QueryRow(ctx, databaseTimeline)
+	var timeline int32
+	err := row.Scan(&timeline)
+	return timeline, err
+}
+
 const getNodeSettings = `-- name: GetNodeSettings :one
 SELECT id, hospital_name, node_id, share_by_default, offline_mode, updated_at FROM node_settings WHERE id
 `
