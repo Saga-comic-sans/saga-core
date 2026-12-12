@@ -43,6 +43,16 @@ type Node struct {
 	GridBaseURL      string
 	GridModel        string
 	AssistantTimeout time.Duration
+
+	// Federated learning: the Docker host (a socket proxy) that runs trainer
+	// jobs, the trainer image, the jobs volume shared with the trainer and
+	// where this process sees it, the per-job timeout and the engine tick.
+	FLDockerHost     string
+	FLTrainerImage   string
+	FLJobsVolume     string
+	FLJobsDir        string
+	FLTrainerTimeout time.Duration
+	FLInterval       time.Duration
 }
 
 type Peer struct {
@@ -72,6 +82,13 @@ func LoadNode() (Node, error) {
 		GridBaseURL:          r.String("GRID_BASE_URL", "https://app.ai-grid.io/v1"),
 		GridModel:            r.String("GRID_MODEL", "Qwen/Qwen3.8-27B"),
 		AssistantTimeout:     r.Duration("ASSISTANT_TIMEOUT", 90*time.Second),
+
+		FLDockerHost:     r.String("FL_DOCKER_HOST", ""),
+		FLTrainerImage:   r.String("FL_TRAINER_IMAGE", "saga/trainer:dev"),
+		FLJobsVolume:     r.String("FL_JOBS_VOLUME", ""),
+		FLJobsDir:        r.String("FL_JOBS_DIR", "/data/fl"),
+		FLTrainerTimeout: r.Duration("FL_TRAINER_TIMEOUT", 5*time.Minute),
+		FLInterval:       r.Duration("FL_INTERVAL", 5*time.Second),
 	}
 	c.StaticPeers = r.Bool("PEERS_STATIC", false)
 	c.PDAddr = r.String("PD_ADDR", "")
@@ -86,6 +103,9 @@ func LoadNode() (Node, error) {
 	}
 	if !nodeIDPattern.MatchString(c.NodeID) {
 		return Node{}, fmt.Errorf("node config: NODE_ID %q does not match %s", c.NodeID, nodeIDPattern)
+	}
+	if c.FLTrainerTimeout <= 0 || c.FLInterval <= 0 {
+		return Node{}, errors.New("node config: FL_TRAINER_TIMEOUT and FL_INTERVAL must be positive")
 	}
 	if peers != "" && !c.StaticPeers {
 		return Node{}, errors.New("node config: PEERS is dev and test only and needs PEERS_STATIC=true; membership comes from PD")

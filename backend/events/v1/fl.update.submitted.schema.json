@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://saga.local/events/v1/fl.update.submitted.schema.json",
+  "title": "fl.update.submitted data",
+  "description": "A participant's locally trained model for a round. Sent to the coordinator only.",
+  "type": "object",
+  "required": [
+    "runId",
+    "round",
+    "model",
+    "nSamples"
+  ],
+  "properties": {
+    "runId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "round": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "model": {
+      "type": "object",
+      "description": "Model parameters as the trainer writes them (format saga.mlp/v1 or saga.forest/v1); at most 512 KiB. Never patient rows."
+    },
+    "nSamples": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "metrics": {
+      "type": "object"
+    }
+  }
+}

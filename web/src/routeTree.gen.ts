@@ -17,6 +17,7 @@ import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as AppAnalyticsRouteImport } from './routes/_app/analytics'
 import { Route as AppAssistantRouteImport } from './routes/_app/assistant'
+import { Route as AppFederatedRouteImport } from './routes/_app/federated'
 import { Route as AppNetworkRouteImport } from './routes/_app/network'
 import { Route as AppResourcesRouteImport } from './routes/_app/resources'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
@@ -63,6 +64,11 @@ const AppAnalyticsRoute = AppAnalyticsRouteImport.update({
 const AppAssistantRoute = AppAssistantRouteImport.update({
   id: '/assistant',
   path: '/assistant',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFederatedRoute = AppFederatedRouteImport.update({
+  id: '/federated',
+  path: '/federated',
   getParentRoute: () => AppRoute,
 } as any)
 const AppNetworkRoute = AppNetworkRouteImport.update({
@@ -114,6 +120,7 @@ export interface FileRoutesByFullPath {
   '/register': typeof RegisterRoute
   '/analytics': typeof AppAnalyticsRoute
   '/assistant': typeof AppAssistantRoute
+  '/federated': typeof AppFederatedRoute
   '/network': typeof AppNetworkRoute
   '/resources': typeof AppResourcesRoute
   '/settings': typeof AppSettingsRoute
@@ -131,6 +138,7 @@ export interface FileRoutesByTo {
   '/register': typeof RegisterRoute
   '/analytics': typeof AppAnalyticsRoute
   '/assistant': typeof AppAssistantRoute
+  '/federated': typeof AppFederatedRoute
   '/network': typeof AppNetworkRoute
   '/resources': typeof AppResourcesRoute
   '/settings': typeof AppSettingsRoute
@@ -150,6 +158,7 @@ export interface FileRoutesById {
   '/register': typeof RegisterRoute
   '/_app/analytics': typeof AppAnalyticsRoute
   '/_app/assistant': typeof AppAssistantRoute
+  '/_app/federated': typeof AppFederatedRoute
   '/_app/network': typeof AppNetworkRoute
   '/_app/resources': typeof AppResourcesRoute
   '/_app/settings': typeof AppSettingsRoute
@@ -169,6 +178,7 @@ export interface FileRouteTypes {
     | '/register'
     | '/analytics'
     | '/assistant'
+    | '/federated'
     | '/network'
     | '/resources'
     | '/settings'
@@ -186,6 +196,7 @@ export interface FileRouteTypes {
     | '/register'
     | '/analytics'
     | '/assistant'
+    | '/federated'
     | '/network'
     | '/resources'
     | '/settings'
@@ -204,6 +215,7 @@ export interface FileRouteTypes {
     | '/register'
     | '/_app/analytics'
     | '/_app/assistant'
+    | '/_app/federated'
     | '/_app/network'
     | '/_app/resources'
     | '/_app/settings'
@@ -281,6 +293,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAssistantRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/federated': {
+      id: '/_app/federated'
+      path: '/federated'
+      fullPath: '/federated'
+      preLoaderRoute: typeof AppFederatedRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/network': {
       id: '/_app/network'
       path: '/network'
@@ -343,6 +362,7 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppAnalyticsRoute: typeof AppAnalyticsRoute
   AppAssistantRoute: typeof AppAssistantRoute
+  AppFederatedRoute: typeof AppFederatedRoute
   AppNetworkRoute: typeof AppNetworkRoute
   AppResourcesRoute: typeof AppResourcesRoute
   AppSettingsRoute: typeof AppSettingsRoute
@@ -356,6 +376,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppAnalyticsRoute: AppAnalyticsRoute,
   AppAssistantRoute: AppAssistantRoute,
+  AppFederatedRoute: AppFederatedRoute,
   AppNetworkRoute: AppNetworkRoute,
   AppResourcesRoute: AppResourcesRoute,
   AppSettingsRoute: AppSettingsRoute,

@@ -30,5 +30,5 @@ var SecondFactorOperations = map[string]bool{
 	"ListPatients": true, "CreatePatient": true, "ImportPatients": true, "GetPatient": true, "UpdatePatient": true,
 	"ExportPatients": true, "SaveRecord": true, "SignRecord": true, "RestoreRecordVersion": true, "AddComment": true, "HeartbeatPresence": true,
 	"UpdateComment": true, "AddVital": true, "AddMedication": true, "ListPatientFiles": true, "UploadPatientFile": true,
-	"DownloadFile": true, "ShareRecord": true, "RevokeShare": true, "RequestAccess": true,
+	"DownloadFile": true, "ShareRecord": true, "RevokeShare": true, "RequestAccess": true, "ListPatientPredictions": true,
 }

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://saga.local/events/v1/fl.round.started.schema.json",
+  "title": "fl.round.started data",
+  "description": "A round begins with the current global model (null for round 1). Sent by the coordinator to the participants.",
+  "type": "object",
+  "required": [
+    "runId",
+    "round",
+    "deadline"
+  ],
+  "properties": {
+    "runId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "round": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "globalModel": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Model parameters as the trainer writes them (format saga.mlp/v1 or saga.forest/v1); at most 512 KiB. Never patient rows."
+    },
+    "deadline": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

@@ -183,6 +183,138 @@ func (e Danger) Valid() bool {
 	}
 }
 
+// Defines values for FederatedJobCommand.
+const (
+	Aggregate FederatedJobCommand = "aggregate"
+	Evaluate  FederatedJobCommand = "evaluate"
+	Info      FederatedJobCommand = "info"
+	Predict   FederatedJobCommand = "predict"
+	Train     FederatedJobCommand = "train"
+)
+
+// Valid indicates whether the value is a known member of the FederatedJobCommand enum.
+func (e FederatedJobCommand) Valid() bool {
+	switch e {
+	case Aggregate:
+		return true
+	case Evaluate:
+		return true
+	case Info:
+		return true
+	case Predict:
+		return true
+	case Train:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FederatedJobStatus.
+const (
+	FederatedJobStatusFailed  FederatedJobStatus = "failed"
+	FederatedJobStatusOk      FederatedJobStatus = "ok"
+	FederatedJobStatusRunning FederatedJobStatus = "running"
+	FederatedJobStatusTimeout FederatedJobStatus = "timeout"
+)
+
+// Valid indicates whether the value is a known member of the FederatedJobStatus enum.
+func (e FederatedJobStatus) Valid() bool {
+	switch e {
+	case FederatedJobStatusFailed:
+		return true
+	case FederatedJobStatusOk:
+		return true
+	case FederatedJobStatusRunning:
+		return true
+	case FederatedJobStatusTimeout:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FederatedModelKind.
+const (
+	Mlp          FederatedModelKind = "mlp"
+	RandomForest FederatedModelKind = "random_forest"
+)
+
+// Valid indicates whether the value is a known member of the FederatedModelKind enum.
+func (e FederatedModelKind) Valid() bool {
+	switch e {
+	case Mlp:
+		return true
+	case RandomForest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FederatedSessionFailureReason.
+const (
+	FederatedSessionFailureReasonCancelled             FederatedSessionFailureReason = "cancelled"
+	FederatedSessionFailureReasonNotEnoughParticipants FederatedSessionFailureReason = "not_enough_participants"
+	FederatedSessionFailureReasonNotEnoughUpdates      FederatedSessionFailureReason = "not_enough_updates"
+	FederatedSessionFailureReasonTrainerError          FederatedSessionFailureReason = "trainer_error"
+)
+
+// Valid indicates whether the value is a known member of the FederatedSessionFailureReason enum.
+func (e FederatedSessionFailureReason) Valid() bool {
+	switch e {
+	case FederatedSessionFailureReasonCancelled:
+		return true
+	case FederatedSessionFailureReasonNotEnoughParticipants:
+		return true
+	case FederatedSessionFailureReasonNotEnoughUpdates:
+		return true
+	case FederatedSessionFailureReasonTrainerError:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FederatedSessionProtocol.
+const (
+	EnsembleMerge FederatedSessionProtocol = "ensemble_merge"
+	Fedavg        FederatedSessionProtocol = "fedavg"
+)
+
+// Valid indicates whether the value is a known member of the FederatedSessionProtocol enum.
+func (e FederatedSessionProtocol) Valid() bool {
+	switch e {
+	case EnsembleMerge:
+		return true
+	case Fedavg:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FederatedSessionStatus.
+const (
+	FederatedSessionStatusCompleted FederatedSessionStatus = "completed"
+	FederatedSessionStatusFailed    FederatedSessionStatus = "failed"
+	FederatedSessionStatusTraining  FederatedSessionStatus = "training"
+)
+
+// Valid indicates whether the value is a known member of the FederatedSessionStatus enum.
+func (e FederatedSessionStatus) Valid() bool {
+	switch e {
+	case FederatedSessionStatusCompleted:
+		return true
+	case FederatedSessionStatusFailed:
+		return true
+	case FederatedSessionStatusTraining:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FlowNodeKind.
 const (
 	FlowNodeKindAction    FlowNodeKind = "action"
@@ -944,6 +1076,7 @@ const (
 	WorkflowResourceTypeBed       WorkflowResourceType = "bed"
 	WorkflowResourceTypeBlood     WorkflowResourceType = "blood"
 	WorkflowResourceTypeEquipment WorkflowResourceType = "equipment"
+	WorkflowResourceTypeModel     WorkflowResourceType = "model"
 	WorkflowResourceTypePharmacy  WorkflowResourceType = "pharmacy"
 	WorkflowResourceTypeRecords   WorkflowResourceType = "records"
 	WorkflowResourceTypeStaff     WorkflowResourceType = "staff"
@@ -957,6 +1090,8 @@ func (e WorkflowResourceType) Valid() bool {
 	case WorkflowResourceTypeBlood:
 		return true
 	case WorkflowResourceTypeEquipment:
+		return true
+	case WorkflowResourceTypeModel:
 		return true
 	case WorkflowResourceTypePharmacy:
 		return true
@@ -1471,6 +1606,152 @@ type Error struct {
 	Message string `json:"message"`
 }
 
+// FederatedCapability defines model for FederatedCapability.
+type FederatedCapability struct {
+	Hospital   string             `json:"hospital"`
+	HospitalId string             `json:"hospitalId"`
+	ModelKind  FederatedModelKind `json:"modelKind"`
+
+	// Node Example: node-b
+	Node        string    `json:"node"`
+	PublishedAt time.Time `json:"publishedAt"`
+
+	// Samples Training rows the hospital holds for the task.
+	Samples int  `json:"samples"`
+	Self    bool `json:"self"`
+
+	// Task Example: critical_risk
+	Task           string `json:"task"`
+	TrainerVersion string `json:"trainerVersion"`
+}
+
+// FederatedComparison This hospital's result, a model trained on its data alone against the federated model (AUC, 0 to 1).
+type FederatedComparison struct {
+	AloneHoldoutAuc     *float64 `json:"aloneHoldoutAuc,omitempty"`
+	AloneTestAuc        *float64 `json:"aloneTestAuc,omitempty"`
+	Error               *string  `json:"error,omitempty"`
+	FederatedHoldoutAuc *float64 `json:"federatedHoldoutAuc,omitempty"`
+	FederatedTestAuc    *float64 `json:"federatedTestAuc,omitempty"`
+
+	// Predicted Own patients scored with the final model.
+	Predicted int `json:"predicted"`
+}
+
+// FederatedJob One run of the trainer container on this node.
+type FederatedJob struct {
+	Command    FederatedJobCommand `json:"command"`
+	Error      string              `json:"error"`
+	ExitCode   *int                `json:"exitCode,omitempty"`
+	FinishedAt *time.Time          `json:"finishedAt,omitempty"`
+	Id         string              `json:"id"`
+	LogTail    string              `json:"logTail"`
+	StartedAt  time.Time           `json:"startedAt"`
+	Status     FederatedJobStatus  `json:"status"`
+}
+
+// FederatedJobCommand defines model for FederatedJob.Command.
+type FederatedJobCommand string
+
+// FederatedJobStatus defines model for FederatedJob.Status.
+type FederatedJobStatus string
+
+// FederatedModelKind defines model for FederatedModelKind.
+type FederatedModelKind string
+
+// FederatedOverview defines model for FederatedOverview.
+type FederatedOverview struct {
+	Capabilities []FederatedCapability `json:"capabilities"`
+
+	// Trainer The Python trainer as this node last saw it.
+	Trainer FederatedTrainer `json:"trainer"`
+}
+
+// FederatedParticipant defines model for FederatedParticipant.
+type FederatedParticipant struct {
+	Hospital   string `json:"hospital"`
+	HospitalId string `json:"hospitalId"`
+	LastRound  int    `json:"lastRound"`
+	Node       string `json:"node"`
+	Samples    *int   `json:"samples,omitempty"`
+	Self       bool   `json:"self"`
+}
+
+// FederatedRoundModel A global model version, without its parameters.
+type FederatedRoundModel struct {
+	CreatedAt time.Time `json:"createdAt"`
+	Final     bool      `json:"final"`
+
+	// HoldoutAuc Sample-weighted AUC of the participants' local models on their holdout rows, when known.
+	HoldoutAuc *float64       `json:"holdoutAuc,omitempty"`
+	Id         string         `json:"id"`
+	Metrics    map[string]any `json:"metrics"`
+	Round      int            `json:"round"`
+}
+
+// FederatedSession defines model for FederatedSession.
+type FederatedSession struct {
+	// Comparison This hospital's result, a model trained on its data alone against the federated model (AUC, 0 to 1).
+	Comparison FederatedComparison `json:"comparison"`
+
+	// Coordinator Name of the hospital that launched the training.
+	Coordinator     string                         `json:"coordinator"`
+	CoordinatorNode string                         `json:"coordinatorNode"`
+	CreatedAt       time.Time                      `json:"createdAt"`
+	CurrentRound    int                            `json:"currentRound"`
+	FailureReason   *FederatedSessionFailureReason `json:"failureReason,omitempty"`
+
+	// Id The training run's id.
+	Id        string             `json:"id"`
+	ModelKind FederatedModelKind `json:"modelKind"`
+
+	// Own This hospital coordinates it.
+	Own            bool                     `json:"own"`
+	Protocol       FederatedSessionProtocol `json:"protocol"`
+	RoundDeadline  *time.Time               `json:"roundDeadline,omitempty"`
+	Rounds         int                      `json:"rounds"`
+	Status         FederatedSessionStatus   `json:"status"`
+	Task           string                   `json:"task"`
+	Title          string                   `json:"title"`
+	TrainerVersion string                   `json:"trainerVersion"`
+	UpdatedAt      time.Time                `json:"updatedAt"`
+}
+
+// FederatedSessionFailureReason defines model for FederatedSession.FailureReason.
+type FederatedSessionFailureReason string
+
+// FederatedSessionProtocol defines model for FederatedSession.Protocol.
+type FederatedSessionProtocol string
+
+// FederatedSessionStatus defines model for FederatedSession.Status.
+type FederatedSessionStatus string
+
+// FederatedSessionDetail defines model for FederatedSessionDetail.
+type FederatedSessionDetail struct {
+	Jobs         []FederatedJob         `json:"jobs"`
+	Models       []FederatedRoundModel  `json:"models"`
+	Participants []FederatedParticipant `json:"participants"`
+	Session      FederatedSession       `json:"session"`
+	Updates      []FederatedUpdate      `json:"updates"`
+}
+
+// FederatedTrainer The Python trainer as this node last saw it.
+type FederatedTrainer struct {
+	Available  bool                 `json:"available"`
+	CheckedAt  *time.Time           `json:"checkedAt,omitempty"`
+	Error      *string              `json:"error,omitempty"`
+	ModelKinds []FederatedModelKind `json:"modelKinds"`
+	Tasks      []string             `json:"tasks"`
+	Version    string               `json:"version"`
+}
+
+// FederatedUpdate A hospital's update for the current round, held by the coordinator.
+type FederatedUpdate struct {
+	Node       string    `json:"node"`
+	ReceivedAt time.Time `json:"receivedAt"`
+	Round      int       `json:"round"`
+	Samples    int       `json:"samples"`
+}
+
 // FlowNode defines model for FlowNode.
 type FlowNode struct {
 	Id   string       `json:"id"`
@@ -1802,6 +2083,23 @@ type PatientPatch struct {
 	Reason      *string                  `json:"reason,omitempty"`
 	Status      *PatientStatus           `json:"status,omitempty"`
 	Ward        *string                  `json:"ward,omitempty"`
+}
+
+// PatientPrediction defines model for PatientPrediction.
+type PatientPrediction struct {
+	ComputedAt time.Time          `json:"computedAt"`
+	ModelKind  FederatedModelKind `json:"modelKind"`
+	Round      int                `json:"round"`
+
+	// Score Probability from the final federated model; decision support only.
+	Score     float64 `json:"score"`
+	SessionId string  `json:"sessionId"`
+
+	// Task Example: critical_risk
+	Task string `json:"task"`
+
+	// Title The training that produced the model.
+	Title string `json:"title"`
 }
 
 // PatientStatus defines model for PatientStatus.
@@ -2817,6 +3115,18 @@ type ServerInterface interface {
 	// StreamEvents Server-sent events: notification, request, patient, resource, sync
 	// (GET /events)
 	StreamEvents(w http.ResponseWriter, r *http.Request)
+	// GetFederatedOverview This node's trainer state and what every hospital can train
+	// (GET /federated/overview)
+	GetFederatedOverview(w http.ResponseWriter, r *http.Request)
+	// ListFederatedSessions Federated trainings this hospital coordinates or takes part in, newest first
+	// (GET /federated/sessions)
+	ListFederatedSessions(w http.ResponseWriter, r *http.Request)
+	// GetFederatedSession A training with its participants, round history and trainer jobs (the id is the training run's id)
+	// (GET /federated/sessions/{id})
+	GetFederatedSession(w http.ResponseWriter, r *http.Request, id string)
+	// CancelFederatedSession Stop a training this hospital coordinates (outbox fl.session.failed)
+	// (POST /federated/sessions/{id}/cancel)
+	CancelFederatedSession(w http.ResponseWriter, r *http.Request, id string)
 	// DownloadFile Download a file (audited as a read)
 	// (GET /files/{id})
 	DownloadFile(w http.ResponseWriter, r *http.Request, id string)
@@ -2880,6 +3190,9 @@ type ServerInterface interface {
 	// AddMedication Prescribe; a dose change is a new row
 	// (POST /patients/{id}/medications)
 	AddMedication(w http.ResponseWriter, r *http.Request, id string)
+	// ListPatientPredictions The patient's latest risk scores from federated models
+	// (GET /patients/{id}/predictions)
+	ListPatientPredictions(w http.ResponseWriter, r *http.Request, id string)
 	// HeartbeatPresence Say this member has the record open; returns who else has it open
 	// (PUT /patients/{id}/presence)
 	HeartbeatPresence(w http.ResponseWriter, r *http.Request, id string)
@@ -3866,6 +4179,86 @@ func (siw *ServerInterfaceWrapper) StreamEvents(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// GetFederatedOverview operation middleware
+func (siw *ServerInterfaceWrapper) GetFederatedOverview(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFederatedOverview(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListFederatedSessions operation middleware
+func (siw *ServerInterfaceWrapper) ListFederatedSessions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListFederatedSessions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetFederatedSession operation middleware
+func (siw *ServerInterfaceWrapper) GetFederatedSession(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFederatedSession(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelFederatedSession operation middleware
+func (siw *ServerInterfaceWrapper) CancelFederatedSession(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelFederatedSession(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DownloadFile operation middleware
 func (siw *ServerInterfaceWrapper) DownloadFile(w http.ResponseWriter, r *http.Request) {
 
@@ -4343,6 +4736,32 @@ func (siw *ServerInterfaceWrapper) AddMedication(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AddMedication(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPatientPredictions operation middleware
+func (siw *ServerInterfaceWrapper) ListPatientPredictions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPatientPredictions(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5586,6 +6005,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/requests/{id}/log", wrapper.GetRequestLog)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/requests/{id}/respond", wrapper.RespondToRequest)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/requests/{id}/fulfil", wrapper.FulfilRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/federated/overview", wrapper.GetFederatedOverview)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/federated/sessions", wrapper.ListFederatedSessions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/federated/sessions/{id}", wrapper.GetFederatedSession)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/federated/sessions/{id}/cancel", wrapper.CancelFederatedSession)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/patients/{id}/predictions", wrapper.ListPatientPredictions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/notifications", wrapper.ListNotifications)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/notifications/read", wrapper.MarkNotificationsRead)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/assistant/threads", wrapper.ListThreads)
@@ -7654,6 +8078,204 @@ func (response StreamEvents401JSONResponse) VisitStreamEventsResponse(w http.Res
 	return err
 }
 
+type GetFederatedOverviewRequestObject struct {
+}
+
+type GetFederatedOverviewResponseObject interface {
+	VisitGetFederatedOverviewResponse(w http.ResponseWriter) error
+}
+
+type GetFederatedOverview200JSONResponse FederatedOverview
+
+func (response GetFederatedOverview200JSONResponse) VisitGetFederatedOverviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFederatedOverview401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetFederatedOverview401JSONResponse) VisitGetFederatedOverviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFederatedSessionsRequestObject struct {
+}
+
+type ListFederatedSessionsResponseObject interface {
+	VisitListFederatedSessionsResponse(w http.ResponseWriter) error
+}
+
+type ListFederatedSessions200JSONResponse []FederatedSession
+
+func (response ListFederatedSessions200JSONResponse) VisitListFederatedSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFederatedSessions401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListFederatedSessions401JSONResponse) VisitListFederatedSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFederatedSessionRequestObject struct {
+	Id string `json:"id"`
+}
+
+type GetFederatedSessionResponseObject interface {
+	VisitGetFederatedSessionResponse(w http.ResponseWriter) error
+}
+
+type GetFederatedSession200JSONResponse FederatedSessionDetail
+
+func (response GetFederatedSession200JSONResponse) VisitGetFederatedSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFederatedSession401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetFederatedSession401JSONResponse) VisitGetFederatedSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFederatedSession404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetFederatedSession404JSONResponse) VisitGetFederatedSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelFederatedSessionRequestObject struct {
+	Id string `json:"id"`
+}
+
+type CancelFederatedSessionResponseObject interface {
+	VisitCancelFederatedSessionResponse(w http.ResponseWriter) error
+}
+
+type CancelFederatedSession200JSONResponse FederatedSession
+
+func (response CancelFederatedSession200JSONResponse) VisitCancelFederatedSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelFederatedSession401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CancelFederatedSession401JSONResponse) VisitCancelFederatedSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelFederatedSession403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CancelFederatedSession403JSONResponse) VisitCancelFederatedSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelFederatedSession404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CancelFederatedSession404JSONResponse) VisitCancelFederatedSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelFederatedSession409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CancelFederatedSession409JSONResponse) VisitCancelFederatedSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DownloadFileRequestObject struct {
 	Id string `json:"id"`
 }
@@ -9055,6 +9677,56 @@ func (response AddMedication422JSONResponse) VisitAddMedicationResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPatientPredictionsRequestObject struct {
+	Id string `json:"id"`
+}
+
+type ListPatientPredictionsResponseObject interface {
+	VisitListPatientPredictionsResponse(w http.ResponseWriter) error
+}
+
+type ListPatientPredictions200JSONResponse []PatientPrediction
+
+func (response ListPatientPredictions200JSONResponse) VisitListPatientPredictionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPatientPredictions401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListPatientPredictions401JSONResponse) VisitListPatientPredictionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPatientPredictions403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListPatientPredictions403JSONResponse) VisitListPatientPredictionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11952,6 +12624,18 @@ type StrictServerInterface interface {
 	// StreamEvents Server-sent events: notification, request, patient, resource, sync
 	// (GET /events)
 	StreamEvents(ctx context.Context, request StreamEventsRequestObject) (StreamEventsResponseObject, error)
+	// GetFederatedOverview This node's trainer state and what every hospital can train
+	// (GET /federated/overview)
+	GetFederatedOverview(ctx context.Context, request GetFederatedOverviewRequestObject) (GetFederatedOverviewResponseObject, error)
+	// ListFederatedSessions Federated trainings this hospital coordinates or takes part in, newest first
+	// (GET /federated/sessions)
+	ListFederatedSessions(ctx context.Context, request ListFederatedSessionsRequestObject) (ListFederatedSessionsResponseObject, error)
+	// GetFederatedSession A training with its participants, round history and trainer jobs (the id is the training run's id)
+	// (GET /federated/sessions/{id})
+	GetFederatedSession(ctx context.Context, request GetFederatedSessionRequestObject) (GetFederatedSessionResponseObject, error)
+	// CancelFederatedSession Stop a training this hospital coordinates (outbox fl.session.failed)
+	// (POST /federated/sessions/{id}/cancel)
+	CancelFederatedSession(ctx context.Context, request CancelFederatedSessionRequestObject) (CancelFederatedSessionResponseObject, error)
 	// DownloadFile Download a file (audited as a read)
 	// (GET /files/{id})
 	DownloadFile(ctx context.Context, request DownloadFileRequestObject) (DownloadFileResponseObject, error)
@@ -12015,6 +12699,9 @@ type StrictServerInterface interface {
 	// AddMedication Prescribe; a dose change is a new row
 	// (POST /patients/{id}/medications)
 	AddMedication(ctx context.Context, request AddMedicationRequestObject) (AddMedicationResponseObject, error)
+	// ListPatientPredictions The patient's latest risk scores from federated models
+	// (GET /patients/{id}/predictions)
+	ListPatientPredictions(ctx context.Context, request ListPatientPredictionsRequestObject) (ListPatientPredictionsResponseObject, error)
 	// HeartbeatPresence Say this member has the record open; returns who else has it open
 	// (PUT /patients/{id}/presence)
 	HeartbeatPresence(ctx context.Context, request HeartbeatPresenceRequestObject) (HeartbeatPresenceResponseObject, error)
@@ -13016,6 +13703,106 @@ func (sh *strictHandler) StreamEvents(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// GetFederatedOverview operation middleware
+func (sh *strictHandler) GetFederatedOverview(w http.ResponseWriter, r *http.Request) {
+	var request GetFederatedOverviewRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetFederatedOverview(ctx, request.(GetFederatedOverviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetFederatedOverview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetFederatedOverviewResponseObject); ok {
+		if err := validResponse.VisitGetFederatedOverviewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListFederatedSessions operation middleware
+func (sh *strictHandler) ListFederatedSessions(w http.ResponseWriter, r *http.Request) {
+	var request ListFederatedSessionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListFederatedSessions(ctx, request.(ListFederatedSessionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListFederatedSessions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListFederatedSessionsResponseObject); ok {
+		if err := validResponse.VisitListFederatedSessionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetFederatedSession operation middleware
+func (sh *strictHandler) GetFederatedSession(w http.ResponseWriter, r *http.Request, id string) {
+	var request GetFederatedSessionRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetFederatedSession(ctx, request.(GetFederatedSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetFederatedSession")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetFederatedSessionResponseObject); ok {
+		if err := validResponse.VisitGetFederatedSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelFederatedSession operation middleware
+func (sh *strictHandler) CancelFederatedSession(w http.ResponseWriter, r *http.Request, id string) {
+	var request CancelFederatedSessionRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CancelFederatedSession(ctx, request.(CancelFederatedSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelFederatedSession")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CancelFederatedSessionResponseObject); ok {
+		if err := validResponse.VisitCancelFederatedSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DownloadFile operation middleware
 func (sh *strictHandler) DownloadFile(w http.ResponseWriter, r *http.Request, id string) {
 	var request DownloadFileRequestObject
@@ -13609,6 +14396,32 @@ func (sh *strictHandler) AddMedication(w http.ResponseWriter, r *http.Request, i
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AddMedicationResponseObject); ok {
 		if err := validResponse.VisitAddMedicationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPatientPredictions operation middleware
+func (sh *strictHandler) ListPatientPredictions(w http.ResponseWriter, r *http.Request, id string) {
+	var request ListPatientPredictionsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListPatientPredictions(ctx, request.(ListPatientPredictionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPatientPredictions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPatientPredictionsResponseObject); ok {
+		if err := validResponse.VisitListPatientPredictionsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

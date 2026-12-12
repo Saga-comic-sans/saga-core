@@ -12,7 +12,7 @@ import (
 
 var (
 	dangers       = []string{"low", "medium", "high", "critical"}
-	resourceTypes = []string{"bed", "equipment", "blood", "pharmacy", "records", "staff"}
+	resourceTypes = []string{"bed", "equipment", "blood", "pharmacy", "records", "staff", "model"}
 	fieldTypes    = []string{"text", "number", "select", "date"}
 	nodeKinds     = []string{"trigger", "executors", "data", "resource", "targets", "danger", "approval", "notify", "response", "action"}
 	responders    = []int{1, 2, 3, 5}
@@ -35,7 +35,7 @@ func validate(w Workflow) error {
 		f["danger"] = "Use low, medium, high or critical"
 	}
 	if !slices.Contains(resourceTypes, w.ResourceType) {
-		f["resourceType"] = "Use bed, equipment, blood, pharmacy, records or staff"
+		f["resourceType"] = "Use bed, equipment, blood, pharmacy, records, staff or model"
 	}
 	if !slices.Contains(responders, w.MaxResponders) {
 		f["maxResponders"] = "Use 1, 2, 3 or 5"

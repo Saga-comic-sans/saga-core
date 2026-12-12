@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://saga.local/events/v1/fl.session.started.schema.json",
+  "title": "fl.session.started data",
+  "description": "A training session begins. Sent by the coordinator (the hospital that launched the training run) to the participants.",
+  "type": "object",
+  "required": [
+    "runId",
+    "task",
+    "modelKind",
+    "protocol",
+    "rounds",
+    "minParticipants",
+    "roundTimeoutS",
+    "trainerVersion",
+    "participants"
+  ],
+  "properties": {
+    "runId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The training run; also the session id."
+    },
+    "task": {
+      "type": "string"
+    },
+    "modelKind": {
+      "enum": [
+        "mlp",
+        "random_forest"
+      ]
+    },
+    "protocol": {
+      "enum": [
+        "fedavg",
+        "ensemble_merge"
+      ]
+    },
+    "hyperparams": {
+      "type": "object"
+    },
+    "rounds": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "minParticipants": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "roundTimeoutS": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "trainerVersion": {
+      "type": "string"
+    },
+    "participants": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^node-[a-z0-9]+$"
+      },
+      "description": "Every participant, the coordinator first."
+    }
+  }
+}

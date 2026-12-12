@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://saga.local/events/v1/fl.session.completed.schema.json",
+  "title": "fl.session.completed data",
+  "description": "The final federated model. Sent by the coordinator to the participants.",
+  "type": "object",
+  "required": [
+    "runId",
+    "finalModel",
+    "roundsDone"
+  ],
+  "properties": {
+    "runId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "finalModel": {
+      "type": "object",
+      "description": "Model parameters as the trainer writes them (format saga.mlp/v1 or saga.forest/v1); at most 512 KiB. Never patient rows."
+    },
+    "roundsDone": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "metrics": {
+      "type": "object"
+    }
+  }
+}

@@ -12,7 +12,7 @@ NATS JetStream. No node stores another node's records. See
 
 ## Prerequisites
 
-- Docker with Compose v2 (Docker Desktop, colima, ...). The full stack is 19
+- Docker with Compose v2 (Docker Desktop, colima, ...). The full stack is 22
   containers; give the VM at least 4 CPUs / 8 GB (e.g. `colima start --cpu 4 --memory 8`).
 - Go 1.27+
 - Node.js 22+ and pnpm (only to work on `web/` outside Docker)
@@ -34,6 +34,8 @@ Then open http://localhost:3001, :3002 and :3003 (one web console per hospital).
 
 Each node's `/healthz` shows its NATS, its `OUT_` stream and every peer (reachable, pending messages).
 
+Federated learning: each node starts the `saga/trainer:dev` image (built locally, never pulled or started by `up`) once per training job, through its own `docker-proxy-<h>` socket proxy that allows container operations only and sits on the hospital network alone ([docs/federated-learning.md](docs/federated-learning.md)).
+
 Membership comes from PD, not from a static peer list: pd-a bootstraps, pd-b and pd-c join through seeds, and each backend watches its local PD, caches the member list on disk and creates its consumers, peer connections and NATS peer permissions from it. `/healthz` shows where the list came from (`cluster.source`: `pd` or `cache`).
 
 ## Makefile targets
@@ -49,8 +51,11 @@ Membership comes from PD, not from a static peer list: pd-a bootstraps, pd-b and
 The `certs*` targets are the dev shortcut: node and offline sides run on one machine. For real nodes, follow the
 production admission runbook in [docs/pki-and-mtls.md](docs/pki-and-mtls.md#production-admission-runbook)
 (`pki.sh node-csr`, `sign-node`, `node-install`, `issue` on separate machines).
-| `make build` | `go build ./...` in `backend/` and build all Docker images |
-| `make up` / `make down` | Start (and wait for healthy) / stop the stack, keeping volumes |
+| `make build` | `go build ./...` in `backend/` and build all Docker images, the trainer image included |
+| `make up` / `make down` | Build the trainer image, start (and wait for healthy) / stop the stack, keeping volumes |
+| `make trainer-build` | Build the federated-learning trainer image `saga/trainer:dev` from `trainer/` |
+| `make trainer-test` | Run the trainer's pytest suite in a Python container |
+| `make trainer-sim` | Generate the synthetic FL data (`backend/internal/node/seed/fl/*.csv`) and simulate a federated run |
 | `make clean` | Stop and **delete all volumes** |
 | `make logs [S=node-a]` | Follow logs, optionally for one service |
 | `make status` | `curl` each node's `/healthz` |

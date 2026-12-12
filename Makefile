@@ -13,12 +13,18 @@ BACKEND     := backend
 NODES       ?= node-a node-b node-c
 PKI         = PKI_OUT=$(PKI_OUT) deploy/pki/pki.sh
 PKI_OUT     := deploy/pki/out
+TRAINER_IMAGE := saga/trainer:dev
+PYTHON_IMAGE  := python:3.12.16-slim
+# trainer tests and simulator: as you, in a throwaway venv, repo mounted (nothing to install)
+TRAINER_RUN   = docker run --rm -u $(DOCKER_USER) -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -e PIP_DISABLE_PIP_VERSION_CHECK=1 \
+                -v "$(CURDIR)":/repo -w /repo/trainer $(PYTHON_IMAGE) sh -c
 
 .DEFAULT_GOAL := help
 .PHONY: help gen gen-sqlc gen-buf gen-openapi gen-openapi-ts gen-check certs certs-node certs-renew \
         certs-list certs-clean build up down clean logs status test test-chaos \
         partition heal cut link migrate-new check-h check-pair seed \
-        check check-ai check-arch fmt-check web-check hooks new-feature
+        check check-ai check-arch fmt-check web-check hooks new-feature \
+        trainer-build trainer-test trainer-sim
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -101,11 +107,11 @@ certs-list: ## Show the expiry of the root, each intermediate and each service c
 certs-clean: ## Delete deploy/pki/out (all dev keys and certs)
 	rm -rf $(PKI_OUT)
 
-build: ## Compile Go and build all Docker images
+build: trainer-build ## Compile Go and build all Docker images (the trainer image included)
 	cd $(BACKEND) && go build ./...
 	$(COMPOSE) build
 
-up: certs ## Start the full stack (nodes a, b, c, NATS linked directly) and wait until healthy
+up: certs trainer-build ## Start the full stack (nodes a, b, c, NATS linked directly) and wait until healthy
 	$(COMPOSE) up -d --build --wait
 
 down: ## Stop the stack (keeps volumes)
@@ -132,6 +138,18 @@ test-chaos: ## Mesh tests (permissions, cut links, restarts) against the running
 
 seed: check-h ## Reset hospital H to the demo data (SAGA_DEMO=1 only), e.g. H=a
 	$(COMPOSE) exec node-$(H) /node seed
+
+## ---------------------------------------------------------------- federated-learning trainer
+trainer-build: ## Build the federated-learning trainer image (saga/trainer:dev); nodes start it per job
+	docker build -t $(TRAINER_IMAGE) trainer
+
+trainer-test: ## Trainer unit tests (pytest in a Python container)
+	$(TRAINER_RUN) 'python -m venv /tmp/venv && /tmp/venv/bin/pip install -q -r requirements.txt -r requirements-dev.txt \
+		&& /tmp/venv/bin/python -m pytest -q -p no:cacheprovider tests'
+
+trainer-sim: ## Generate the synthetic FL data (backend/internal/node/seed/fl/*.csv) and simulate a federated run
+	$(TRAINER_RUN) 'python -m venv /tmp/venv && /tmp/venv/bin/pip install -q -r requirements.txt \
+		&& /tmp/venv/bin/python sim/generate.py && /tmp/venv/bin/python sim/simulate.py'
 
 ## ---------------------------------------------------------------- recovery
 recover: ## Recover a destroyed node after revoke + re-admit: PD and backup only, restore, start the rest, e.g. NODE=node-b

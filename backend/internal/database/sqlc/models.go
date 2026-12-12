@@ -106,6 +106,103 @@ type File struct {
 	UploadedAt time.Time
 }
 
+type FlCapability struct {
+	PeerID         uuid.UUID
+	Task           string
+	ModelKind      string
+	TrainerVersion string
+	NSamples       int32
+	PublishedAt    time.Time
+}
+
+type FlJob struct {
+	ID         uuid.UUID
+	SessionID  pgtype.UUID
+	Command    string
+	Status     string
+	ExitCode   *int32
+	LogTail    string
+	Error      string
+	StartedAt  time.Time
+	FinishedAt pgtype.Timestamptz
+}
+
+type FlModel struct {
+	ID           uuid.UUID
+	SessionID    uuid.UUID
+	OriginPeerID pgtype.UUID
+	Round        int32
+	Blob         []byte
+	Metrics      []byte
+	IsFinal      bool
+	CreatedAt    time.Time
+}
+
+type FlParticipant struct {
+	SessionID uuid.UUID
+	PeerID    uuid.UUID
+	NSamples  *int32
+	LastRound int32
+}
+
+type FlPrediction struct {
+	PatientID  uuid.UUID
+	Task       string
+	ModelID    uuid.UUID
+	SessionID  uuid.UUID
+	Score      float32
+	ComputedAt time.Time
+}
+
+type FlSample struct {
+	ID           uuid.UUID
+	Task         string
+	Split        string
+	Age          float32
+	Sex          string
+	DepartmentID string
+	HeartRate    float32
+	SystolicBp   float32
+	Spo2         float32
+	Temperature  float32
+	RespRate     float32
+	Label        bool
+}
+
+type FlSession struct {
+	ID              uuid.UUID
+	OriginPeerID    pgtype.UUID
+	Task            string
+	ModelKind       string
+	Protocol        string
+	Hyperparams     []byte
+	Rounds          int32
+	CurrentRound    int32
+	MinParticipants int32
+	RoundTimeoutS   int32
+	RoundDeadline   pgtype.Timestamptz
+	Retried         bool
+	TrainerVersion  string
+	Status          string
+	FailureReason   *string
+	LocalRound      int32
+	LocalDone       bool
+	Comparison      []byte
+	Version         int64
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type FlUpdate struct {
+	SessionID  uuid.UUID
+	Round      int32
+	PeerID     uuid.UUID
+	Blob       []byte
+	NSamples   int32
+	Metrics    []byte
+	ReceivedAt time.Time
+}
+
 type Inbox struct {
 	EventID    uuid.UUID
 	OriginPeer uuid.UUID

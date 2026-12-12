@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
@@ -38,6 +39,7 @@ type Querier interface {
 	// MRN or national id exact, or first / last name prefix. query is escaped for LIKE by the caller.
 	AssistantSearchPatients(ctx context.Context, arg AssistantSearchPatientsParams) ([]AssistantSearchPatientsRow, error)
 	AuditChainPage(ctx context.Context, arg AuditChainPageParams) ([]AuditEvent, error)
+	ClearFLUpdateBlobs(ctx context.Context, arg ClearFLUpdateBlobsParams) error
 	ClearWaitingPeers(ctx context.Context, id uuid.UUID) error
 	CloseLoan(ctx context.Context, arg CloseLoanParams) error
 	// Runs past their deadline: runs of an escalating workflow become escalated
@@ -52,22 +54,40 @@ type Querier interface {
 	CountAdmissionsByWindow(ctx context.Context, arg CountAdmissionsByWindowParams) ([]CountAdmissionsByWindowRow, error)
 	CountAuditEvents(ctx context.Context) (int64, error)
 	CountExpiredFor(ctx context.Context, peer string) (int64, error)
+	CountFLSamples(ctx context.Context, arg CountFLSamplesParams) (int32, error)
 	CountPatientsByStatus(ctx context.Context, arg CountPatientsByStatusParams) ([]CountPatientsByStatusRow, error)
 	DeleteAssistantThread(ctx context.Context, arg DeleteAssistantThreadParams) (int64, error)
 	DeleteColumn(ctx context.Context, arg DeleteColumnParams) error
 	DeleteDepartment(ctx context.Context, id string) (int64, error)
+	DeleteFLCapabilities(ctx context.Context, peerID uuid.UUID) error
 	DeleteInboxOlderThan(ctx context.Context, arg DeleteInboxOlderThanParams) (int64, error)
 	DeletePublishedOutboxOlderThan(ctx context.Context, arg DeletePublishedOutboxOlderThanParams) (int64, error)
 	DeleteRole(ctx context.Context, id uuid.UUID) (int64, error)
 	DepartmentExists(ctx context.Context, id string) (bool, error)
 	ExecutorOf(ctx context.Context, id uuid.UUID) (ExecutorOfRow, error)
 	ExtendSession(ctx context.Context, arg ExtendSessionParams) error
+	FLAcceptedPeers(ctx context.Context, runID uuid.UUID) ([]FLAcceptedPeersRow, error)
+	FLCapabilitiesNewer(ctx context.Context, arg FLCapabilitiesNewerParams) (bool, error)
+	// This hospital's own current patients with their latest vitals (raw text; the
+	// caller parses them).
+	FLPatientFeatures(ctx context.Context) ([]FLPatientFeaturesRow, error)
+	FLPeerByNode(ctx context.Context, nodeID string) (FLPeerByNodeRow, error)
+	// Outgoing training runs of this node that have no session yet.
+	FLPendingRuns(ctx context.Context) ([]FLPendingRunsRow, error)
+	FLRunExists(ctx context.Context, id uuid.UUID) (bool, error)
+	// Federated learning (docs/federated-learning.md).
+	FLSelfPeer(ctx context.Context) (FLSelfPeerRow, error)
+	FLWorkSessions(ctx context.Context) ([]FLWorkSessionsRow, error)
 	FileDepartment(ctx context.Context, id uuid.UUID) (string, error)
+	FinishFLJob(ctx context.Context, arg FinishFLJobParams) error
 	GetAssistantThread(ctx context.Context, arg GetAssistantThreadParams) (AssistantThread, error)
 	GetColumn(ctx context.Context, arg GetColumnParams) (PatientColumn, error)
 	GetComment(ctx context.Context, arg GetCommentParams) (Comment, error)
 	GetCredentials(ctx context.Context, staffID uuid.UUID) (Credential, error)
 	GetDepartment(ctx context.Context, id string) (Department, error)
+	GetFLFinalModel(ctx context.Context, sessionID uuid.UUID) (FlModel, error)
+	GetFLModelForRound(ctx context.Context, arg GetFLModelForRoundParams) (FlModel, error)
+	GetFLSession(ctx context.Context, id uuid.UUID) (GetFLSessionRow, error)
 	GetFile(ctx context.Context, id uuid.UUID) (File, error)
 	GetLiveInviteByCode(ctx context.Context, arg GetLiveInviteByCodeParams) (Invite, error)
 	GetLiveVersion(ctx context.Context, patientID uuid.UUID) (RecordVersion, error)
@@ -97,6 +117,12 @@ type Querier interface {
 	InsertComment(ctx context.Context, arg InsertCommentParams) error
 	InsertDeadLetter(ctx context.Context, arg InsertDeadLetterParams) error
 	InsertDepartment(ctx context.Context, arg InsertDepartmentParams) error
+	InsertFLCapability(ctx context.Context, arg InsertFLCapabilityParams) error
+	InsertFLJob(ctx context.Context, arg InsertFLJobParams) error
+	InsertFLModel(ctx context.Context, arg InsertFLModelParams) error
+	InsertFLSample(ctx context.Context, arg InsertFLSampleParams) error
+	InsertFLSession(ctx context.Context, arg InsertFLSessionParams) error
+	InsertFLUpdate(ctx context.Context, arg InsertFLUpdateParams) (int64, error)
 	InsertFile(ctx context.Context, arg InsertFileParams) error
 	InsertInboxIfAbsent(ctx context.Context, arg InsertInboxIfAbsentParams) (int64, error)
 	InsertInvite(ctx context.Context, arg InsertInviteParams) error
@@ -142,6 +168,14 @@ type Querier interface {
 	ListDeadLetters(ctx context.Context, limit int32) ([]DeadLetter, error)
 	ListDepartmentResources(ctx context.Context, departmentID string) ([]ListDepartmentResourcesRow, error)
 	ListDepartments(ctx context.Context) ([]Department, error)
+	ListFLCapabilities(ctx context.Context) ([]ListFLCapabilitiesRow, error)
+	ListFLJobs(ctx context.Context, sessionID pgtype.UUID) ([]FlJob, error)
+	ListFLModelHistory(ctx context.Context, sessionID uuid.UUID) ([]ListFLModelHistoryRow, error)
+	ListFLParticipants(ctx context.Context, sessionID uuid.UUID) ([]ListFLParticipantsRow, error)
+	ListFLPatientPredictions(ctx context.Context, patientID uuid.UUID) ([]ListFLPatientPredictionsRow, error)
+	ListFLSamples(ctx context.Context, arg ListFLSamplesParams) ([]ListFLSamplesRow, error)
+	ListFLSessions(ctx context.Context) ([]ListFLSessionsRow, error)
+	ListFLUpdates(ctx context.Context, arg ListFLUpdatesParams) ([]ListFLUpdatesRow, error)
 	ListFiles(ctx context.Context, patientID uuid.UUID) ([]File, error)
 	ListLatestVitals(ctx context.Context, patientID uuid.UUID) ([]Vital, error)
 	ListLiveAlertsOf(ctx context.Context, homePeerID uuid.UUID) ([]SurveillanceAlert, error)
@@ -168,6 +202,7 @@ type Querier interface {
 	LocalPatientByMRN(ctx context.Context, mrn string) (uuid.UUID, error)
 	LocalResourceByCode(ctx context.Context, code string) (LocalResourceByCodeRow, error)
 	LockAuditChain(ctx context.Context) error
+	LockFLSession(ctx context.Context, id uuid.UUID) error
 	LockMRN(ctx context.Context) error
 	LockResource(ctx context.Context, id uuid.UUID) error
 	LockSetup(ctx context.Context) error
@@ -233,6 +268,7 @@ type Querier interface {
 	TouchPatient(ctx context.Context, arg TouchPatientParams) error
 	TouchSecondFactor(ctx context.Context, arg TouchSecondFactorParams) error
 	TouchStaff(ctx context.Context, arg TouchStaffParams) error
+	TruncateFederated(ctx context.Context) error
 	TruncateIdentity(ctx context.Context) error
 	TruncateNotifications(ctx context.Context) error
 	TruncatePatients(ctx context.Context) error
@@ -244,6 +280,7 @@ type Querier interface {
 	UnansweredPeers(ctx context.Context, id uuid.UUID) ([]string, error)
 	UpdateColumn(ctx context.Context, arg UpdateColumnParams) error
 	UpdateDepartment(ctx context.Context, arg UpdateDepartmentParams) error
+	UpdateFLSession(ctx context.Context, arg UpdateFLSessionParams) (int64, error)
 	UpdatePatient(ctx context.Context, arg UpdatePatientParams) (int64, error)
 	UpdateResource(ctx context.Context, arg UpdateResourceParams) (int64, error)
 	UpdateRole(ctx context.Context, arg UpdateRoleParams) error
@@ -252,6 +289,8 @@ type Querier interface {
 	UpdateSurveillanceAlert(ctx context.Context, arg UpdateSurveillanceAlertParams) (int64, error)
 	UpdateWorkflow(ctx context.Context, arg UpdateWorkflowParams) (int64, error)
 	UpsertCredentials(ctx context.Context, arg UpsertCredentialsParams) error
+	UpsertFLParticipant(ctx context.Context, arg UpsertFLParticipantParams) error
+	UpsertFLPrediction(ctx context.Context, arg UpsertFLPredictionParams) error
 	UpsertNodeSettings(ctx context.Context, arg UpsertNodeSettingsParams) error
 	UpsertPeer(ctx context.Context, arg UpsertPeerParams) error
 	// A definition another hospital published. Never overwrites an own row, and an

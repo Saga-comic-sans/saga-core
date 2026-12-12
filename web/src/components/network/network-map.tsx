@@ -3,6 +3,7 @@ import { WarningIcon } from "@phosphor-icons/react";
 import { Map, MapArc, MapControls, MapGeoJSON, MapMarker, MarkerContent, MarkerLabel, useMap, type MapGeoJSONData } from "@/components/ui/map";
 import { LogoMark } from "@/components/brand/logo";
 import { cx } from "@/lib/cx";
+import type { TrainingLayer } from "@/features/federated";
 import type { Hospital } from "@/mocks/types";
 import countries from "@/mocks/geo/countries.json";
 import wilayas from "@/mocks/geo/wilayas.json";
@@ -46,12 +47,39 @@ function Links({ hospitals, selected }: { hospitals: Hospital[]; selected: strin
   );
 }
 
-function NodeMarker({ h, selected, onSelect, alertLabel }: { h: Hospital; selected: boolean; onSelect: () => void; alertLabel?: string }) {
+/**
+ * A federated training over the same links: an arc from the coordinator to every participant, solid once the
+ * participant's update for the current round has reached the coordinator, dashed while it is awaited.
+ */
+function TrainingLinks({ hospitals, training }: { hospitals: Hospital[]; training: TrainingLayer }) {
+  const { resolvedTheme } = useMap();
+  const c = PALETTE[resolvedTheme];
+  const at = (node: string) => hospitals.find((h) => h.node === node);
+  const hub = at(training.coordinatorNode);
+  if (!hub) return null;
+  const arcs = (state: "sent" | "waiting") =>
+    Object.entries(training.nodes)
+      .filter(([, s]) => s === state)
+      .flatMap(([node]) => {
+        const h = at(node);
+        return h ? [{ id: `fl-${node}`, from: [hub.lng, hub.lat] as [number, number], to: [h.lng, h.lat] as [number, number] }] : [];
+      });
+  return (
+    <>
+      <MapArc id="fl-sent" data={arcs("sent")} curvature={-0.3} interactive={false} paint={{ "line-color": c.green, "line-width": 2.5 }} />
+      <MapArc id="fl-waiting" data={arcs("waiting")} curvature={-0.3} interactive={false} paint={{ "line-color": c.green, "line-width": 1.75, "line-dasharray": [2, 2], "line-opacity": 0.8 }} />
+    </>
+  );
+}
+
+function NodeMarker({ h, selected, onSelect, alertLabel, training }: { h: Hospital; selected: boolean; onSelect: () => void; alertLabel?: string; training?: { state: string; label: string } }) {
   return (
     <MapMarker longitude={h.lng} latitude={h.lat} onClick={onSelect}>
       <MarkerContent>
         {/* Outbreak alert: a red pulsing ring (clinical risk, always with the label below). */}
         {alertLabel ? <span className="pointer-events-none absolute left-1/2 top-1/2 size-11 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-alert animate-sync-pulse" aria-hidden /> : null}
+        {/* Federated training: solid ring = update arrived (or coordinator), dashed = awaited. */}
+        {training ? <span className={cx("pointer-events-none absolute left-1/2 top-1/2 size-9 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary", training.state === "waiting" && "border-dashed")} aria-hidden /> : null}
         {h.status === "local" ? (
           <span className="relative flex size-[30px] items-center justify-center rounded-[9px] bg-card shadow-island">
             <span className="absolute -inset-3 -z-10 rounded-full bg-subtle/80" />
@@ -76,6 +104,7 @@ function NodeMarker({ h, selected, onSelect, alertLabel }: { h: Hospital; select
           <span className={cx("inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-chip shadow-field glass-strong", h.status === "offline" && "text-faint-foreground")}>
             {alertLabel ? <WarningIcon size={12} weight="fill" className="text-alert" aria-label={alertLabel} /> : null}
             {h.status === "local" ? `${h.name} · you` : h.name}
+            {training ? <span className="text-faint-foreground"> · {training.label}</span> : null}
           </span>
         </MarkerLabel>
       </MarkerContent>
@@ -101,6 +130,8 @@ export function NetworkMap({
   onSelect,
   alertNodes,
   alertLabel = "Outbreak alert",
+  training,
+  trainingLabels,
   children,
 }: {
   hospitals: Hospital[];
@@ -108,6 +139,10 @@ export function NetworkMap({
   onSelect: (id: string) => void;
   alertNodes?: ReadonlySet<string>;
   alertLabel?: string;
+  /** A federated training to draw over the network links. */
+  training?: TrainingLayer;
+  /** Marker suffix per training state, e.g. { coordinator: "Coordinator", sent: "Round 2/5 ✓" }. */
+  trainingLabels?: Record<string, string>;
   children?: React.ReactNode;
 }) {
   return (
@@ -122,9 +157,12 @@ export function NetworkMap({
     >
       <OfflineBasemap>
         <Links hospitals={hospitals} selected={selected} />
+        {training && <TrainingLinks hospitals={hospitals} training={training} />}
       </OfflineBasemap>
       {hospitals.map((h) => (
-        <NodeMarker key={h.id} h={h} selected={h.id === selected} onSelect={() => onSelect(h.id)} alertLabel={alertNodes?.has(h.node) ? alertLabel : undefined} />
+        <NodeMarker key={h.id} h={h} selected={h.id === selected} onSelect={() => onSelect(h.id)} alertLabel={alertNodes?.has(h.node) ? alertLabel : undefined}
+          training={training?.nodes[h.node] ? { state: training.nodes[h.node], label: trainingLabels?.[training.nodes[h.node]] ?? "" } : undefined}
+        />
       ))}
       <FlyTo h={hospitals.find((h) => h.id === selected)} />
       <MapControls position="top-right" showZoom showLocate={false} showFullscreen className="top-4 right-4" />

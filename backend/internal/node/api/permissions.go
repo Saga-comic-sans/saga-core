@@ -78,6 +78,12 @@ var Rules = map[string]rule{
 	"ListSurveillanceSignals": {"read", "patient", hospital, false},
 	"ScanSurveillance":        {"read", "patient", hospital, false},
 
+	"GetFederatedOverview":   {"read", "workflow", none, true},
+	"ListFederatedSessions":  {"read", "workflow", none, true},
+	"GetFederatedSession":    {"read", "workflow", none, true},
+	"CancelFederatedSession": {"release", "workflow", none, true},
+	"ListPatientPredictions": {"read", "patient", patient, false},
+
 	"SaveRecord":           {"create", "record", patient, false},
 	"SignRecord":           {"verify", "record", patient, false},
 	"RestoreRecordVersion": {"correct", "record", patient, false},

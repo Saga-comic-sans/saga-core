@@ -56,7 +56,8 @@
         "blood",
         "pharmacy",
         "records",
-        "staff"
+        "staff",
+        "model"
       ]
     },
     "targets": {

@@ -78,6 +78,7 @@ func Run(ctx context.Context, st *store.Store, env Env) error {
 			{"audit", func() error { return SeedAudit(ctx, st, tx, &env) }},
 			{"resources", func() error { return SeedResources(ctx, q, &env) }},
 			{"workflows", func() error { return SeedWorkflows(ctx, q, &env) }},
+			{"federated learning", func() error { return SeedFederated(ctx, q, &env) }},
 			{"notifications", func() error { return SeedNotifications(ctx, q, &env) }},
 		}
 		for _, s := range steps {

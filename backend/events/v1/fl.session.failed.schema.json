@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://saga.local/events/v1/fl.session.failed.schema.json",
+  "title": "fl.session.failed data",
+  "description": "A session stopped without a final model. Sent by the coordinator to the participants.",
+  "type": "object",
+  "required": [
+    "runId",
+    "reason"
+  ],
+  "properties": {
+    "runId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "reason": {
+      "enum": [
+        "not_enough_participants",
+        "not_enough_updates",
+        "cancelled",
+        "trainer_error"
+      ]
+    }
+  }
+}
