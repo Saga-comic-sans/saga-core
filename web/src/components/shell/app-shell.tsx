@@ -11,6 +11,7 @@ import { workflowsKeys } from "@/features/workflows";
 import { federatedKeys } from "@/features/federated";
 import { useDepartments } from "@/features/auth";
 import { useDepartmentNames } from "@/shared/stores/departments-store";
+import { useCanOpen, type Page } from "@/shared/lib/use-can";
 
 const LIVE_KEYS: ServerEventKeys = {
   notification: [notificationsKeys.all],
@@ -20,10 +21,11 @@ const LIVE_KEYS: ServerEventKeys = {
   request: [workflowsKeys.requests, workflowsKeys.all, federatedKeys.all],
 };
 
-const GO: Record<string, string> = { p: "/patients", r: "/resources", a: "/analytics", n: "/network", o: "/surveillance", w: "/workflows", f: "/federated", i: "/assistant", s: "/settings" };
+const GO: Record<string, Page> = { p: "/patients", r: "/resources", a: "/analytics", n: "/network", o: "/surveillance", w: "/workflows", f: "/federated", i: "/assistant", s: "/settings" };
 
 function useGoShortcuts() {
   const navigate = useNavigate();
+  const canOpen = useCanOpen();
   useEffect(() => {
     let armed = 0;
     const onKey = (e: KeyboardEvent) => {
@@ -34,14 +36,14 @@ function useGoShortcuts() {
         armed = Date.now();
         return;
       }
-      if (Date.now() - armed < 900 && GO[k]) {
+      if (Date.now() - armed < 900 && GO[k] && canOpen(GO[k])) {
         armed = 0;
         navigate({ to: GO[k] });
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [navigate]);
+  }, [navigate, canOpen]);
 }
 
 export function AppShell({ children }: { children: ReactNode }) {

@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { sharedKeys } from "@/shared/api/keys";
 import type { components } from "@/shared/api/schema.gen";
@@ -23,4 +24,32 @@ export function can(me: Me | undefined, action: Permission["action"], object: Pe
 export function useCan() {
   const { data: me } = useQuery<Me>({ queryKey: sharedKeys.me, queryFn: skipToken });
   return (action: Permission["action"], object: Permission["objectType"], dept?: string, network = false) => can(me, action, object, dept, network);
+}
+
+export type Page = "/patients" | "/resources" | "/analytics" | "/network" | "/surveillance" | "/workflows" | "/federated" | "/assistant" | "/settings";
+
+type Rule = { action: Permission["action"]; object: Permission["objectType"]; dept?: string; network?: boolean };
+
+/** The permission each page's main list needs on the server (internal/node/api/permissions.go); null: open to every member. */
+const PAGE_RULES: Record<Page, Rule | null> = {
+  "/patients": { action: "read", object: "patient" },
+  "/resources": { action: "read", object: "resource" },
+  "/analytics": { action: "read", object: "patient" },
+  "/network": null,
+  "/surveillance": { action: "read", object: "patient", dept: WHOLE_HOSPITAL },
+  "/workflows": { action: "read", object: "workflow" },
+  "/federated": { action: "read", object: "workflow", network: true },
+  "/assistant": { action: "read", object: "patient", dept: WHOLE_HOSPITAL },
+  "/settings": null,
+};
+
+/** canOpen tells whether the member's role allows a page at all; the nav, the palette and the shortcuts hide the others. */
+export function canOpen(me: Me | undefined, page: Page) {
+  const rule = PAGE_RULES[page];
+  return rule === null || can(me, rule.action, rule.object, rule.dept, rule.network);
+}
+
+export function useCanOpen() {
+  const { data: me } = useQuery<Me>({ queryKey: sharedKeys.me, queryFn: skipToken });
+  return useCallback((page: Page) => canOpen(me, page), [me]);
 }
