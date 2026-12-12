@@ -10,7 +10,7 @@ import { SegmentedControl } from "@/components/ui/tabs";
 import { ErrorState, Skeleton } from "@/components/ui/feedback";
 import { PageLoader } from "@/components/brand/loader";
 import { NetworkMap } from "@/components/network/network-map";
-import { useHospitals } from "@/hooks/queries";
+import { useNetworkHospitals as useHospitals } from "@/features/workflows";
 import { cx } from "@/lib/cx";
 import { useT } from "@/i18n";
 import { useOutbreakNodes } from "@/features/surveillance";
