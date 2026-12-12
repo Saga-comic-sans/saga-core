@@ -24,6 +24,7 @@ pd-leader-kill    [down=20s]                      PD leader crashes; new leader,
 pd-quorum-loss    [duration=90s]                  stop 2 of 3 PD voters; nodes run on cache, messaging continues
 db-pause          [hospital=c] [duration=60s]     freeze a database; outbox and archiving recover
 backup-agent-down [owner=a] [duration=60s]        stop a backup replica; owner queues, replica catches up, files encrypted
+add-node          [hospital=d] [name city lat lng] (VPS) a new hospital joins: created, signed on the laptop, admitted, linked, backed up
 EOF
   echo
   echo "Destructive acts (not in 'all'): deploy/recovery/drill-restore.sh, drill-decommission.sh, drill-pd-quorum.sh"

@@ -74,7 +74,14 @@ VPS_IP=189.105.62.56 deploy/vps/admit.sh d "CHU Tlemcen" Tlemcen 34.8828 -1.3167
 | renew HTTPS (90 days) | `vps.sh relay-tls && vps.sh relay-up` |
 | PD admin API | `vps.sh admin-door`, then `ssh -N -L 7441:127.0.0.1:7441 <user>@<ip>` from the laptop |
 | chaos | `CHAOS_TARGET=incus CHAOS_HOSPITALS="a b c" deploy/chaos/chaos.sh list` |
+| narrated demo (7 acts) | `deploy/chaos/demo.sh` (Enter between steps) or `deploy/chaos/demo.sh --auto 8` |
+| remove hosp-d to rehearse act 7 again | `vps.sh admin-door`, then from the laptop `POST https://pd.node-a.saga:7441/members/node-d/decommission` with the admin certificate (as for promote), then `incus delete --force hosp-d` on the VPS |
 | without a registry | `vps.sh build`, `vps.sh ship b`, `vps.sh ship c`, `vps.sh relay-up` |
+
+## Promoting voters
+
+PD keeps an odd number of voters (1, 3 or 5), so learners are promoted in pairs, in one call:
+`POST https://pd.node-a.saga:7441/members/node-b/promote?with=node-c` (admin certificate, through `vps.sh admin-door` and `ssh -L`).
 
 ## Known gaps
 
