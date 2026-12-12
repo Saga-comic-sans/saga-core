@@ -83,6 +83,7 @@ export const en = {
   "nav.lightMode": "Light mode",
   "nav.darkMode": "Dark mode",
   "nav.signOut": "Sign out",
+  "language.label": "Language",
 
   "header.search": "Search patients, records, hospitals…",
   "header.switchDept": "Switch department",

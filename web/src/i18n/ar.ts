@@ -85,6 +85,7 @@ export const ar: Partial<Record<keyof typeof en, string>> = {
   "nav.lightMode": "الوضع الفاتح",
   "nav.darkMode": "الوضع الداكن",
   "nav.signOut": "تسجيل الخروج",
+  "language.label": "اللغة",
 
   "header.search": "ابحث عن المرضى والملفات والمستشفيات…",
   "header.switchDept": "تغيير المصلحة",

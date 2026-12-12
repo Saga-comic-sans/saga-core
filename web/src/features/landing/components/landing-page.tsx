@@ -4,6 +4,7 @@ import { LogoMark, TILES, type TileKey } from "@/components/brand/logo";
 import { IconButton } from "@/components/ui/button";
 import { cx } from "@/lib/cx";
 import { useLocale, useT } from "@/i18n";
+import { LanguageSwitcher } from "@/shared/components/common/language-switcher";
 import { EASE_OUT, gsap, prefersReducedMotion, revealHeading, useGSAP } from "../lib/gsap";
 import { CtaAnchor, CtaLink } from "./cta-link";
 import { NetworkDemo } from "./network-demo";
@@ -187,6 +188,7 @@ export function LandingPage({ isSignedIn }: LandingPageProps) {
           ) : null}
         </div>
         <div className={cx(pill, "pointer-events-auto gap-1 px-1.5")}>
+          <LanguageSwitcher />
           {isSignedIn ? null : (
             <CtaLink to="/join" variant="ghost" className="hidden rounded-full sm:inline-flex">
               {t("landing.cta.join")}
@@ -251,7 +253,7 @@ export function LandingPage({ isSignedIn }: LandingPageProps) {
             {t("landing.close.title")}
           </h2>
           <p className="max-w-xl text-[17px] leading-[26px] text-muted-foreground">{t("landing.close.body")}</p>
-          <div className="flex flex-wrap justify-center gap-2">
+          <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-center">
             {isSignedIn ? null : (
               <>
                 <CtaLink to="/join" variant="outline" size="lg">
@@ -262,7 +264,7 @@ export function LandingPage({ isSignedIn }: LandingPageProps) {
                 </CtaLink>
               </>
             )}
-            <CtaLink to={primary.to} size="lg">
+            <CtaLink to={primary.to} size="lg" className="max-sm:order-first">
               {primary.label}
               {arrow}
             </CtaLink>

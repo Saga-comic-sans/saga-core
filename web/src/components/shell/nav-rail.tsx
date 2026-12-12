@@ -25,6 +25,7 @@ import { useLiveAlertCount } from "@/features/surveillance";
 import { useTheme } from "@/stores/ui";
 import { cx } from "@/lib/cx";
 import { useT, type MessageKey } from "@/i18n";
+import { LanguageSwitcher } from "@/shared/components/common/language-switcher";
 
 const NAV: { to: "/patients" | "/resources" | "/analytics" | "/network" | "/surveillance" | "/workflows" | "/federated" | "/assistant"; label: MessageKey; icon: Icon; key: string }[] = [
   { to: "/patients", label: "nav.patients", icon: UsersIcon, key: "P" },
@@ -115,6 +116,7 @@ export function NavRail() {
             {dark ? <SunIcon size={22} /> : <MoonIcon size={22} />}
           </AriaButton>
         </Tooltip>
+        <LanguageSwitcher variant="rail" />
         <Tooltip placement="end" content={t("nav.signOut")}>
           <AriaButton
             aria-label={t("nav.signOut")}

@@ -85,6 +85,7 @@ export const fr: Partial<Record<keyof typeof en, string>> = {
   "nav.lightMode": "Mode clair",
   "nav.darkMode": "Mode sombre",
   "nav.signOut": "Se déconnecter",
+  "language.label": "Langue",
 
   "header.search": "Rechercher patients, dossiers, hôpitaux…",
   "header.switchDept": "Changer de service",
