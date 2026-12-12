@@ -201,9 +201,27 @@ func rawDepartments(ctx context.Context, access Access, target string, in any) (
 		if err != nil {
 			return nil, err
 		}
-		return []string{d}, nil
+		to, err := moveTarget(ctx, access, in)
+		return append([]string{d}, to...), err
 	}
 	return nil, nil
+}
+
+// moveTarget is the department a patient update moves the patient to: the actor needs the permission there too. An
+// unknown department is the domain's 422.
+func moveTarget(ctx context.Context, access Access, in any) ([]string, error) {
+	b, ok := in.(gen.UpdatePatientRequestObject)
+	if !ok || b.Body == nil || b.Body.DepartmentId == nil {
+		return nil, nil
+	}
+	d, err := access.DepartmentOf(ctx, "department", *b.Body.DepartmentId)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return []string{d}, nil
 }
 
 // field reads a string field (a path parameter) of a generated request object.

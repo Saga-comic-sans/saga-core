@@ -10,6 +10,7 @@ export type StaffPatch = S["StaffPatch"];
 export type InviteInput = S["InviteRequest"];
 export type InviteResult = S["InviteResult"];
 export type Department = S["Department"];
+export type DepartmentPatch = S["DepartmentPatch"];
 export type Role = S["Role"];
 export type Hospital = S["Hospital"];
 export type AuditEntry = S["AuditEntry"];

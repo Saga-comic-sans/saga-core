@@ -92,7 +92,7 @@ func (s *Service) Execute(ctx context.Context, id uuid.UUID, values map[string]s
 		if w.Status != StatusActive {
 			return domain.Invalid("status", "Only active workflows can be launched")
 		}
-		if err := s.requireExecutor(ctx, tx, a, w); err != nil {
+		if err := s.requireExecutor(ctx, tx, a, w, false); err != nil {
 			return err
 		}
 		vals, err := checkValues(w.Fields, values)
@@ -258,7 +258,7 @@ func (s *Service) Respond(ctx context.Context, id uuid.UUID, decision, note stri
 		if err != nil {
 			return err
 		}
-		if err := s.requireExecutor(ctx, tx, a, w); err != nil {
+		if err := s.requireExecutor(ctx, tx, a, w, decision == RunAccepted); err != nil {
 			return err
 		}
 		self, err := s.d.Repo.SelfPeer(ctx, tx)
@@ -391,7 +391,7 @@ func (s *Service) Fulfil(ctx context.Context, id uuid.UUID) (Run, error) {
 		if err != nil {
 			return err
 		}
-		if err := s.requireExecutor(ctx, tx, a, w); err != nil {
+		if err := s.requireExecutor(ctx, tx, a, w, false); err != nil {
 			return err // fulfil runs the workflow's fulfil steps: executors only, like launch and answer
 		}
 		if err := s.d.Repo.SetRunStatus(ctx, tx, id, RunFulfilled, now); err != nil {

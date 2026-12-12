@@ -2,9 +2,11 @@ package identity
 
 import (
 	"context"
+	"maps"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/hikiuzrx/saga/internal/node/domain"
 	"github.com/hikiuzrx/saga/pkg/uuid"
@@ -274,6 +276,32 @@ func (s *Service) CreateDepartment(ctx context.Context, d Department) (Departmen
 type DepartmentPatch struct {
 	Name, Head, Floor *string
 	Beds              *int
+	Closed            *bool   // close (true) or reopen (false)
+	ClosedReason      *string // required when closing
+}
+
+// setClosed applies a close or reopen and returns the audit action ("" when the closed state did not change).
+func setClosed(d *Department, p DepartmentPatch, now time.Time) (string, map[string]string) {
+	action := ""
+	if p.Closed != nil && *p.Closed != (d.ClosedAt != nil) {
+		if *p.Closed {
+			d.ClosedAt, action = &now, "closed department"
+		} else {
+			d.ClosedAt, action = nil, "reopened department"
+		}
+	}
+	if p.ClosedReason != nil {
+		d.ClosedReason = strings.TrimSpace(*p.ClosedReason)
+	}
+	switch {
+	case d.ClosedAt == nil:
+		d.ClosedReason = "" // a reason only means something while closed
+	case d.ClosedReason == "":
+		return "", map[string]string{"closedReason": "Say why the department is closed"}
+	case len(d.ClosedReason) > 200:
+		return "", map[string]string{"closedReason": "Use at most 200 characters"}
+	}
+	return action, nil
 }
 
 func (s *Service) UpdateDepartment(ctx context.Context, id string, p DepartmentPatch) (Department, error) {
@@ -292,13 +320,22 @@ func (s *Service) UpdateDepartment(ctx context.Context, id string, p DepartmentP
 		set(&d.Floor, p.Floor)
 		set(&d.Beds, p.Beds)
 		d = trimDepartment(d)
-		if fields := validateDepartment(d); len(fields) > 0 {
+		action, closeFields := setClosed(&d, p, now)
+		fields := validateDepartment(d)
+		maps.Copy(fields, closeFields)
+		if len(fields) > 0 {
 			return &domain.ValidationError{Fields: fields}
 		}
 		if err := s.repo.UpdateDepartment(ctx, tx, d); err != nil {
 			return err
 		}
-		return s.audit.Record(ctx, tx, a.Entry(now, "edited department", d.Name))
+		if action == "closed department" {
+			return s.audit.Record(ctx, tx, a.Entry(now, action, d.Name+": "+d.ClosedReason))
+		}
+		if action == "" {
+			action = "edited department"
+		}
+		return s.audit.Record(ctx, tx, a.Entry(now, action, d.Name))
 	})
 	return d, err
 }

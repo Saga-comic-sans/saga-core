@@ -130,7 +130,8 @@ type Repo interface {
 	ClearWaitingPeers(ctx context.Context, tx domain.Tx, runID uuid.UUID) error
 	UnansweredPeers(ctx context.Context, tx domain.Tx, runID uuid.UUID) ([]string, error)
 	// Executor returns a staff member's role name and whether they administer the network.
-	Executor(ctx context.Context, tx domain.Tx, staffID uuid.UUID) (role string, admin bool, err error)
+	// Executor is a staff member's role, admin flag and whether their department is closed.
+	Executor(ctx context.Context, tx domain.Tx, staffID uuid.UUID) (role string, admin, deptClosed bool, err error)
 	Answered(ctx context.Context, tx domain.Tx, runID, peerID uuid.UUID) (bool, error)
 
 	InsertRunEvent(ctx context.Context, tx domain.Tx, e LogEntry) error

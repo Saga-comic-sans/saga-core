@@ -154,7 +154,7 @@ func (h *Patients) UpdatePatient(ctx context.Context, req gen.UpdatePatientReque
 		return nil, err
 	}
 	b := req.Body
-	p := patients.PatientPatch{Ward: b.Ward, BloodType: b.BloodType, AttendingID: b.AttendingId, Reason: b.Reason, CNAS: b.Cnas,
+	p := patients.PatientPatch{DepartmentID: b.DepartmentId, Ward: b.Ward, BloodType: b.BloodType, AttendingID: b.AttendingId, Reason: b.Reason, CNAS: b.Cnas,
 		Allergies: b.Allergies, Bed: b.Bed, BedSet: b.Bed != nil}
 	if b.Status != nil {
 		st := string(*b.Status)

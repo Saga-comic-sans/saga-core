@@ -125,7 +125,10 @@ type Record struct {
 	Medications []Medication
 }
 
-type Department struct{ ID, Name, Head string }
+type Department struct {
+	ID, Name, Head string
+	Closed         bool // takes no new patients
+}
 
 type Peer struct {
 	ID         uuid.UUID

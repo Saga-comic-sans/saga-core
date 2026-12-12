@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Button as AriaButton, MenuTrigger } from "react-aria-components";
 import { toast } from "sonner";
 import { CaretUpDownIcon, CheckIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
-import { Kbd } from "@/components/ui/badges";
+import { Chip, Kbd } from "@/components/ui/badges";
 import { Menu, MenuItem, Popover } from "@/components/ui/overlays";
 import { deptIcon } from "@/lib/departments";
 import { useDepartments } from "@/features/auth";
@@ -61,6 +61,7 @@ function DepartmentSwitcher() {
           <Icon size={14} weight="bold" />
         </span>
         <span className="hidden text-body-strong sm:inline">{deptName(dept)}</span>
+        {departments.find((d) => d.id === dept)?.closed && <Chip tone="outline">{t("header.closed")}</Chip>}
         <span className="hidden size-[3px] rounded-full bg-faint-foreground xl:block" aria-hidden />
         <span className="hidden text-body text-faint-foreground xl:inline">CHU Alger</span>
         <CaretUpDownIcon size={14} className="text-faint-foreground" />
@@ -86,6 +87,7 @@ function DepartmentSwitcher() {
                     <span className="text-body-strong">{d.name}</span>
                     <span className="text-meta text-faint-foreground">{d.beds} beds · {d.head}</span>
                   </span>
+                  {d.closed && <Chip tone="outline" className="ms-auto">{t("header.closed")}</Chip>}
                   {d.id === dept && <CheckIcon size={14} weight="bold" className="ms-auto" />}
                 </span>
               </MenuItem>

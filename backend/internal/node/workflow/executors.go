@@ -25,13 +25,18 @@ func canExecute(roles []string, role string, admin bool) bool {
 	return slices.Contains(roles, anyDoctor) && (strings.Contains(r, "physician") || strings.Contains(r, "doctor") || strings.Contains(r, "resident"))
 }
 
-func (s *Service) requireExecutor(ctx context.Context, tx domain.Tx, a domain.Actor, w Workflow) error {
-	role, admin, err := s.d.Repo.Executor(ctx, tx, a.StaffID)
+// requireExecutor checks the actor may act on w. Accepting also needs an open department: a closed one cannot deliver,
+// so the request stays open for another department or hospital. Launching and declining stay allowed.
+func (s *Service) requireExecutor(ctx context.Context, tx domain.Tx, a domain.Actor, w Workflow, accepting bool) error {
+	role, admin, closed, err := s.d.Repo.Executor(ctx, tx, a.StaffID)
 	if err != nil {
 		return err
 	}
 	if !canExecute(w.Roles, role, admin) {
 		return fmt.Errorf("%s may not act on %s (executors: %s): %w", role, w.Code, strings.Join(w.Roles, ", "), domain.ErrForbidden)
+	}
+	if accepting && closed && !admin {
+		return domain.Invalid("status", "Your department is closed: leave this request to another department or hospital, or decline it")
 	}
 	return nil
 }

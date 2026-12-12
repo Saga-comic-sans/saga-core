@@ -1,5 +1,5 @@
 import { client } from "@/shared/api/client";
-import type { InviteInput, MePatch, SettingsPatch, StaffPatch } from "../types";
+import type { DepartmentPatch, InviteInput, MePatch, SettingsPatch, StaffPatch } from "../types";
 
 export const settingsService = {
   get: async () => (await client.GET("/settings")).data!,
@@ -16,6 +16,7 @@ export const settingsService = {
   },
 
   departments: async () => (await client.GET("/departments")).data!,
+  updateDepartment: async (dept: string, body: DepartmentPatch) => (await client.PATCH("/departments/{dept}", { params: { path: { dept } }, body })).data!,
   roles: async () => (await client.GET("/roles")).data!,
   staff: async () => (await client.GET("/staff")).data!,
   invite: async (body: InviteInput) => (await client.POST("/staff/invites", { body })).data!,

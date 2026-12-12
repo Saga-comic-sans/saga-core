@@ -144,7 +144,7 @@ UPDATE roles SET name = $2, permissions = $3 WHERE id = $1;
 DELETE FROM roles WHERE id = $1;
 
 -- name: UpdateDepartment :exec
-UPDATE departments SET name = $2, head = $3, beds = $4, floor = $5 WHERE id = $1;
+UPDATE departments SET name = $2, head = $3, beds = $4, floor = $5, closed_at = $6, closed_reason = $7 WHERE id = $1;
 
 -- name: DeleteDepartment :execrows
 DELETE FROM departments WHERE id = $1;
@@ -168,3 +168,7 @@ WHERE is_self;
 
 -- name: TruncateIdentity :exec
 TRUNCATE preferences, invites, sessions, second_factors, credentials, staff, roles, departments CASCADE;
+
+-- name: SyncSelfDepartments :exec
+-- The hospital card counts the departments that take patients: closed ones are left out.
+UPDATE peers SET departments = (SELECT count(*) FROM departments WHERE closed_at IS NULL) WHERE is_self;

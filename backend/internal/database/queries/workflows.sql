@@ -164,7 +164,8 @@ WHERE r.id = $1 AND NOT p.is_self
 LIMIT 100;
 
 -- name: ExecutorOf :one
-SELECT ro.name AS role, s.network_admin FROM staff s JOIN roles ro ON ro.id = s.role_id WHERE s.id = $1;
+SELECT ro.name AS role, s.network_admin, (d.closed_at IS NOT NULL)::boolean AS department_closed
+FROM staff s JOIN roles ro ON ro.id = s.role_id LEFT JOIN departments d ON d.id = s.department_id WHERE s.id = $1;
 
 -- name: InsertRunEvent :exec
 INSERT INTO run_events (id, run_id, at, kind, hospital, actor, message)

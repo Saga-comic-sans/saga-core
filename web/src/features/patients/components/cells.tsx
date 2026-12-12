@@ -2,10 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Button as AriaButton, MenuTrigger } from "react-aria-components";
 import { toast } from "sonner";
-import { ArrowSquareOutIcon, CopyIcon, DotsThreeIcon, ShareNetworkIcon, SignOutIcon } from "@phosphor-icons/react";
+import { ArrowsLeftRightIcon, ArrowSquareOutIcon, CopyIcon, DotsThreeIcon, ShareNetworkIcon, SignOutIcon } from "@phosphor-icons/react";
 import { StatusDot } from "@/components/ui/badges";
-import { Checkbox } from "@/components/ui/fields";
-import { Menu, MenuItem, MenuSeparator, Popover } from "@/components/ui/overlays";
+import { Checkbox, Select, TextField } from "@/components/ui/fields";
+import { Button } from "@/components/ui/button";
+import { Dialog, Menu, MenuItem, MenuSeparator, Popover } from "@/components/ui/overlays";
+import { useT } from "@/i18n";
+import { useDepartmentNames } from "@/shared/stores/departments-store";
 import { Spinner } from "@/components/ui/feedback";
 import { IconButton } from "@/components/ui/button";
 import { cx } from "@/lib/cx";
@@ -122,29 +125,71 @@ export function StatusCell({ patient }: { patient: PatientSummary }) {
 export function RowActions({ patient }: { patient: PatientSummary }) {
   const navigate = useNavigate();
   const update = useUpdatePatient();
+  const [moving, setMoving] = useState(false);
   return (
-    <MenuTrigger>
-      <IconButton icon={DotsThreeIcon} aria-label={`Actions for ${fullName(patient)}`} size="sm" iconClassName="text-faint-foreground" />
-      <Popover placement="bottom end" className="w-60">
-        <Menu
-          aria-label="Patient actions"
-          onAction={(k) => {
-            if (k === "open") navigate({ to: "/patients/$id", params: { id: patient.id } });
-            if (k === "share") navigate({ to: "/patients/$id", params: { id: patient.id }, search: { share: 1 } });
-            if (k === "copy") {
-              navigator.clipboard?.writeText(patient.mrn);
-              toast("MRN copied", { description: patient.mrn });
-            }
-            if (k === "discharge") update.mutate({ patient, patch: { status: "discharged", ward: "Discharged", bed: null } }, { onSuccess: () => toast.success(`${fullName(patient)} discharged`, { description: "The bed is free again in Resources." }) });
-          }}
-        >
-          <MenuItem id="open" icon={ArrowSquareOutIcon}>Open medical record</MenuItem>
-          <MenuItem id="share" icon={ShareNetworkIcon}>Share with a hospital…</MenuItem>
-          <MenuItem id="copy" icon={CopyIcon} shortcut="MRN">Copy MRN</MenuItem>
-          <MenuSeparator />
-          <MenuItem id="discharge" icon={SignOutIcon} isDisabled={patient.status === "discharged"}>Discharge</MenuItem>
-        </Menu>
-      </Popover>
-    </MenuTrigger>
+    <>
+      <MenuTrigger>
+        <IconButton icon={DotsThreeIcon} aria-label={`Actions for ${fullName(patient)}`} size="sm" iconClassName="text-faint-foreground" />
+        <Popover placement="bottom end" className="w-60">
+          <Menu
+            aria-label="Patient actions"
+            onAction={(k) => {
+              if (k === "open") navigate({ to: "/patients/$id", params: { id: patient.id } });
+              if (k === "share") navigate({ to: "/patients/$id", params: { id: patient.id }, search: { share: 1 } });
+              if (k === "copy") {
+                navigator.clipboard?.writeText(patient.mrn);
+                toast("MRN copied", { description: patient.mrn });
+              }
+              if (k === "move") setMoving(true);
+              if (k === "discharge") update.mutate({ patient, patch: { status: "discharged", ward: "Discharged", bed: null } }, { onSuccess: () => toast.success(`${fullName(patient)} discharged`, { description: "The bed is free again in Resources." }) });
+            }}
+          >
+            <MenuItem id="open" icon={ArrowSquareOutIcon}>Open medical record</MenuItem>
+            <MenuItem id="share" icon={ShareNetworkIcon}>Share with a hospital…</MenuItem>
+            <MenuItem id="copy" icon={CopyIcon} shortcut="MRN">Copy MRN</MenuItem>
+            <MenuSeparator />
+            <MenuItem id="move" icon={ArrowsLeftRightIcon} isDisabled={patient.status === "discharged"}>Move to department…</MenuItem>
+            <MenuItem id="discharge" icon={SignOutIcon} isDisabled={patient.status === "discharged"}>Discharge</MenuItem>
+          </Menu>
+        </Popover>
+      </MenuTrigger>
+      {moving && <MoveDialog patient={patient} onClose={() => setMoving(false)} />}
+    </>
+  );
+}
+
+/** Moves a patient to another open department of this hospital, e.g. out of a closed one. */
+function MoveDialog({ patient, onClose }: { patient: PatientSummary; onClose: () => void }) {
+  const t = useT();
+  const update = useUpdatePatient();
+  const { names, closed } = useDepartmentNames();
+  const options = Object.entries(names)
+    .filter(([id]) => id !== patient.departmentId && closed[id] === undefined)
+    .map(([id, label]) => ({ id, label }));
+  const [dept, setDept] = useState(options[0]?.id ?? "");
+  const [ward, setWard] = useState("");
+  const move = () =>
+    update.mutate(
+      { patient, patch: { departmentId: dept, ward: ward.trim() } },
+      { onSuccess: () => { toast.success(t("patients.move.done", { name: fullName(patient), dept: names[dept] ?? dept })); onClose(); } },
+    );
+  return (
+    <Dialog isOpen onOpenChange={(o) => !o && onClose()} size="sm" title={t("patients.move.title", { name: fullName(patient) })} description={t("patients.move.hint")} footer={(close) => (
+      <>
+        <Button variant="ghost" onPress={close}>Cancel</Button>
+        <Button variant="primary" isDisabled={!dept || !ward.trim() || update.isPending} onPress={move}>{t("patients.move.action")}</Button>
+      </>
+    )}>
+      <div className="flex flex-col gap-4">
+        {options.length === 0 ? (
+          <p className="text-body text-muted-foreground">{t("patients.move.none")}</p>
+        ) : (
+          <>
+            <Select label={t("patients.move.department")} selectedKey={dept} onSelectionChange={(k) => setDept(String(k))} options={options} />
+            <TextField label={t("patients.move.ward")} value={ward} onChange={setWard} autoFocus />
+          </>
+        )}
+      </div>
+    </Dialog>
   );
 }

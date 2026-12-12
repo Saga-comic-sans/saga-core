@@ -33,6 +33,7 @@ type node struct {
 	sent    []domain.PeerEvent
 	notices []domain.Notice
 	roles   map[uuid.UUID]string // staff role; default Attending physician
+	closed  map[uuid.UUID]bool   // staff whose department is closed
 	log     []workflow.LogEntry
 	steps   []workflow.Action // steps run on this node
 	svc     *workflow.Service
@@ -43,7 +44,7 @@ type node struct {
 func network(nodeIDs ...string) map[string]*node {
 	out := map[string]*node{}
 	for _, me := range nodeIDs {
-		n := &node{wfs: map[uuid.UUID]workflow.Workflow{}, runs: map[uuid.UUID]workflow.Run{}, resp: map[uuid.UUID]map[uuid.UUID]workflow.Response{}, roles: map[uuid.UUID]string{}}
+		n := &node{wfs: map[uuid.UUID]workflow.Workflow{}, runs: map[uuid.UUID]workflow.Run{}, resp: map[uuid.UUID]map[uuid.UUID]workflow.Response{}, roles: map[uuid.UUID]string{}, closed: map[uuid.UUID]bool{}}
 		for i, id := range nodeIDs {
 			lat, lng := 36.0, 3.0+float64(i) // node-a, then farther east one by one
 			p := workflow.Peer{ID: uuid.New(), NodeID: id, Name: "CHU " + id, IsSelf: id == me, Lat: &lat, Lng: &lng}
@@ -280,11 +281,11 @@ func (n *node) kinds(id uuid.UUID) []string {
 	}
 	return out
 }
-func (n *node) Executor(_ context.Context, _ domain.Tx, id uuid.UUID) (string, bool, error) {
+func (n *node) Executor(_ context.Context, _ domain.Tx, id uuid.UUID) (string, bool, bool, error) {
 	if r, ok := n.roles[id]; ok {
-		return r, false, nil
+		return r, false, n.closed[id], nil
 	}
-	return "Attending physician", false, nil
+	return "Attending physician", false, n.closed[id], nil
 }
 
 func as(name string) context.Context {
@@ -554,6 +555,32 @@ func TestFirstNToAcceptCancelsTheRest(t *testing.T) {
 	}
 	if s := a.runs[run.ID].Status; s != workflow.RunAccepted {
 		t.Fatalf("requester: %s", s)
+	}
+}
+
+func TestClosedDepartmentDoesNotAccept(t *testing.T) {
+	net := network("node-a")
+	a := net["node-a"]
+	w := launchable(t, a, func(w *workflow.Workflow) {
+		w.Scope = workflow.ScopeInternal
+		w.Fields = []workflow.Field{{ID: "mrn", Label: "MRN", Type: "text", Required: true}}
+	})
+	closed := domain.Actor{StaffID: uuid.New(), Name: "ICU nurse"}
+	a.closed[closed.StaffID] = true
+	ctx := domain.WithActor(context.Background(), closed)
+
+	run, err := a.svc.Execute(ctx, w.ID, map[string]string{"mrn": "0042"}, nil)
+	if err != nil {
+		t.Fatalf("a closed department still asks for help: %v", err)
+	}
+	if _, err := a.svc.Respond(ctx, run.ID, workflow.RunAccepted, ""); !errors.Is(err, domain.ErrValidation) {
+		t.Fatalf("accepting from a closed department = %v, want a validation error", err)
+	}
+	if s := a.runs[run.ID].Status; s != workflow.RunPending {
+		t.Fatalf("the request stays open for others, got %s", s)
+	}
+	if _, err := a.svc.Respond(as("Samira Ouali"), run.ID, workflow.RunAccepted, ""); err != nil {
+		t.Fatalf("an open department accepts: %v", err)
 	}
 }
 

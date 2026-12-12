@@ -2,6 +2,7 @@ package patients
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html"
 	"slices"
@@ -221,8 +222,13 @@ func (s *Service) check(ctx context.Context, in NewPatient, prefix string, field
 	columns, ok := cols[in.DepartmentID]
 	if !ok {
 		c, err := s.repo.Columns(ctx, nil, in.DepartmentID)
-		if _, derr := s.repo.Department(ctx, nil, in.DepartmentID); derr != nil || err != nil {
+		d, derr := s.repo.Department(ctx, nil, in.DepartmentID)
+		if derr != nil || err != nil {
 			add("departmentId", "Unknown department")
+			return ad
+		}
+		if d.Closed {
+			add("departmentId", "This department is closed: admit the patient to another department")
 			return ad
 		}
 		cols[in.DepartmentID], columns = c, c
@@ -391,6 +397,7 @@ func nonNil(s []string) []string {
 }
 
 type PatientPatch struct {
+	DepartmentID                                       *string // moves the patient; needs Ward too
 	Ward, Status, BloodType, AttendingID, Reason, CNAS *string
 	Bed                                                *string
 	BedSet                                             bool
@@ -409,6 +416,19 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version *int, p Pati
 	}
 	if p.Ward != nil && strings.TrimSpace(*p.Ward) == "" {
 		fields["ward"] = "Required"
+	}
+	if p.DepartmentID != nil {
+		d, err := s.repo.Department(ctx, nil, *p.DepartmentID)
+		switch {
+		case errors.Is(err, domain.ErrNotFound):
+			fields["departmentId"] = "Unknown department"
+		case err != nil:
+			return Record{}, err
+		case d.Closed:
+			fields["departmentId"] = "This department is closed: move the patient to another department"
+		case p.Ward == nil:
+			fields["ward"] = "Give the ward in the new department"
+		}
 	}
 	var attending *uuid.UUID
 	if p.AttendingID != nil {
@@ -439,6 +459,12 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, version *int, p Pati
 			return domain.ErrConflict
 		}
 		var changed []string
+		if p.DepartmentID != nil && *p.DepartmentID != cur.DepartmentID {
+			cur.DepartmentID, changed = *p.DepartmentID, append(changed, "department "+*p.DepartmentID)
+			if !p.BedSet {
+				cur.Bed = nil // the old bed belongs to the old department
+			}
+		}
 		if p.Ward != nil {
 			cur.Ward, changed = strings.TrimSpace(*p.Ward), append(changed, "ward")
 		}

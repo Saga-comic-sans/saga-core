@@ -15,8 +15,8 @@ import { downloadCsv } from "@/shared/lib/download";
 import { useT } from "@/i18n";
 import { isApiError } from "@/shared/api/errors";
 import { useAuditPage, useAuditVerify, useDepartments, useHospitals, useMe, useRoleNames, useSessions, useSettings, useStaff } from "../api/queries";
-import { useChangePassword, useInviteStaff, useRemoveStaff, useResetDemoData, useRevokeSession, useUpdateSettings, useUpdateStaff } from "../api/mutations";
-import type { InviteInput } from "../types";
+import { useChangePassword, useInviteStaff, useRemoveStaff, useResetDemoData, useRevokeSession, useUpdateDepartment, useUpdateSettings, useUpdateStaff } from "../api/mutations";
+import type { Department, InviteInput } from "../types";
 import { SettingRow, SettingsCard } from "./settings-ui";
 
 const route = getRouteApi("/_app/settings");
@@ -160,12 +160,12 @@ export function NodeSettings() {
         <SettingRow title="Local storage" hint="PostgreSQL on the hospital server · 312 GB free">
           <span className="flex w-56 items-center gap-3"><Meter value={38} label="Storage used" /><span className="text-meta text-muted-foreground">38 %</span></span>
         </SettingRow>
-        <div className="flex flex-wrap gap-2 px-6 py-4">
-          {deptError && <ErrorState className="w-full py-6" onRetry={() => refetchDepts()} />}
-          {!departments && !deptError && <Skeleton className="h-7 w-full" />}
-          {departments?.length === 0 && <span className="text-meta text-faint-foreground">{t("settings.departmentsEmpty")}</span>}
-          {departments?.map((d) => <Chip key={d.id} tone="neutral">{d.name} · {d.beds} beds</Chip>)}
-        </div>
+      </SettingsCard>
+      <SettingsCard title={t("settings.departments")} description={t("settings.departmentsHint")}>
+        {deptError && <ErrorState className="w-full py-6" onRetry={() => refetchDepts()} />}
+        {!departments && !deptError && <Skeleton className="m-6 h-7" />}
+        {departments?.length === 0 && <span className="px-6 py-4 text-meta text-faint-foreground">{t("settings.departmentsEmpty")}</span>}
+        {departments?.map((d) => <DepartmentRow key={d.id} d={d} adminOnly={adminOnly} />)}
       </SettingsCard>
       <SettingsCard title="Demo data" description="Demo nodes (SAGA_DEMO=1) can be put back to the seeded data.">
         <SettingRow title="Reset demo data" hint="Truncates this node's database and runs the demo seeder again. Every change since is lost.">
@@ -181,6 +181,51 @@ export function NodeSettings() {
         <p className="flex items-start gap-2 text-body text-muted-foreground"><WarningOctagonIcon size={18} className="mt-0.5 shrink-0 text-alert" />In a real deployment this action does not exist: records are never deleted, only archived.</p>
       </Dialog>
     </>
+  );
+}
+
+function DepartmentRow({ d, adminOnly }: { d: Department; adminOnly?: string }) {
+  const t = useT();
+  const update = useUpdateDepartment();
+  const [closing, setClosing] = useState(false);
+  const [reopening, setReopening] = useState(false);
+  const [reason, setReason] = useState("");
+  const hint = d.closed ? t("settings.departmentClosed", { reason: d.closedReason, when: d.closedAt ? ago(d.closedAt) : "" }) : `${d.beds} beds · ${d.head}`;
+  return (
+    <SettingRow title={d.name} hint={hint}>
+      <span className="flex items-center gap-2">
+        {d.closed && <Chip tone="outline">{t("header.closed")}</Chip>}
+        <Why reason={adminOnly}>
+          {d.closed ? (
+            <Button isDisabled={!!adminOnly} onPress={() => setReopening(true)}>{t("settings.reopen")}</Button>
+          ) : (
+            <Button isDisabled={!!adminOnly} onPress={() => setClosing(true)}>{t("settings.close")}</Button>
+          )}
+        </Why>
+      </span>
+      <Dialog isOpen={closing} onOpenChange={setClosing} size="sm" title={t("settings.closeTitle", { dept: d.name })} description={t("settings.closeHint")} footer={(close) => (
+        <>
+          <Button variant="ghost" onPress={close}>Cancel</Button>
+          <Button
+            variant="primary"
+            isDisabled={!reason.trim() || update.isPending}
+            onPress={() => update.mutate({ id: d.id, patch: { closed: true, closedReason: reason.trim() } }, { onSuccess: () => { setClosing(false); setReason(""); } })}
+          >
+            {t("settings.close")}
+          </Button>
+        </>
+      )}>
+        <TextField label={t("settings.closeReason")} value={reason} onChange={setReason} maxLength={200} autoFocus />
+      </Dialog>
+      <Dialog isOpen={reopening} onOpenChange={setReopening} size="sm" title={t("settings.reopenTitle", { dept: d.name })} description={t("settings.reopenHint")} footer={(close) => (
+        <>
+          <Button variant="ghost" onPress={close}>Cancel</Button>
+          <Button variant="primary" isDisabled={update.isPending} onPress={() => update.mutate({ id: d.id, patch: { closed: false } }, { onSuccess: () => setReopening(false) })}>{t("settings.reopen")}</Button>
+        </>
+      )}>
+        <p className="text-body text-muted-foreground">{t("settings.departmentClosed", { reason: d.closedReason, when: d.closedAt ? ago(d.closedAt) : "" })}</p>
+      </Dialog>
+    </SettingRow>
   );
 }
 
