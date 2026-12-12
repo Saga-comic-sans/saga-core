@@ -316,11 +316,15 @@ an impostor.
 
 ## Open questions
 
-1. **Backup locations.** [architecture.md](architecture.md) lists backup
-   locations as PD metadata. They are not part of the member record above.
-3. **PD transport.** PD's `/healthz` is plain HTTP inside the dev network and
-   its port is published on the host. The design puts PD traffic under mTLS.
-4. **Applying NATS permissions.** Allowing a new member to consume the local
-   `OUT_` stream requires changing NATS users at runtime. How this is reloaded
-   automatically is open (also listed in
-   [nats-architecture.md](nats-architecture.md)).
+1. **Unauthenticated status port.** `GET /members` (and `/status`, `/backups`)
+   on PD's HTTP port `:7080` needs no certificate: anyone who reaches the port
+   reads the member list (addresses, profiles, certificate fingerprints,
+   leases). It changes nothing and holds no keys or patient data, but it maps
+   the network, and compose publishes it on the host (7081–7083). Callers:
+   `saga-restore` (placement), `pki.sh sign-node --seeds-from`, the recovery
+   and drill scripts, and the chaos tests; node backends and backup agents use
+   the mTLS `Watch` stream instead. Option: move `saga-restore` and `pki.sh` to
+   mTLS `PDService.Members` and keep only `/healthz` on plain HTTP, or bind the
+   port to localhost.
+2. **Stale learners.** Revoked or removed members stay in the Raft
+   configuration as learners; nothing removes them yet.
