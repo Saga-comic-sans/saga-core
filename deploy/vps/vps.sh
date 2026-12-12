@@ -19,6 +19,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 VPS=$ROOT/deploy/vps
 APP=/opt/saga
 PKI=$APP/deploy/vps/pki
+SAGA_IMAGES_SET=${SAGA_IMAGES:+1}
 SAGA_IMAGES=${SAGA_IMAGES:-saga}
 SAGA_TAG=${SAGA_TAG:-dev}
 HOSPITALS=${HOSPITALS:-"a b c"}
@@ -256,6 +257,7 @@ build() {
 ship() {
   local h=$1 s images=""
   num "$h" >/dev/null
+  running_images
   [[ "$h" != a ]] || die "hosp-a already has the images"
   for s in $SERVICES; do images+=" $SAGA_IMAGES/$s:$SAGA_TAG"; done
   # shellcheck disable=SC2086
@@ -315,12 +317,24 @@ dns() {
   done
 }
 
+running_images() {
+  local v
+  [[ -n "${SAGA_IMAGES_SET:-}" ]] && return
+  has_env a || return 0
+  v=$(in_h a sh -c "grep '^SAGA_IMAGES=' $APP/deploy/vps/hospital.env | cut -d= -f2-")
+  [[ -n "$v" ]] && SAGA_IMAGES=$v
+  v=$(in_h a sh -c "grep '^SAGA_TAG=' $APP/deploy/vps/hospital.env | cut -d= -f2-")
+  [[ -n "$v" ]] && SAGA_TAG=$v
+  return 0
+}
+
 write_env() {
   local h=$1 name=${2:?name} city=${3:?city} lat=${4:?lat} lng=${5:?lng} n bootstrap seeds pw
   need_ip
   n=$(num "$h")
   if [[ "$h" == a ]]; then bootstrap=true seeds=""; else bootstrap=false seeds="pd.node-a.saga:17001"; fi
   if has_env "$h"; then say "hosp-$h already has a hospital.env; keeping it"; return; fi
+  [[ "$h" == a ]] || running_images
   pw=$(openssl rand -hex 16)
   push_text "hosp-$h$APP/deploy/vps/hospital.env" 0600 \
     "NODE_ID=node-$h" "PROFILE_NAME=$name" "PROFILE_CITY=$city" "PROFILE_LAT=$lat" "PROFILE_LNG=$lng" \
