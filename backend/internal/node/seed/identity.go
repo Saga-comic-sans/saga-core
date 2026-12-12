@@ -10,6 +10,7 @@ import (
 
 	"github.com/hikiuzrx/saga/internal/database/sqlc"
 	"github.com/hikiuzrx/saga/internal/node/domain/identity"
+	"github.com/hikiuzrx/saga/internal/node/store"
 	"github.com/hikiuzrx/saga/pkg/uuid"
 )
 
@@ -80,7 +81,11 @@ func SeedIdentity(ctx context.Context, q *sqlc.Queries, env *Env) error {
 			continue
 		}
 		roles[m.role] = env.IDs.New()
-		if err := q.InsertRole(ctx, sqlc.InsertRoleParams{ID: roles[m.role], Name: m.role}); err != nil {
+		perms, err := store.PermissionsJSON(identity.DefaultPermissions(m.role))
+		if err != nil {
+			return err
+		}
+		if err := q.InsertRole(ctx, sqlc.InsertRoleParams{ID: roles[m.role], Name: m.role, Permissions: perms}); err != nil {
 			return err
 		}
 	}

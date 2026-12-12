@@ -37,6 +37,7 @@ function Landing() {
           </nav>
           <div className="flex items-center gap-2">
             {!signedIn && <Link to="/join" className="hidden h-9 items-center rounded-control px-3.5 text-body-strong hover:bg-subtle sm:flex">Join a node</Link>}
+            {!signedIn && <Link to="/register" className="hidden h-9 items-center rounded-control border border-border px-3.5 text-body-strong hover:bg-subtle sm:flex">Register your hospital</Link>}
             <Link to={primary.to} className={`${cta} h-9 px-3.5`}>{primary.label}<ArrowRightIcon size={14} weight="bold" /></Link>
           </div>
         </div>
@@ -49,6 +50,7 @@ function Landing() {
           <p className="max-w-xl text-[17px] leading-7 text-muted-foreground">SAGA runs a complete hospital system on each hospital's own node and connects them. Patients, records, beds and blood stay local, and move to the hospitals that need them.</p>
           <div className="flex flex-wrap items-center gap-3">
             <Link to={primary.to} className={`${cta} h-11 px-5`}>{primary.label}<ArrowRightIcon size={16} weight="bold" /></Link>
+            {!signedIn && <Link to="/register" className="flex h-11 items-center rounded-control border border-border px-5 text-body-strong shadow-field hover:bg-muted">Register your hospital</Link>}
             <a href="#how" className="flex h-11 items-center rounded-control border border-border px-5 text-body-strong shadow-field hover:bg-muted">How it works</a>
           </div>
         </div>

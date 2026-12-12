@@ -16,6 +16,8 @@ var public = map[string]bool{
 	"POST " + BasePath + "/auth/sign-in": true,
 	"POST " + BasePath + "/auth/join":    true,
 	"GET " + BasePath + "/healthz":       true,
+	"GET " + BasePath + "/setup":         true,
+	"POST " + BasePath + "/setup":        true,
 }
 
 func Auth(auth Authenticator) func(http.Handler) http.Handler {

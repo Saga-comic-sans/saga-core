@@ -195,7 +195,7 @@ func TestResourceLowStockAlertOverSSE(t *testing.T) {
 
 func TestResourceShared(t *testing.T) {
 	e := setup(t)
-	c := e.signedIn(t, nurse)
+	c := e.signedIn(t, "samira.ouali@chu-alger.dz") // head nurse: sharing with the network needs network scope
 	bed := e.text(t, "SELECT id::text FROM resources WHERE type='bed' AND NOT shared AND department_id='cardiology' ORDER BY code LIMIT 1")
 	peer := func() int { return e.count(t, "SELECT shared_resources FROM peers WHERE is_self") }
 	sharedBefore := e.count(t, "SELECT count(*) FROM resources WHERE shared")

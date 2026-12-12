@@ -42,10 +42,10 @@ type fallback struct{ unimplemented }
 
 var _ gen.StrictServerInterface = (*Server)(nil)
 
-func Handler(s *Server, auth Authenticator, logger *slog.Logger) http.Handler {
+func Handler(s *Server, auth Authenticator, access Access, logger *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc(BasePath+"/", func(w http.ResponseWriter, r *http.Request) { WriteError(w, r, domain.ErrNotFound) })
-	strict := gen.NewStrictHandlerWithOptions(s, []gen.StrictMiddlewareFunc{RequireSecondFactor(SecondFactorOperations)},
+	strict := gen.NewStrictHandlerWithOptions(s, []gen.StrictMiddlewareFunc{RequirePermission(access, domain.SystemClock{}), RequireSecondFactor(SecondFactorOperations)},
 		gen.StrictHTTPServerOptions{RequestErrorHandlerFunc: writeInvalid, ResponseErrorHandlerFunc: WriteError})
 	gen.HandlerWithOptions(strict, gen.StdHTTPServerOptions{BaseURL: BasePath, BaseRouter: mux, ErrorHandlerFunc: writeInvalid})
 

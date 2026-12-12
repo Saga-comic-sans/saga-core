@@ -93,8 +93,8 @@ UPDATE sessions SET revoked_at = $3 WHERE staff_id = $1 AND id <> $2 AND revoked
 UPDATE sessions SET revoked_at = $2 WHERE staff_id = $1 AND revoked_at IS NULL;
 
 -- name: InsertInvite :exec
-INSERT INTO invites (id, email, name, role_id, department_id, code_hash, invited_by, expires_at, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+INSERT INTO invites (id, email, name, role_id, department_id, code_hash, invited_by, expires_at, created_at, admin)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
 
 -- name: InviteCodeLive :one
 SELECT EXISTS (SELECT 1 FROM invites WHERE code_hash = $1 AND used_at IS NULL AND expires_at > sqlc.arg(now));
@@ -132,7 +132,39 @@ ON CONFLICT (staff_id) DO UPDATE SET
 INSERT INTO departments (id, name, head, beds, floor) VALUES ($1, $2, $3, $4, $5);
 
 -- name: InsertRole :exec
-INSERT INTO roles (id, name) VALUES ($1, $2);
+INSERT INTO roles (id, name, permissions) VALUES ($1, $2, $3);
+
+-- name: GetRole :one
+SELECT * FROM roles WHERE id = $1;
+
+-- name: UpdateRole :exec
+UPDATE roles SET name = $2, permissions = $3 WHERE id = $1;
+
+-- name: DeleteRole :execrows
+DELETE FROM roles WHERE id = $1;
+
+-- name: UpdateDepartment :exec
+UPDATE departments SET name = $2, head = $3, beds = $4, floor = $5 WHERE id = $1;
+
+-- name: DeleteDepartment :execrows
+DELETE FROM departments WHERE id = $1;
+
+-- name: LockSetup :exec
+SELECT pg_advisory_xact_lock(7340051); -- own key: the outbox relay holds 7340043 for its lifetime
+
+
+-- name: AnyStaff :one
+SELECT EXISTS (SELECT 1 FROM staff);
+
+-- name: SetupHospital :exec
+INSERT INTO node_settings (id, hospital_name, node_id, updated_at)
+SELECT true, sqlc.arg(name), p.node_id, sqlc.arg(at) FROM peers p WHERE p.is_self
+ON CONFLICT (id) DO UPDATE SET hospital_name = EXCLUDED.hospital_name, updated_at = EXCLUDED.updated_at;
+
+-- name: SetupSelfPeer :execrows
+UPDATE peers SET name = sqlc.arg(name), kind = sqlc.arg(kind), city = sqlc.arg(city), wilaya = sqlc.arg(wilaya),
+                 departments = sqlc.arg(departments), updated_at = sqlc.arg(at)
+WHERE is_self;
 
 -- name: TruncateIdentity :exec
 TRUNCATE preferences, invites, sessions, second_factors, credentials, staff, roles, departments CASCADE;

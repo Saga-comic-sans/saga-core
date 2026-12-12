@@ -31,14 +31,25 @@ func (h *Events) StreamEvents(ctx context.Context, _ gen.StreamEventsRequestObje
 	if err != nil {
 		return nil, err
 	}
-	return stream{ctx: ctx, events: h.stream, staffID: a.StaffID, heartbeat: h.heartbeat}, nil
+	return stream{ctx: ctx, events: h.stream, actor: a, heartbeat: h.heartbeat}, nil
 }
 
 type stream struct {
 	ctx       context.Context
 	events    domain.EventStream
-	staffID   uuid.UUID
+	actor     domain.Actor
 	heartbeat time.Duration
+}
+
+// objectOf is the permission object an event is about; notifications and sync events go to every member.
+var objectOf = map[string]string{domain.EventPatient: "patient", domain.EventResource: "resource", domain.EventRequest: "workflow"}
+
+// allowed: a member only hears about objects their role can read. Events carry an id only and fetching the object
+// checks its department again.
+// ponytail: any-scope read here, not per-department: that needs a department lookup per event and member.
+func allowed(a domain.Actor, name string) bool {
+	obj, ok := objectOf[name]
+	return !ok || a.Holds("read", obj)
 }
 
 type data struct {
@@ -46,7 +57,7 @@ type data struct {
 }
 
 func (s stream) VisitStreamEventsResponse(w http.ResponseWriter) error {
-	ch, cancel := s.events.Subscribe(s.staffID)
+	ch, cancel := s.events.Subscribe(s.actor.StaffID)
 	defer cancel()
 
 	rc := http.NewResponseController(w)
@@ -76,6 +87,9 @@ func (s stream) VisitStreamEventsResponse(w http.ResponseWriter) error {
 		case e, ok := <-ch:
 			if !ok {
 				return nil
+			}
+			if !allowed(s.actor, e.Name) {
+				continue
 			}
 			b, err := json.Marshal(data{ID: e.ID})
 			if err != nil {

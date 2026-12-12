@@ -204,7 +204,7 @@ func main() {
 	go deadlineLoop(ctx, logger, wfSvc)
 
 	mux := http.NewServeMux()
-	mux.Handle(api.BasePath+"/", api.Handler(server, idSvc, logger))
+	mux.Handle(api.BasePath+"/", api.Handler(server, idSvc, db, logger))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		hctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()

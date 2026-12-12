@@ -35,7 +35,11 @@ func (s *Service) currentUser(ctx context.Context, st Staff) (CurrentUser, error
 	} else if err != nil {
 		return CurrentUser{}, err
 	}
-	return CurrentUser{Staff: st, Locale: p.Locale}, nil
+	role, err := s.repo.RoleByID(ctx, nil, st.RoleID)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return CurrentUser{}, err
+	}
+	return CurrentUser{Staff: st, Locale: p.Locale, Permissions: role.Permissions}, nil
 }
 
 type MePatch struct {
@@ -189,12 +193,13 @@ func (s *Service) ListStaff(ctx context.Context) ([]Staff, error) {
 func pendingStaff(inv Invite) Staff {
 	return Staff{
 		ID: inv.ID, Name: inv.Name, Email: inv.Email, RoleID: inv.RoleID, Role: inv.Role,
-		DepartmentID: inv.DepartmentID, Shift: "off", Pending: true,
+		DepartmentID: inv.DepartmentID, Shift: "off", Admin: inv.Admin, Pending: true,
 	}
 }
 
 type InviteInput struct {
 	Name, Email, Role, DepartmentID string
+	Admin                           bool
 }
 
 func (s *Service) Invite(ctx context.Context, in InviteInput) (Staff, string, error) {
@@ -236,7 +241,7 @@ func (s *Service) Invite(ctx context.Context, in InviteInput) (Staff, string, er
 		}
 		by := a.StaffID
 		inv = Invite{
-			ID: s.ids.New(), Email: in.Email, Name: in.Name, RoleID: role.ID, Role: role.Name, DepartmentID: dept,
+			ID: s.ids.New(), Email: in.Email, Name: in.Name, RoleID: role.ID, Role: role.Name, DepartmentID: dept, Admin: in.Admin,
 			CodeHash: HashCode(code), InvitedBy: &by, ExpiresAt: now.Add(inviteTTL), CreatedAt: now,
 		}
 		if err := s.repo.InsertInvite(ctx, tx, inv); err != nil {

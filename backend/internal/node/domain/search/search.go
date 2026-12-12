@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -125,7 +126,8 @@ func pattern(q string) string {
 }
 
 func (s *Service) Search(ctx context.Context, q, dept string) ([]Hit, error) {
-	if _, err := domain.ActorFrom(ctx); err != nil {
+	a, err := domain.ActorFrom(ctx)
+	if err != nil {
 		return nil, err
 	}
 	q = strings.TrimSpace(q)
@@ -142,6 +144,8 @@ func (s *Service) Search(ctx context.Context, q, dept string) ([]Hit, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The route needs patient read in the asked department; a patient of another one shows only with hospital scope.
+	pts = slices.DeleteFunc(pts, func(p Patient) bool { return !a.Can("read", "patient", []string{p.Dept}, false) })
 	for _, p := range pts {
 		detail := "MRN " + p.MRN
 		if p.Ward != "" {

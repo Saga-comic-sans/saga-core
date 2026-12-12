@@ -181,6 +181,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether this node still needs its first administrator */
+        get: operations["getSetup"];
+        put?: never;
+        /** Register the hospital, its departments and the first administrator, then sign in (only while no staff exist) */
+        post: operations["setupNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/sign-in": {
         parameters: {
             query?: never;
@@ -345,11 +363,32 @@ export interface paths {
         /** Departments of this hospital */
         get: operations["listDepartments"];
         put?: never;
-        post?: never;
+        /** Add a department (admin only) */
+        post: operations["createDepartment"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/departments/{dept}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dept: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a department nobody and nothing uses yet (admin only) */
+        delete: operations["deleteDepartment"];
+        options?: never;
+        head?: never;
+        /** Rename or describe a department (admin only) */
+        patch: operations["updateDepartment"];
         trace?: never;
     };
     "/roles": {
@@ -362,11 +401,32 @@ export interface paths {
         /** Configurable staff roles */
         get: operations["listRoles"];
         put?: never;
-        post?: never;
+        /** Add a role with its permissions (admin only) */
+        post: operations["createRole"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/roles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a role nobody holds or is invited to (admin only) */
+        delete: operations["deleteRole"];
+        options?: never;
+        head?: never;
+        /** Rename a role or change its permissions (admin only) */
+        patch: operations["updateRole"];
         trace?: never;
     };
     "/staff": {
@@ -1500,6 +1560,64 @@ export interface components {
         Role: {
             id: string;
             name: string;
+            permissions: components["schemas"]["Permission"][];
+        };
+        /** @description One grant of a role (FR-ADM-006). */
+        Permission: {
+            /** @enum {string} */
+            action: "create" | "read" | "verify" | "release" | "correct" | "share";
+            /** @enum {string} */
+            objectType: "patient" | "record" | "lab_result" | "prescription" | "resource" | "workflow";
+            /** @enum {string} */
+            scope: "department" | "hospital" | "network";
+        };
+        RoleInput: {
+            name: string;
+            permissions: components["schemas"]["Permission"][];
+        };
+        RolePatch: {
+            name?: string;
+            permissions?: components["schemas"]["Permission"][];
+        };
+        DepartmentInput: {
+            /**
+             * @description Slug id, fixed once created.
+             * @example cardiology
+             */
+            id: string;
+            name: string;
+            head?: string;
+            beds?: number;
+            floor?: string;
+        };
+        DepartmentPatch: {
+            name?: string;
+            head?: string;
+            beds?: number;
+            floor?: string;
+        };
+        SetupStatus: {
+            /** @description True while the node has no staff; the web app then opens the onboarding. */
+            needed: boolean;
+        };
+        SetupRequest: {
+            hospital: {
+                /** @example CHU Alger */
+                name: string;
+                /** @enum {string} */
+                kind: "chu" | "eph" | "ehs" | "epsp" | "clinic" | "lab" | "pharmacy";
+                city: string;
+                wilaya: string;
+            };
+            admin: {
+                name: string;
+                title?: string;
+                email: string;
+                password: string;
+                /** @description One of the departments sent with this request. */
+                departmentId: string;
+            };
+            departments: components["schemas"]["DepartmentInput"][];
         };
         Staff: {
             /** Format: uuid */
@@ -1521,6 +1639,8 @@ export interface components {
             title: string;
             /** @enum {string} */
             locale: "en" | "fr" | "ar";
+            /** @description The grants of the member's role; the server enforces them, the UI hides what they do not allow. */
+            permissions: components["schemas"]["Permission"][];
         };
         SignInRequest: {
             /** Format: email */
@@ -1577,6 +1697,8 @@ export interface components {
             email: string;
             role: string;
             departmentId: string;
+            /** @description The new member can administer this node (staff, departments, roles, settings). */
+            admin?: boolean;
         };
         InviteResult: {
             staff: components["schemas"]["Staff"];
@@ -2609,6 +2731,54 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupStatus"];
+                };
+            };
+        };
+    };
+    setupNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Set-Cookie": components["headers"]["SessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentUser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Validation"];
+        };
+    };
     signIn: {
         parameters: {
             query?: never;
@@ -2880,6 +3050,90 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
         };
     };
+    createDepartment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Department"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Validation"];
+        };
+    };
+    deleteDepartment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dept: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateDepartment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dept: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Department"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Validation"];
+        };
+    };
     listRoles: {
         parameters: {
             query?: never;
@@ -2899,6 +3153,91 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+        };
+    };
+    createRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Role"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Validation"];
+        };
+    };
+    deleteRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RolePatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Role"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Validation"];
         };
     };
     listStaff: {

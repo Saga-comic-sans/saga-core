@@ -77,6 +77,46 @@ type Actor struct {
 	Admin        bool
 	SessionID    uuid.UUID
 	SecondFactor bool
+	DepartmentID string
+	Grants       []Grant
+}
+
+// Grant is one permission of a role (FR-ADM-006): an action on an object type within a scope.
+// Scopes widen: department (the actor's own) < hospital (any department of this node) < network (also other hospitals).
+type Grant struct {
+	Action, ObjectType, Scope string
+}
+
+var scopeRank = map[string]int{"department": 1, "hospital": 2, "network": 3}
+
+// Holds reports whether any grant of the actor allows action on objectType, whatever its scope.
+func (a Actor) Holds(action, objectType string) bool {
+	for _, g := range a.Grants {
+		if g.Action == action && g.ObjectType == objectType {
+			return true
+		}
+	}
+	return false
+}
+
+// Can reports whether the actor may do action on objectType in every department of depts; network asks for an
+// action that reaches other hospitals. Empty depts means the target has no department (a list, a workflow).
+func (a Actor) Can(action, objectType string, depts []string, network bool) bool {
+	need := 1
+	for _, d := range depts {
+		if d != a.DepartmentID {
+			need = 2
+		}
+	}
+	if network {
+		need = 3
+	}
+	for _, g := range a.Grants {
+		if g.Action == action && g.ObjectType == objectType && scopeRank[g.Scope] >= need {
+			return true
+		}
+	}
+	return false
 }
 
 type actorKey struct{}

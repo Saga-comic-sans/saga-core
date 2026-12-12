@@ -31,6 +31,7 @@ import { DANGER, REQUEST_STATUS, RESOURCE_KIND_ICON, targetsLabel } from "@/lib/
 import { ago, countdown } from "@/lib/format";
 import { cx } from "@/lib/cx";
 import type { NetworkRequest, Workflow } from "@/features/workflows";
+import { useCan } from "@/shared/lib/use-can";
 
 export const Route = createFileRoute("/_app/workflows/")({
   validateSearch: (s: Record<string, unknown>): { run?: string; tab?: string; to?: string } => ({
@@ -60,6 +61,7 @@ function WorkflowsPage() {
   const shown = useMemo(() => wfs.filter((w) => w.status === status && (danger === "all" || w.danger === danger) && (!q || w.title.toLowerCase().includes(q.toLowerCase()) || w.code.toLowerCase().includes(q.toLowerCase()))), [wfs, status, danger, q]);
   const running = search.run ? wfs.find((w) => w.id === search.run) : undefined;
 
+  const can = useCan();
   const newWorkflow = () => create.mutate(undefined, { onSuccess: (w) => navigate({ to: "/workflows/$id", params: { id: w.id } }) });
 
   return (
@@ -79,8 +81,8 @@ function WorkflowsPage() {
             ]}
           />
           <div className="flex items-center gap-2 pb-2">
-            <Button icon={StackIcon} onPress={newWorkflow}>From template</Button>
-            <Button variant="primary" icon={PlusIcon} onPress={newWorkflow} isDisabled={create.isPending}>New workflow</Button>
+            {can("create", "workflow") && <Button icon={StackIcon} onPress={newWorkflow}>From template</Button>}
+            {can("create", "workflow") && <Button variant="primary" icon={PlusIcon} onPress={newWorkflow} isDisabled={create.isPending}>New workflow</Button>}
           </div>
         </div>
 
@@ -120,6 +122,7 @@ function WorkflowsPage() {
 }
 
 function WorkflowRow({ w, last, onRun }: { w: Workflow; last: boolean; onRun: () => void }) {
+  const can = useCan();
   const setStatus = useSetWorkflowStatus();
   const d = DANGER[w.danger];
   const RI = RESOURCE_KIND_ICON[w.resourceType];
@@ -140,7 +143,7 @@ function WorkflowRow({ w, last, onRun }: { w: Workflow; last: boolean; onRun: ()
       {w.own && w.status === "active" && <Button size="sm" variant="ghost" icon={ArchiveIcon} isDisabled={setStatus.isPending} onPress={() => setStatus.mutate({ id: w.id, status: "archived" })}>Archive</Button>}
       {w.own && w.status === "archived" && <Button size="sm" variant="ghost" icon={ArrowCounterClockwiseIcon} isDisabled={setStatus.isPending} onPress={() => setStatus.mutate({ id: w.id, status: "active" })}>Restore</Button>}
       {w.status === "active" ? (
-        <Button size="sm" icon={PlayIcon} onPress={onRun}>Execute</Button>
+        can("create", "workflow", undefined, true) && <Button size="sm" icon={PlayIcon} onPress={onRun}>Execute</Button>
       ) : (
         <Link to="/workflows/$id" params={{ id: w.id }}><Button size="sm" variant="ghost" icon={PencilSimpleIcon}>{w.status === "draft" ? "Edit draft" : "Open"}</Button></Link>
       )}
