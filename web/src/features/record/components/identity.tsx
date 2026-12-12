@@ -20,11 +20,13 @@ import { usePatient, usePeerHospitals } from "../api/queries";
 import { useRevokeShare, useShareRecord, useSignRecord } from "../api/mutations";
 import { SHARE_DEFAULT_DAYS, SHARE_MAX_DAYS, dateInDays, expiryOf } from "../lib/share";
 import type { Patient, RecordPresence } from "../types";
+import { useCan } from "@/shared/lib/use-can";
 
 export function Identity({ patient, present, isSharing, onSharingChange }: { patient: Patient; present: RecordPresence[]; isSharing: boolean; onSharingChange: (open: boolean) => void }) {
   const t = useT();
   const navigate = useNavigate();
   const sign = useSignRecord(patient.id);
+  const can = useCan();
   const { refetch } = usePatient(patient.id);
   const live = patient.versions.find((v) => v.label.includes("live"));
   const handleSign = () =>
@@ -69,7 +71,7 @@ export function Identity({ patient, present, isSharing, onSharingChange }: { pat
           <IconButton variant="outline" icon={ChatCircleDotsIcon} aria-label="Ask the assistant" onPress={() => navigate({ to: "/assistant", search: { patient: patient.id } })} />
         </Tooltip>
         <Button icon={DownloadSimpleIcon} onPress={() => window.print()}>Export PDF</Button>
-        <Button icon={ShareNetworkIcon} onPress={() => onSharingChange(true)}>Share with hospital</Button>
+        {can("share", "record", patient.departmentId, true) && <Button icon={ShareNetworkIcon} onPress={() => onSharingChange(true)}>Share with hospital</Button>}
         <DisabledReason reason={patient.recordSigned ? t("record.alreadySigned", { version: live?.label.replace(" · live", "") ?? "" }) : undefined}>
           <Button variant="primary" icon={CheckIcon} isDisabled={patient.recordSigned || sign.isPending} onPress={handleSign}>
             {patient.recordSigned ? t("record.signed") : sign.isPending ? t("record.signing") : "Sign entry"}

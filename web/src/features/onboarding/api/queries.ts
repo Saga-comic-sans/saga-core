@@ -16,3 +16,6 @@ export const useProvisionStatus = (id: string | null) =>
     enabled: !!id,
     refetchInterval: (q) => (q.state.data?.status === "provisioning" || !q.state.data ? 1500 : false),
   });
+
+export const useProvisionedNodes = (enabled: boolean) =>
+  useQuery({ queryKey: [...onboardingKeys.all, "provisioned"], queryFn: onboardingService.provisionedNodes, enabled, retry: false });

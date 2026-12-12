@@ -6,7 +6,7 @@ export interface ProvisionJob {
   id: string;
   hospital: string;
   city: string;
-  status: "provisioning" | "ready" | "failed";
+  status: "provisioning" | "ready" | "failed" | "removed";
   step: "queued" | "certificates" | "starting" | "ready";
   error?: string;
   webUrl: string;
@@ -15,6 +15,8 @@ export interface ProvisionJob {
 export const onboardingService = {
   provision: (hospital: string, city: string) => provisioner<ProvisionJob>("/nodes", { method: "POST", body: JSON.stringify({ hospital, city }) }),
   provisionStatus: (id: string) => provisioner<ProvisionJob>(`/nodes/${encodeURIComponent(id)}`),
+  provisionedNodes: () => provisioner<ProvisionJob[]>("/nodes"),
+  removeNode: (id: string) => provisioner<ProvisionJob>(`/nodes/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
   status: async () => (await client.GET("/setup")).data!,
   setup: async (body: SetupInput) => (await client.POST("/setup", { body })).data!,

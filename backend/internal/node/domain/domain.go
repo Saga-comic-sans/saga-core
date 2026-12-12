@@ -89,6 +89,16 @@ type Grant struct {
 
 var scopeRank = map[string]int{"department": 1, "hospital": 2, "network": 3}
 
+// Holds reports whether any grant of the actor allows action on objectType, whatever its scope.
+func (a Actor) Holds(action, objectType string) bool {
+	for _, g := range a.Grants {
+		if g.Action == action && g.ObjectType == objectType {
+			return true
+		}
+	}
+	return false
+}
+
 // Can reports whether the actor may do action on objectType in every department of depts; network asks for an
 // action that reaches other hospitals. Empty depts means the target has no department (a list, a workflow).
 func (a Actor) Can(action, objectType string, depts []string, network bool) bool {

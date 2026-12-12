@@ -3227,9 +3227,15 @@ components:
             - en
             - fr
             - ar
+          permissions:
+            type: array
+            description: The grants of the member's role; the server enforces them, the UI hides what they do not allow.
+            items:
+              $ref: '#/components/schemas/Permission'
         required:
         - title
         - locale
+        - permissions
     SignInRequest:
       type: object
       properties:

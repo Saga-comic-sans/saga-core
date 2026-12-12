@@ -21,4 +21,15 @@ func TestRulesNameRealOperations(t *testing.T) {
 			t.Errorf("Rules names %q, which is not an operation of the spec", op)
 		}
 	}
+	for op := range Open {
+		if !ops[op] {
+			t.Errorf("Open names %q, which is not an operation of the spec", op)
+		}
+	}
+	// TestEveryOperationIsChecked: a new operation is refused until someone puts it in Rules or Open.
+	for op := range ops {
+		if _, ruled := Rules[op]; ruled == Open[op] {
+			t.Errorf("%q must be in exactly one of Rules and Open", op)
+		}
+	}
 }

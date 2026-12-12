@@ -52,3 +52,11 @@ export function useInvite() {
 export function useProvision() {
   return useMutation({ mutationFn: ({ hospital, city }: { hospital: string; city: string }) => onboardingService.provision(hospital, city) });
 }
+
+export function useRemoveNode() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => onboardingService.removeNode(id),
+    onSettled: () => qc.invalidateQueries({ queryKey: [...onboardingKeys.all, "provisioned"] }),
+  });
+}

@@ -35,7 +35,11 @@ func (s *Service) currentUser(ctx context.Context, st Staff) (CurrentUser, error
 	} else if err != nil {
 		return CurrentUser{}, err
 	}
-	return CurrentUser{Staff: st, Locale: p.Locale}, nil
+	role, err := s.repo.RoleByID(ctx, nil, st.RoleID)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return CurrentUser{}, err
+	}
+	return CurrentUser{Staff: st, Locale: p.Locale, Permissions: role.Permissions}, nil
 }
 
 type MePatch struct {

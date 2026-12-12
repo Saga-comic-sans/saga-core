@@ -1393,8 +1393,11 @@ type CurrentUser struct {
 	Name          string            `json:"name"`
 
 	// Pending True until the invite is accepted.
-	Pending *bool  `json:"pending,omitempty"`
-	Phone   string `json:"phone"`
+	Pending *bool `json:"pending,omitempty"`
+
+	// Permissions The grants of the member's role; the server enforces them, the UI hides what they do not allow.
+	Permissions []Permission `json:"permissions"`
+	Phone       string       `json:"phone"`
 
 	// Role Role name from GET /roles.
 	Role  string           `json:"role"`

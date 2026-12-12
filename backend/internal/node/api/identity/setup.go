@@ -117,13 +117,17 @@ func fromPermissions(ps []gen.Permission) []identity.Permission {
 }
 
 func toRole(r identity.Role) gen.Role {
-	perms := make([]gen.Permission, len(r.Permissions))
-	for i, p := range r.Permissions {
-		perms[i] = gen.Permission{
+	return gen.Role{Id: r.ID.String(), Name: r.Name, Permissions: toPermissions(r.Permissions)}
+}
+
+func toPermissions(ps []identity.Permission) []gen.Permission {
+	out := make([]gen.Permission, len(ps))
+	for i, p := range ps {
+		out[i] = gen.Permission{
 			Action: gen.PermissionAction(p.Action), ObjectType: gen.PermissionObjectType(p.ObjectType), Scope: gen.PermissionScope(p.Scope),
 		}
 	}
-	return gen.Role{Id: r.ID.String(), Name: r.Name, Permissions: perms}
+	return out
 }
 
 func deref(s *string) string {

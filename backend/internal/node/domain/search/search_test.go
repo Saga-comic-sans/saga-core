@@ -76,7 +76,7 @@ func (seqIDs) New() uuid.UUID { return uuid.New() }
 
 func setup() (*search.Service, *fake, context.Context) {
 	f := &fake{}
-	ctx := domain.WithActor(context.Background(), domain.Actor{StaffID: uuid.New(), Name: "Nurse"})
+	ctx := domain.WithActor(context.Background(), domain.Actor{StaffID: uuid.New(), Name: "Nurse", Grants: []domain.Grant{{Action: "read", ObjectType: "patient", Scope: "hospital"}}})
 	return search.NewService(f, f, f, fixedClock{}, seqIDs{}), f, ctx
 }
 
@@ -154,5 +154,25 @@ func TestRequestAccess(t *testing.T) {
 	}
 	if len(f.requests) != 2 || len(f.outbox) != 2 || len(f.audits) != 2 || f.outbox[0].Type != "access.requested" {
 		t.Fatalf("requests %d, outbox %d, audits %d", len(f.requests), len(f.outbox), len(f.audits))
+	}
+}
+
+func TestDepartmentScopeHidesOtherDepartments(t *testing.T) {
+	s, f, _ := setup()
+	ctx := domain.WithActor(context.Background(), domain.Actor{StaffID: uuid.New(), DepartmentID: "icu",
+		Grants: []domain.Grant{{Action: "read", ObjectType: "patient", Scope: "department"}}})
+	f.patients = []search.Patient{{ID: uuid.New(), First: "Amina", Last: "A", MRN: "1", Dept: "icu"}, {ID: uuid.New(), First: "Amina", Last: "B", MRN: "2", Dept: "cardiology"}}
+	hits, err := s.Search(ctx, "amina", "icu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var titles []string
+	for _, h := range hits {
+		if h.Kind == "patient" {
+			titles = append(titles, h.Title)
+		}
+	}
+	if len(titles) != 1 || titles[0] != "Amina A" {
+		t.Fatalf("patient hits = %v", titles)
 	}
 }

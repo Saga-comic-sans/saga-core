@@ -18,6 +18,7 @@ import { useNodeIdentity } from "@/features/health";
 import { HospitalDrawer, useWorkflows } from "@/features/workflows";
 import { useMe } from "@/features/auth";
 import { AddHospitalNode } from "@/features/onboarding";
+import { useCan, WHOLE_HOSPITAL } from "@/shared/lib/use-can";
 import type { Hospital } from "@/mocks/types";
 
 export const Route = createFileRoute("/_app/network")({
@@ -43,7 +44,8 @@ function NetworkPage() {
   const { data: wfs = [] } = useWorkflows();
   const sendable = wfs.find((w) => w.status === "active" && w.scope !== "internal");
   const { data: hospitals, isLoading, isError, refetch } = useHospitals();
-  const { data: outbreakNodes } = useOutbreakNodes();
+  const can = useCan();
+  const { data: outbreakNodes } = useOutbreakNodes(can("read", "patient", WHOLE_HOSPITAL));
   const alertLabel = t("surveillance.map.alert");
   const [selected, setSelected] = useState(h ?? "oran");
   const [q, setQ] = useState("");

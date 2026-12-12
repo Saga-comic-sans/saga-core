@@ -1639,6 +1639,8 @@ export interface components {
             title: string;
             /** @enum {string} */
             locale: "en" | "fr" | "ar";
+            /** @description The grants of the member's role; the server enforces them, the UI hides what they do not allow. */
+            permissions: components["schemas"]["Permission"][];
         };
         SignInRequest: {
             /** Format: email */

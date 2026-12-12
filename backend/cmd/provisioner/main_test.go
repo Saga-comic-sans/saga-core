@@ -36,3 +36,22 @@ func TestCORSGuard(t *testing.T) {
 		})
 	}
 }
+
+func TestStateSurvivesRestart(t *testing.T) {
+	state := t.TempDir() + "/jobs.json"
+	a := &provisioner{state: state, jobs: map[string]*job{}}
+	ready, starting := &job{ID: "node-e", Status: "ready", Slot: 5}, &job{ID: "node-f", Status: "provisioning", Slot: 6}
+	a.jobs["node-e"], a.jobs["node-f"] = ready, starting
+	a.set(ready, func(*job) {})
+
+	b := &provisioner{state: state, jobs: map[string]*job{}}
+	if err := b.load(); err != nil {
+		t.Fatal(err)
+	}
+	if j := b.jobs["node-e"]; j == nil || j.Status != "ready" || j.Slot != 5 {
+		t.Fatalf("node-e = %+v", j)
+	}
+	if j := b.jobs["node-f"]; j == nil || j.Status != "failed" || j.Error == "" {
+		t.Fatalf("node-f = %+v, want failed after a restart", j)
+	}
+}

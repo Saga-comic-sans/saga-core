@@ -43,7 +43,8 @@ func (s Staff) LastActiveMin(now time.Time) int {
 
 type CurrentUser struct {
 	Staff
-	Locale string
+	Locale      string
+	Permissions []Permission
 }
 
 type Preferences struct {

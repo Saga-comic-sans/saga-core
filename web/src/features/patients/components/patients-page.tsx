@@ -19,12 +19,14 @@ import { PatientsTable } from "./patients-table";
 import { ColumnsMenu } from "./columns-menu";
 import { NewPatientDialog } from "./new-patient-dialog";
 import { ImportDialog } from "./import-dialog";
+import { useCan } from "@/shared/lib/use-can";
 
 const route = getRouteApi("/_app/patients/");
 
 export function PatientsPage() {
   const t = useT();
   const { dept } = useDepartment();
+  const can = useCan();
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const { tab = "all", q = "", ward, attending, page = 1, sort, dir = "asc" } = search;
@@ -60,9 +62,9 @@ export function PatientsPage() {
             <span>{t("patients.list.savedHere")}</span>
           </div>
           <div className="flex items-center gap-2">
-            <Button icon={FileArrowUpIcon} onPress={() => setImporting(true)}>Import</Button>
+            {can("create", "patient", dept) && <Button icon={FileArrowUpIcon} onPress={() => setImporting(true)}>Import</Button>}
             <Button icon={ExportIcon} onPress={() => exportCsv.mutate(query)} isDisabled={!data || exportCsv.isPending}>{exportCsv.isPending ? t("patients.list.exporting") : "Export"}</Button>
-            <Button variant="primary" icon={PlusIcon} onPress={() => navigate({ search: (prev) => ({ ...prev, new: 1 }) })}>New patient</Button>
+            {can("create", "patient", dept) && <Button variant="primary" icon={PlusIcon} onPress={() => navigate({ search: (prev) => ({ ...prev, new: 1 }) })}>New patient</Button>}
           </div>
         </div>
 

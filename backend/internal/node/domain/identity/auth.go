@@ -190,6 +190,10 @@ func (s *Service) Join(ctx context.Context, in JoinInput, c Client) (CurrentUser
 		if err != nil {
 			return err
 		}
+		// The invite fixes the department when it names one: a department-scope role must not pick its own.
+		if inv.DepartmentID != "" {
+			in.DepartmentID = inv.DepartmentID
+		}
 		if ok, err := s.repo.DepartmentExists(ctx, tx, in.DepartmentID); err != nil {
 			return err
 		} else if !ok {

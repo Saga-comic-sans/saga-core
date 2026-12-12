@@ -219,7 +219,7 @@ func (h *Identity) currentUser(cu identity.CurrentUser) gen.CurrentUser {
 	return gen.CurrentUser{
 		Id: s.Id, Name: s.Name, Role: s.Role, DepartmentId: s.DepartmentId, Email: s.Email, Phone: s.Phone,
 		Shift: gen.CurrentUserShift(s.Shift), Admin: s.Admin, LastActiveMin: s.LastActiveMin, Pending: s.Pending,
-		Title: cu.Title, Locale: gen.CurrentUserLocale(cu.Locale),
+		Title: cu.Title, Locale: gen.CurrentUserLocale(cu.Locale), Permissions: toPermissions(cu.Permissions),
 	}
 }
 

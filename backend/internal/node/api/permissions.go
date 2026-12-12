@@ -28,6 +28,7 @@ const (
 	resource = "resource"
 	file     = "file"
 	loan     = "loan"
+	hospital = "hospital" // reads the whole hospital: needs hospital scope
 )
 
 type rule struct {
@@ -35,8 +36,28 @@ type rule struct {
 	network                bool // reaches other hospitals: needs network scope
 }
 
-// Rules is the permission every operation needs (FR-ADM-006). Operations missing here need only a session
-// (profile, notifications, settings, hospitals) or the admin flag (staff, departments, roles, settings writes).
+// Open lists the operations with no role permission: public (sign-in, join, setup, health), the member's own data
+// (profile, sessions, notifications, assistant threads, the event stream of ids), the network directory, or checked
+// by the admin flag in the domain (staff, departments, roles, settings, audit, demo). Every other operation must be
+// in Rules: one in neither is refused (TestEveryOperationIsChecked).
+var Open = setOf(
+	"GetHealth", "GetSetup", "SetupNode", "SignIn", "SignOut", "JoinNode", "VerifySecondFactor", "GetDemoSecondFactorCode",
+	"GetMe", "UpdateMe", "ChangePassword", "EnrolSecurityKey", "ListSessions", "RevokeSession",
+	"ListNotifications", "MarkNotificationsRead", "StreamEvents", "ListThreads", "GetThread", "RenameThread", "DeleteThread",
+	"GetHospital", "ListHospitals", "PingPeer", "GetSettings", "ListDepartments", "ListRoles", "ListStaff",
+	"UpdateSettings", "CreateDepartment", "UpdateDepartment", "DeleteDepartment", "CreateRole", "UpdateRole", "DeleteRole",
+	"InviteStaff", "UpdateStaff", "RemoveStaff", "ListAudit", "VerifyAudit", "ResetDemoData",
+)
+
+func setOf(xs ...string) map[string]bool {
+	m := make(map[string]bool, len(xs))
+	for _, x := range xs {
+		m[x] = true
+	}
+	return m
+}
+
+// Rules is the permission every other operation needs (FR-ADM-006).
 var Rules = map[string]rule{
 	"ListPatients":            {"read", "patient", deptPath, false},
 	"CreatePatient":           {"create", "patient", body, false},
@@ -51,11 +72,11 @@ var Rules = map[string]rule{
 	"GetAnalytics":            {"read", "patient", deptPath, false},
 	"ExportAnalytics":         {"read", "patient", deptPath, false},
 	"Search":                  {"read", "patient", none, false},
-	"AskAssistant":            {"read", "patient", none, false},
-	"ListSurveillanceAlerts":  {"read", "patient", none, false},
-	"UpdateSurveillanceAlert": {"correct", "patient", none, false},
-	"ListSurveillanceSignals": {"read", "patient", none, false},
-	"ScanSurveillance":        {"read", "patient", none, false},
+	"AskAssistant":            {"read", "patient", hospital, false}, // its tools read any patient of the node
+	"ListSurveillanceAlerts":  {"read", "patient", hospital, false},
+	"UpdateSurveillanceAlert": {"correct", "patient", hospital, false},
+	"ListSurveillanceSignals": {"read", "patient", hospital, false},
+	"ScanSurveillance":        {"read", "patient", hospital, false},
 
 	"SaveRecord":           {"create", "record", patient, false},
 	"SignRecord":           {"verify", "record", patient, false},
@@ -97,7 +118,12 @@ func RequirePermission(access Access, clock domain.Clock) gen.StrictMiddlewareFu
 	return func(f gen.StrictHandlerFunc, operationID string) gen.StrictHandlerFunc {
 		r, ok := Rules[operationID]
 		if !ok {
-			return f
+			if Open[operationID] {
+				return f
+			}
+			return func(context.Context, http.ResponseWriter, *http.Request, any) (any, error) {
+				return nil, domain.ErrForbidden // fail closed: an operation nobody classified
+			}
 		}
 		return func(ctx context.Context, w http.ResponseWriter, req *http.Request, in any) (any, error) {
 			depts, err := targetDepartments(ctx, access, r.target, in)
@@ -113,6 +139,9 @@ func RequirePermission(access Access, clock domain.Clock) gen.StrictMiddlewareFu
 }
 
 func targetDepartments(ctx context.Context, access Access, target string, in any) ([]string, error) {
+	if target == hospital {
+		return []string{""}, nil // no department is the actor's: needs hospital scope
+	}
 	depts, err := rawDepartments(ctx, access, target, in)
 	if err != nil || target == patient || target == resource || target == file || target == loan {
 		return depts, err
