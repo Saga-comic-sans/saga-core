@@ -347,6 +347,53 @@ func TestAdmit(t *testing.T) {
 	}
 }
 
+func TestClosedDepartmentTakesNoPatients(t *testing.T) {
+	t.Parallel()
+	f := newFixture()
+	f.repo.depts["icu"] = patients.Department{ID: "icu", Name: "Intensive care", Closed: true}
+	p := newPatient()
+	p.DepartmentID = "icu"
+	if _, err := f.svc.Admit(as(f.nurse), p); fields(err)["departmentId"] == "" {
+		t.Fatalf("admit to a closed department = %v, want a departmentId field error", err)
+	}
+	if _, err := f.svc.Import(as(f.nurse), []patients.NewPatient{newPatient(), p}); fields(err)["rows.1.departmentId"] == "" {
+		t.Fatalf("import into a closed department = %v, want rows.1.departmentId", err)
+	}
+	if _, err := f.svc.Admit(as(f.nurse), newPatient()); err != nil {
+		t.Fatalf("an open department still admits: %v", err)
+	}
+}
+
+func TestMovePatient(t *testing.T) {
+	t.Parallel()
+	f := newFixture()
+	f.repo.depts["icu"] = patients.Department{ID: "icu", Name: "Intensive care"}
+	f.repo.depts["surgery"] = patients.Department{ID: "surgery", Name: "Surgery", Closed: true}
+	r, err := f.svc.Admit(as(f.nurse), newPatient())
+	if err != nil {
+		t.Fatal(err)
+	}
+	str := func(s string) *string { return &s }
+	cases := []struct {
+		name  string
+		patch patients.PatientPatch
+		field string
+	}{
+		{"unknown department", patients.PatientPatch{DepartmentID: str("mars"), Ward: str("A")}, "departmentId"},
+		{"closed department", patients.PatientPatch{DepartmentID: str("surgery"), Ward: str("A")}, "departmentId"},
+		{"no ward", patients.PatientPatch{DepartmentID: str("icu")}, "ward"},
+	}
+	for _, c := range cases {
+		if _, err := f.svc.Update(as(f.nurse), r.ID, nil, c.patch); fields(err)[c.field] == "" {
+			t.Errorf("%s: %v, want a validation error on %s", c.name, err, c.field)
+		}
+	}
+	moved, err := f.svc.Update(as(f.nurse), r.ID, nil, patients.PatientPatch{DepartmentID: str("icu"), Ward: str("ICU · bay 2")})
+	if err != nil || moved.DepartmentID != "icu" || moved.Ward != "ICU · bay 2" || moved.Bed != nil {
+		t.Fatalf("move = dept %q ward %q bed %v, %v", moved.DepartmentID, moved.Ward, moved.Bed, err)
+	}
+}
+
 func TestRequiredCustomColumn(t *testing.T) {
 	t.Parallel()
 	f := newFixture()

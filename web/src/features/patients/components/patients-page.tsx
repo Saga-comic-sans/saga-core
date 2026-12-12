@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { getRouteApi } from "@tanstack/react-router";
-import { CloudCheckIcon, ExportIcon, FileArrowUpIcon, FunnelIcon, PlusIcon } from "@phosphor-icons/react";
+import { CloudCheckIcon, ExportIcon, FileArrowUpIcon, FunnelIcon, PlusIcon, ProhibitIcon } from "@phosphor-icons/react";
 import { PageHeader, PageTitle } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -10,6 +10,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/feedback";
 import { useDepartment } from "@/stores/ui";
 import { deptName } from "@/lib/departments";
+import { useDepartmentNames } from "@/shared/stores/departments-store";
 import { useT } from "@/i18n";
 import { useColumns, usePatients, useStaff } from "../api/queries";
 import { useExportPatients } from "../api/mutations";
@@ -26,7 +27,9 @@ const route = getRouteApi("/_app/patients/");
 export function PatientsPage() {
   const t = useT();
   const { dept } = useDepartment();
+  const closedReason = useDepartmentNames((s) => s.closed[dept]);
   const can = useCan();
+  const closedWhy = closedReason === undefined ? undefined : t("patients.list.closedHint");
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const { tab = "all", q = "", ward, attending, page = 1, sort, dir = "asc" } = search;
@@ -54,6 +57,15 @@ export function PatientsPage() {
     <>
       <PageHeader title={<PageTitle k="nav.patients" />} />
       <div className="flex flex-col gap-4">
+        {closedReason !== undefined && (
+          <div role="status" className="flex items-start gap-2 rounded-card bg-subtle px-4 py-3 text-body">
+            <ProhibitIcon size={18} className="mt-0.5 shrink-0" />
+            <span>
+              <span className="text-body-strong">{t("patients.list.closed", { dept: deptName(dept) })}</span> {closedReason}{" "}
+              <span className="text-muted-foreground">{t("patients.list.closedHint")}</span>
+            </span>
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2 text-body text-muted-foreground">
             {data ? <span>{t("patients.list.inDept", { n: data.counts.all ?? data.total, dept: deptName(dept) })}</span> : <Skeleton className="h-4 w-40" />}
@@ -62,9 +74,9 @@ export function PatientsPage() {
             <span>{t("patients.list.savedHere")}</span>
           </div>
           <div className="flex items-center gap-2">
-            {can("create", "patient", dept) && <Button icon={FileArrowUpIcon} onPress={() => setImporting(true)}>Import</Button>}
+            {can("create", "patient", dept) && <span title={closedWhy}><Button icon={FileArrowUpIcon} isDisabled={!!closedWhy} onPress={() => setImporting(true)}>Import</Button></span>}
             <Button icon={ExportIcon} onPress={() => exportCsv.mutate(query)} isDisabled={!data || exportCsv.isPending}>{exportCsv.isPending ? t("patients.list.exporting") : "Export"}</Button>
-            {can("create", "patient", dept) && <Button variant="primary" icon={PlusIcon} onPress={() => navigate({ search: (prev) => ({ ...prev, new: 1 }) })}>New patient</Button>}
+            {can("create", "patient", dept) && <span title={closedWhy}><Button variant="primary" icon={PlusIcon} isDisabled={!!closedWhy} onPress={() => navigate({ search: (prev) => ({ ...prev, new: 1 }) })}>New patient</Button></span>}
           </div>
         </div>
 

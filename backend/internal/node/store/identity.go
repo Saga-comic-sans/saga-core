@@ -23,7 +23,7 @@ func (s *Store) ListDepartments(ctx context.Context, tx domain.Tx) ([]identity.D
 	rows, err := s.Q(tx).ListDepartments(ctx)
 	out := make([]identity.Department, len(rows))
 	for i, d := range rows {
-		out[i] = identity.Department{ID: d.ID, Name: d.Name, Head: d.Head, Floor: d.Floor, Beds: int(d.Beds)}
+		out[i] = toDepartment(d)
 	}
 	return out, mapErr(err)
 }
@@ -115,20 +115,38 @@ func (s *Store) DeleteRole(ctx context.Context, tx domain.Tx, id uuid.UUID) (boo
 
 func (s *Store) DepartmentByID(ctx context.Context, tx domain.Tx, id string) (identity.Department, error) {
 	d, err := s.Q(tx).GetDepartment(ctx, id)
-	return identity.Department{ID: d.ID, Name: d.Name, Head: d.Head, Floor: d.Floor, Beds: int(d.Beds)}, mapErr(err)
+	return toDepartment(d), mapErr(err)
+}
+
+func toDepartment(d sqlc.Department) identity.Department {
+	return identity.Department{
+		ID: d.ID, Name: d.Name, Head: d.Head, Floor: d.Floor, Beds: int(d.Beds),
+		ClosedAt: fromPgTime(d.ClosedAt), ClosedReason: d.ClosedReason,
+	}
 }
 
 func (s *Store) InsertDepartment(ctx context.Context, tx domain.Tx, d identity.Department) error {
-	return mapErr(s.Q(tx).InsertDepartment(ctx, sqlc.InsertDepartmentParams{ID: d.ID, Name: d.Name, Head: d.Head, Beds: int32(d.Beds), Floor: d.Floor}))
+	if err := s.Q(tx).InsertDepartment(ctx, sqlc.InsertDepartmentParams{ID: d.ID, Name: d.Name, Head: d.Head, Beds: int32(d.Beds), Floor: d.Floor}); err != nil {
+		return mapErr(err)
+	}
+	return mapErr(s.Q(tx).SyncSelfDepartments(ctx))
 }
 
 func (s *Store) UpdateDepartment(ctx context.Context, tx domain.Tx, d identity.Department) error {
-	return mapErr(s.Q(tx).UpdateDepartment(ctx, sqlc.UpdateDepartmentParams{ID: d.ID, Name: d.Name, Head: d.Head, Beds: int32(d.Beds), Floor: d.Floor}))
+	if err := s.Q(tx).UpdateDepartment(ctx, sqlc.UpdateDepartmentParams{
+		ID: d.ID, Name: d.Name, Head: d.Head, Beds: int32(d.Beds), Floor: d.Floor, ClosedAt: pgTime(d.ClosedAt), ClosedReason: d.ClosedReason,
+	}); err != nil {
+		return mapErr(err)
+	}
+	return mapErr(s.Q(tx).SyncSelfDepartments(ctx))
 }
 
 func (s *Store) DeleteDepartment(ctx context.Context, tx domain.Tx, id string) (bool, error) {
 	n, err := s.Q(tx).DeleteDepartment(ctx, id)
-	return n > 0, mapErr(err)
+	if err != nil || n == 0 {
+		return false, mapErr(err)
+	}
+	return true, mapErr(s.Q(tx).SyncSelfDepartments(ctx))
 }
 
 func (s *Store) LockSetup(ctx context.Context, tx domain.Tx) error {

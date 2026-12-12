@@ -4,6 +4,7 @@ import { RouterProvider, createRouter } from "@tanstack/react-router";
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { routeTree } from "./routeTree.gen";
 import { PageLoader } from "@/components/brand/loader";
+import { RouteError } from "@/shared/components/common/route-error";
 import { applyTheme, useTheme } from "@/stores/ui";
 import { applyLocale, useLocale } from "@/i18n";
 import { isApiError, isSecondFactorRequired } from "@/shared/api/errors";
@@ -25,6 +26,7 @@ const router = createRouter({
   context: { queryClient },
   defaultPreload: "intent",
   defaultPendingComponent: () => <PageLoader />,
+  defaultErrorComponent: RouteError, // a crash in one page keeps the shell and every other page working
   defaultPendingMs: 150,
   scrollRestoration: true,
 });

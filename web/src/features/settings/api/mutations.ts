@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { settingsKeys } from "./keys";
 import { settingsService } from "./service";
-import type { InviteInput, StaffPatch } from "../types";
+import type { DepartmentPatch, InviteInput, StaffPatch } from "../types";
 
 const fail = (title: string) => (e: Error) => toast.error(title, { description: e.message || "Try again in a moment." });
 
@@ -107,5 +107,17 @@ export function useResetDemoData() {
     mutationFn: settingsService.resetDemoData,
     onSuccess: () => window.location.reload(),
     onError: fail("Could not reset the demo data"),
+  });
+}
+
+export function useUpdateDepartment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: DepartmentPatch }) => settingsService.updateDepartment(id, patch),
+    onSuccess: (d) => {
+      qc.invalidateQueries({ queryKey: settingsKeys.departments });
+      toast.success(d.closed ? `${d.name} is closed` : `${d.name} is open`, { description: d.closed ? "It takes no new patients. Everything else keeps working." : undefined });
+    },
+    onError: fail("Could not change the department"),
   });
 }

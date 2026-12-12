@@ -53,7 +53,7 @@ SELECT * FROM patients WHERE id = $1 FOR UPDATE;
 
 -- name: UpdatePatient :execrows
 UPDATE patients SET ward = $3, bed = $4, status = $5, blood_type = $6, attending_id = $7, allergies = $8, reason = $9,
-                    custom = $10, discharged_at = $11, version = version + 1, updated_at = $12
+                    custom = $10, discharged_at = $11, department_id = $13, version = version + 1, updated_at = $12
 WHERE id = $1 AND version = $2;
 
 -- name: TouchPatient :exec

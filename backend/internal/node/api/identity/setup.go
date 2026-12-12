@@ -46,7 +46,7 @@ func (h *Identity) CreateDepartment(ctx context.Context, req gen.CreateDepartmen
 
 func (h *Identity) UpdateDepartment(ctx context.Context, req gen.UpdateDepartmentRequestObject) (gen.UpdateDepartmentResponseObject, error) {
 	b := req.Body
-	d, err := h.svc.UpdateDepartment(ctx, req.Dept, identity.DepartmentPatch{Name: b.Name, Head: b.Head, Floor: b.Floor, Beds: b.Beds})
+	d, err := h.svc.UpdateDepartment(ctx, req.Dept, identity.DepartmentPatch{Name: b.Name, Head: b.Head, Floor: b.Floor, Beds: b.Beds, Closed: b.Closed, ClosedReason: b.ClosedReason})
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +105,10 @@ func fromDepartmentInput(d gen.DepartmentInput) identity.Department {
 }
 
 func toDepartment(d identity.Department) gen.Department {
-	return gen.Department{Id: d.ID, Name: d.Name, Head: d.Head, Beds: d.Beds, Floor: d.Floor}
+	return gen.Department{
+		Id: d.ID, Name: d.Name, Head: d.Head, Beds: d.Beds, Floor: d.Floor,
+		Closed: d.ClosedAt != nil, ClosedAt: d.ClosedAt, ClosedReason: d.ClosedReason,
+	}
 }
 
 func fromPermissions(ps []gen.Permission) []identity.Permission {

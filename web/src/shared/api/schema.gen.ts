@@ -387,7 +387,7 @@ export interface paths {
         delete: operations["deleteDepartment"];
         options?: never;
         head?: never;
-        /** Rename or describe a department (admin only) */
+        /** Rename, describe, close or reopen a department (admin only) */
         patch: operations["updateDepartment"];
         trace?: never;
     };
@@ -1556,6 +1556,12 @@ export interface components {
             head: string;
             beds: number;
             floor: string;
+            /** @description A closed department takes no new patients; its patients, records and resources stay reachable. */
+            closed: boolean;
+            /** @example Power cut on floor 2 */
+            closedReason: string;
+            /** Format: date-time */
+            closedAt: string | null;
         };
         Role: {
             id: string;
@@ -1595,6 +1601,10 @@ export interface components {
             head?: string;
             beds?: number;
             floor?: string;
+            /** @description Close (true) or reopen (false) the department. */
+            closed?: boolean;
+            /** @description Why it is closed; required when closing. */
+            closedReason?: string;
         };
         SetupStatus: {
             /** @description True while the node has no staff; the web app then opens the onboarding. */
@@ -1912,6 +1922,8 @@ export interface components {
         };
         /** @description Any subset; custom is merged key by key. */
         PatientPatch: {
+            /** @description Move the patient to another department of this hospital (open, and give the new ward with it). Needs the permission in both departments; the bed is cleared unless sent. */
+            departmentId?: string;
             ward?: string;
             bed?: string | null;
             status?: components["schemas"]["PatientStatus"];

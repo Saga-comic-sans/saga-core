@@ -122,3 +122,53 @@ func TestRoleRules(t *testing.T) {
 		t.Fatalf("create = %+v, %v", r, err)
 	}
 }
+
+func (r *setupRepo) DepartmentByID(_ context.Context, _ domain.Tx, id string) (identity.Department, error) {
+	for _, d := range r.depts {
+		if d.ID == id {
+			return d, nil
+		}
+	}
+	return identity.Department{}, domain.ErrNotFound
+}
+func (r *setupRepo) UpdateDepartment(_ context.Context, _ domain.Tx, d identity.Department) error {
+	for i := range r.depts {
+		if r.depts[i].ID == d.ID {
+			r.depts[i] = d
+		}
+	}
+	return nil
+}
+
+func TestCloseDepartment(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	repo := &setupRepo{fakeRepo: f.repo, depts: []identity.Department{{ID: "icu", Name: "Intensive care"}}}
+	svc := identity.NewService(f.tx, repo, f.tx, f.clock, seqIDs{}, identity.Config{SessionTTL: time.Hour})
+	yes, no, blank, reason := true, false, " ", " Power cut on floor 3 "
+	var v *domain.ValidationError
+
+	if _, err := svc.UpdateDepartment(as(f.nurse), "icu", identity.DepartmentPatch{Closed: &yes, ClosedReason: &reason}); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("nurse closing = %v, want forbidden", err)
+	}
+	if _, err := svc.UpdateDepartment(as(f.admin), "icu", identity.DepartmentPatch{Closed: &yes, ClosedReason: &blank}); !errors.As(err, &v) || v.Fields["closedReason"] == "" {
+		t.Fatalf("closing without a reason = %v, want a closedReason field error", err)
+	}
+	d, err := svc.UpdateDepartment(as(f.admin), "icu", identity.DepartmentPatch{Closed: &yes, ClosedReason: &reason})
+	if err != nil || d.ClosedAt == nil || !d.ClosedAt.Equal(f.clock.t) || d.ClosedReason != "Power cut on floor 3" {
+		t.Fatalf("close = %+v, %v", d, err)
+	}
+	if last := f.tx.audit[len(f.tx.audit)-1]; last.Action != "closed department" {
+		t.Fatalf("audit = %+v, want closed department", last)
+	}
+	if _, err := svc.UpdateDepartment(as(f.admin), "icu", identity.DepartmentPatch{ClosedReason: &blank}); !errors.As(err, &v) || v.Fields["closedReason"] == "" {
+		t.Fatalf("blanking the reason while closed = %v, want a closedReason field error", err)
+	}
+	d, err = svc.UpdateDepartment(as(f.admin), "icu", identity.DepartmentPatch{Closed: &no})
+	if err != nil || d.ClosedAt != nil || d.ClosedReason != "" {
+		t.Fatalf("reopen = %+v, %v", d, err)
+	}
+	if last := f.tx.audit[len(f.tx.audit)-1]; last.Action != "reopened department" {
+		t.Fatalf("audit = %+v, want reopened department", last)
+	}
+}

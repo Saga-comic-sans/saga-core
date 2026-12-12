@@ -229,6 +229,8 @@ type Querier interface {
 	StaffEmailTaken(ctx context.Context, arg StaffEmailTakenParams) (bool, error)
 	StaffIDsByRole(ctx context.Context, name string) ([]uuid.UUID, error)
 	StopMedication(ctx context.Context, arg StopMedicationParams) error
+	// The hospital card counts the departments that take patients: closed ones are left out.
+	SyncSelfDepartments(ctx context.Context) error
 	TouchAssistantThread(ctx context.Context, arg TouchAssistantThreadParams) error
 	TouchPatient(ctx context.Context, arg TouchPatientParams) error
 	TouchSecondFactor(ctx context.Context, arg TouchSecondFactorParams) error

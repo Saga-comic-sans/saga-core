@@ -495,7 +495,7 @@ func (q *Queries) ListActiveSessions(ctx context.Context, arg ListActiveSessions
 }
 
 const listDepartments = `-- name: ListDepartments :many
-SELECT id, name, head, beds, floor, created_at FROM departments ORDER BY name LIMIT 1000
+SELECT id, name, head, beds, floor, created_at, closed_at, closed_reason FROM departments ORDER BY name LIMIT 1000
 `
 
 func (q *Queries) ListDepartments(ctx context.Context) ([]Department, error) {
@@ -514,6 +514,8 @@ func (q *Queries) ListDepartments(ctx context.Context) ([]Department, error) {
 			&i.Beds,
 			&i.Floor,
 			&i.CreatedAt,
+			&i.ClosedAt,
+			&i.ClosedReason,
 		); err != nil {
 			return nil, err
 		}
@@ -846,6 +848,16 @@ func (q *Queries) StaffEmailTaken(ctx context.Context, arg StaffEmailTakenParams
 	return exists, err
 }
 
+const syncSelfDepartments = `-- name: SyncSelfDepartments :exec
+UPDATE peers SET departments = (SELECT count(*) FROM departments WHERE closed_at IS NULL) WHERE is_self
+`
+
+// The hospital card counts the departments that take patients: closed ones are left out.
+func (q *Queries) SyncSelfDepartments(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, syncSelfDepartments)
+	return err
+}
+
 const touchSecondFactor = `-- name: TouchSecondFactor :exec
 UPDATE second_factors SET last_used_at = $2 WHERE id = $1
 `
@@ -884,15 +896,17 @@ func (q *Queries) TruncateIdentity(ctx context.Context) error {
 }
 
 const updateDepartment = `-- name: UpdateDepartment :exec
-UPDATE departments SET name = $2, head = $3, beds = $4, floor = $5 WHERE id = $1
+UPDATE departments SET name = $2, head = $3, beds = $4, floor = $5, closed_at = $6, closed_reason = $7 WHERE id = $1
 `
 
 type UpdateDepartmentParams struct {
-	ID    string
-	Name  string
-	Head  string
-	Beds  int32
-	Floor string
+	ID           string
+	Name         string
+	Head         string
+	Beds         int32
+	Floor        string
+	ClosedAt     pgtype.Timestamptz
+	ClosedReason string
 }
 
 func (q *Queries) UpdateDepartment(ctx context.Context, arg UpdateDepartmentParams) error {
@@ -902,6 +916,8 @@ func (q *Queries) UpdateDepartment(ctx context.Context, arg UpdateDepartmentPara
 		arg.Head,
 		arg.Beds,
 		arg.Floor,
+		arg.ClosedAt,
+		arg.ClosedReason,
 	)
 	return err
 }

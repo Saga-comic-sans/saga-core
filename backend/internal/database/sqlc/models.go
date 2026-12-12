@@ -86,12 +86,14 @@ type DeadLetter struct {
 }
 
 type Department struct {
-	ID        string
-	Name      string
-	Head      string
-	Beds      int32
-	Floor     string
-	CreatedAt time.Time
+	ID           string
+	Name         string
+	Head         string
+	Beds         int32
+	Floor        string
+	CreatedAt    time.Time
+	ClosedAt     pgtype.Timestamptz
+	ClosedReason string
 }
 
 type File struct {

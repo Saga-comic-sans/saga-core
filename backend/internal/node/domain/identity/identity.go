@@ -11,6 +11,8 @@ import (
 type Department struct {
 	ID, Name, Head, Floor string
 	Beds                  int
+	ClosedAt              *time.Time // set while the department is closed: it takes no new patients
+	ClosedReason          string
 }
 
 type Role struct {

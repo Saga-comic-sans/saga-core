@@ -1425,9 +1425,16 @@ type DemoSecondFactorCode struct {
 
 // Department defines model for Department.
 type Department struct {
-	Beds  int    `json:"beds"`
-	Floor string `json:"floor"`
-	Head  string `json:"head"`
+	Beds int `json:"beds"`
+
+	// Closed A closed department takes no new patients; its patients, records and resources stay reachable.
+	Closed   bool       `json:"closed"`
+	ClosedAt *time.Time `json:"closedAt"`
+
+	// ClosedReason Example: Power cut on floor 2
+	ClosedReason string `json:"closedReason"`
+	Floor        string `json:"floor"`
+	Head         string `json:"head"`
 
 	// Id Slug id.
 	//
@@ -1451,10 +1458,16 @@ type DepartmentInput struct {
 
 // DepartmentPatch defines model for DepartmentPatch.
 type DepartmentPatch struct {
-	Beds  *int    `json:"beds,omitempty"`
-	Floor *string `json:"floor,omitempty"`
-	Head  *string `json:"head,omitempty"`
-	Name  *string `json:"name,omitempty"`
+	Beds *int `json:"beds,omitempty"`
+
+	// Closed Close (true) or reopen (false) the department.
+	Closed *bool `json:"closed,omitempty"`
+
+	// ClosedReason Why it is closed; required when closing.
+	ClosedReason *string `json:"closedReason,omitempty"`
+	Floor        *string `json:"floor,omitempty"`
+	Head         *string `json:"head,omitempty"`
+	Name         *string `json:"name,omitempty"`
 }
 
 // Error defines model for Error.
@@ -1799,9 +1812,12 @@ type PatientPatch struct {
 	BloodType   *string                  `json:"bloodType,omitempty"`
 	Cnas        *string                  `json:"cnas,omitempty"`
 	Custom      *map[string]*CustomValue `json:"custom,omitempty"`
-	Reason      *string                  `json:"reason,omitempty"`
-	Status      *PatientStatus           `json:"status,omitempty"`
-	Ward        *string                  `json:"ward,omitempty"`
+
+	// DepartmentId Move the patient to another department of this hospital (open, and give the new ward with it). Needs the permission in both departments; the bed is cleared unless sent.
+	DepartmentId *string        `json:"departmentId,omitempty"`
+	Reason       *string        `json:"reason,omitempty"`
+	Status       *PatientStatus `json:"status,omitempty"`
+	Ward         *string        `json:"ward,omitempty"`
 }
 
 // PatientStatus defines model for PatientStatus.
@@ -2775,7 +2791,7 @@ type ServerInterface interface {
 	// DeleteDepartment Delete a department nobody and nothing uses yet (admin only)
 	// (DELETE /departments/{dept})
 	DeleteDepartment(w http.ResponseWriter, r *http.Request, dept string)
-	// UpdateDepartment Rename or describe a department (admin only)
+	// UpdateDepartment Rename, describe, close or reopen a department (admin only)
 	// (PATCH /departments/{dept})
 	UpdateDepartment(w http.ResponseWriter, r *http.Request, dept string)
 	// GetAnalytics Department analytics
@@ -11910,7 +11926,7 @@ type StrictServerInterface interface {
 	// DeleteDepartment Delete a department nobody and nothing uses yet (admin only)
 	// (DELETE /departments/{dept})
 	DeleteDepartment(ctx context.Context, request DeleteDepartmentRequestObject) (DeleteDepartmentResponseObject, error)
-	// UpdateDepartment Rename or describe a department (admin only)
+	// UpdateDepartment Rename, describe, close or reopen a department (admin only)
 	// (PATCH /departments/{dept})
 	UpdateDepartment(ctx context.Context, request UpdateDepartmentRequestObject) (UpdateDepartmentResponseObject, error)
 	// GetAnalytics Department analytics

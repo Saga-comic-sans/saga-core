@@ -143,18 +143,20 @@ func (q *Queries) ColumnType(ctx context.Context, arg ColumnTypeParams) (string,
 }
 
 const executorOf = `-- name: ExecutorOf :one
-SELECT ro.name AS role, s.network_admin FROM staff s JOIN roles ro ON ro.id = s.role_id WHERE s.id = $1
+SELECT ro.name AS role, s.network_admin, (d.closed_at IS NOT NULL)::boolean AS department_closed
+FROM staff s JOIN roles ro ON ro.id = s.role_id LEFT JOIN departments d ON d.id = s.department_id WHERE s.id = $1
 `
 
 type ExecutorOfRow struct {
-	Role         string
-	NetworkAdmin bool
+	Role             string
+	NetworkAdmin     bool
+	DepartmentClosed bool
 }
 
 func (q *Queries) ExecutorOf(ctx context.Context, id uuid.UUID) (ExecutorOfRow, error) {
 	row := q.db.QueryRow(ctx, executorOf, id)
 	var i ExecutorOfRow
-	err := row.Scan(&i.Role, &i.NetworkAdmin)
+	err := row.Scan(&i.Role, &i.NetworkAdmin, &i.DepartmentClosed)
 	return i, err
 }
 

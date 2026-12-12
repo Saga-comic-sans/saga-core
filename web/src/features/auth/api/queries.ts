@@ -13,7 +13,7 @@ export const meQueryOptions = () =>
 export const useMe = () => useQuery(meQueryOptions());
 
 export const departmentsQueryOptions = () =>
-  queryOptions({ queryKey: authKeys.departments, queryFn: authService.departments, staleTime: Infinity });
+  queryOptions({ queryKey: authKeys.departments, queryFn: authService.departments, staleTime: 60_000, refetchInterval: 60_000 });
 
 export const useDepartments = () => useQuery(departmentsQueryOptions());
 

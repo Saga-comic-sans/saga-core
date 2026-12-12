@@ -88,7 +88,7 @@ its sqlc queries in `backend/internal/database/queries/<module>.sql`.
 | POST | `/api/v1/setup` | onboarding | `{hospital, admin, departments[]}` → `CurrentUser` + session cookie; creates the default roles; public, 409 once any staff exists |
 | GET | `/api/v1/departments` | replaces seed `departments` | `Department[]` |
 | POST | `/api/v1/departments` | onboarding, settings | `{id (slug), name, head, beds, floor}` → `Department`; admin-only, 409 on a taken id |
-| PATCH | `/api/v1/departments/{dept}` | onboarding, settings | `name`, `head`, `beds`, `floor`; admin-only |
+| PATCH | `/api/v1/departments/{dept}` | onboarding, settings | `name`, `head`, `beds`, `floor`, `closed`, `closedReason` (required to close); admin-only. A closed department refuses new patients (422 on `departmentId`); reads, records and resources keep working |
 | DELETE | `/api/v1/departments/{dept}` | onboarding, settings | admin-only; 409 while staff, invites, patients or resources use it |
 | GET | `/api/v1/roles` | replaces `ROLES` constant | `{id, name, permissions[]}[]` (configurable roles, D-23) |
 | POST | `/api/v1/roles` | onboarding, settings | `{name, permissions: {action, objectType, scope}[]}` → `Role`; admin-only |
@@ -107,7 +107,7 @@ its sqlc queries in `backend/internal/database/queries/<module>.sql`.
 | POST | `/api/v1/patients` | `createPatient` | `NewPatient` → `Patient`; new MRN; first record version "Admission note"; 422 if a required column is empty |
 | POST | `/api/v1/patients/import` | `importPatients` | `NewPatient[]` in one transaction; 422 lists bad rows, nothing is saved |
 | GET | `/api/v1/patients/{id}` | `getPatient` | Full `Patient`: vitals, medications, live `recordHtml`, `events`, `comments` (with replies), `versions`, `sharedWith` |
-| PATCH | `/api/v1/patients/{id}` | `updatePatient` | `PatientPatch` (`custom` merged) |
+| PATCH | `/api/v1/patients/{id}` | `updatePatient` | `PatientPatch` (`custom` merged). `departmentId` + `ward` move the patient to another open department; needs the permission in both, clears the bed unless sent |
 | GET | `/api/v1/departments/{dept}/columns` | `getColumns` | `Column[]` ordered by `position` |
 | POST | `/api/v1/departments/{dept}/columns` | `addColumn` | `{label, type, required, shared, format, options}` → `Column` |
 | PATCH | `/api/v1/departments/{dept}/columns/{key}` | `updateColumn` | `visible`, `label`, `required`, `shared`, `position` |

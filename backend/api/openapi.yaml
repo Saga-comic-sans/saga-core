@@ -564,7 +564,7 @@ paths:
         type: string
     patch:
       operationId: updateDepartment
-      summary: Rename or describe a department (admin only)
+      summary: Rename, describe, close or reopen a department (admin only)
       tags:
       - identity
       requestBody:
@@ -3003,12 +3003,25 @@ components:
           type: integer
         floor:
           type: string
+        closed:
+          type: boolean
+          description: A closed department takes no new patients; its patients, records and resources stay reachable.
+        closedReason:
+          type: string
+          example: Power cut on floor 2
+        closedAt:
+          type: string
+          format: date-time
+          nullable: true
       required:
       - id
       - name
       - head
       - beds
       - floor
+      - closed
+      - closedReason
+      - closedAt
     Role:
       type: object
       properties:
@@ -3110,6 +3123,13 @@ components:
           minimum: 0
         floor:
           type: string
+        closed:
+          type: boolean
+          description: Close (true) or reopen (false) the department.
+        closedReason:
+          type: string
+          maxLength: 200
+          description: Why it is closed; required when closing.
     SetupStatus:
       type: object
       properties:
@@ -3868,6 +3888,10 @@ components:
     PatientPatch:
       type: object
       properties:
+        departmentId:
+          type: string
+          description: Move the patient to another department of this hospital (open, and give the new ward with it). Needs the
+            permission in both departments; the bed is cleared unless sent.
         ward:
           type: string
         bed:

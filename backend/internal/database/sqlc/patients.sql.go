@@ -135,7 +135,7 @@ func (q *Queries) GetColumn(ctx context.Context, arg GetColumnParams) (PatientCo
 }
 
 const getDepartment = `-- name: GetDepartment :one
-SELECT id, name, head, beds, floor, created_at FROM departments WHERE id = $1
+SELECT id, name, head, beds, floor, created_at, closed_at, closed_reason FROM departments WHERE id = $1
 `
 
 func (q *Queries) GetDepartment(ctx context.Context, id string) (Department, error) {
@@ -148,6 +148,8 @@ func (q *Queries) GetDepartment(ctx context.Context, id string) (Department, err
 		&i.Beds,
 		&i.Floor,
 		&i.CreatedAt,
+		&i.ClosedAt,
+		&i.ClosedReason,
 	)
 	return i, err
 }
@@ -661,7 +663,7 @@ func (q *Queries) UpdateColumn(ctx context.Context, arg UpdateColumnParams) erro
 
 const updatePatient = `-- name: UpdatePatient :execrows
 UPDATE patients SET ward = $3, bed = $4, status = $5, blood_type = $6, attending_id = $7, allergies = $8, reason = $9,
-                    custom = $10, discharged_at = $11, version = version + 1, updated_at = $12
+                    custom = $10, discharged_at = $11, department_id = $13, version = version + 1, updated_at = $12
 WHERE id = $1 AND version = $2
 `
 
@@ -678,6 +680,7 @@ type UpdatePatientParams struct {
 	Custom       []byte
 	DischargedAt pgtype.Timestamptz
 	UpdatedAt    time.Time
+	DepartmentID string
 }
 
 func (q *Queries) UpdatePatient(ctx context.Context, arg UpdatePatientParams) (int64, error) {
@@ -694,6 +697,7 @@ func (q *Queries) UpdatePatient(ctx context.Context, arg UpdatePatientParams) (i
 		arg.Custom,
 		arg.DischargedAt,
 		arg.UpdatedAt,
+		arg.DepartmentID,
 	)
 	if err != nil {
 		return 0, err

@@ -13,7 +13,7 @@ import (
 
 func (s *Store) Department(ctx context.Context, tx domain.Tx, id string) (patients.Department, error) {
 	d, err := s.Q(tx).GetDepartment(ctx, id)
-	return patients.Department{ID: d.ID, Name: d.Name, Head: d.Head}, mapErr(err)
+	return patients.Department{ID: d.ID, Name: d.Name, Head: d.Head, Closed: d.ClosedAt.Valid}, mapErr(err)
 }
 
 func (s *Store) Self(ctx context.Context, tx domain.Tx) (patients.Peer, error) {
@@ -164,7 +164,7 @@ func (s *Store) UpdatePatient(ctx context.Context, tx domain.Tx, p patients.Pati
 	n, err := s.Q(tx).UpdatePatient(ctx, sqlc.UpdatePatientParams{
 		ID: p.ID, Version: int64(version), Ward: p.Ward, Bed: p.Bed, Status: p.Status, BloodType: p.BloodType,
 		AttendingID: pgUUID(p.AttendingID), Allergies: p.Allergies, Reason: p.Reason, Custom: custom,
-		DischargedAt: pgTime(p.DischargedAt), UpdatedAt: now,
+		DischargedAt: pgTime(p.DischargedAt), UpdatedAt: now, DepartmentID: p.DepartmentID,
 	})
 	return n == 1, mapErr(err)
 }

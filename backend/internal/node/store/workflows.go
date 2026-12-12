@@ -305,9 +305,9 @@ func (s *Store) UnansweredPeers(ctx context.Context, tx domain.Tx, runID uuid.UU
 	return nodes, mapErr(err)
 }
 
-func (s *Store) Executor(ctx context.Context, tx domain.Tx, staffID uuid.UUID) (string, bool, error) {
+func (s *Store) Executor(ctx context.Context, tx domain.Tx, staffID uuid.UUID) (string, bool, bool, error) {
 	r, err := s.Q(tx).ExecutorOf(ctx, staffID)
-	return r.Role, r.NetworkAdmin, mapErr(err)
+	return r.Role, r.NetworkAdmin, r.DepartmentClosed, mapErr(err)
 }
 
 func (s *Store) Answered(ctx context.Context, tx domain.Tx, runID, peerID uuid.UUID) (bool, error) {
