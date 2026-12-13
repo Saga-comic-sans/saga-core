@@ -70,7 +70,7 @@ VPS_IP=189.105.62.56 deploy/vps/admit.sh d "CHU Tlemcen" Tlemcen 34.8828 -1.3167
 | --- | --- |
 | health of everything | `vps.sh status` |
 | one hospital's logs | `incus exec hosp-b -- docker logs -f node` |
-| restore point / roll back | `incus snapshot create hosp-b demo` / `incus snapshot restore hosp-b demo` |
+| restore point / roll back | `incus snapshot create hosp-b demo` / `incus snapshot restore hosp-b demo`; delete it after the demo (`incus snapshot delete hosp-b demo`) |
 | renew HTTPS (90 days) | `vps.sh relay-tls && vps.sh relay-up` |
 | PD admin API | `vps.sh admin-door`, then `ssh -N -L 7441:127.0.0.1:7441 <user>@<ip>` from the laptop |
 | chaos | `CHAOS_TARGET=incus CHAOS_HOSPITALS="a b c" deploy/chaos/chaos.sh list` |
@@ -82,6 +82,18 @@ VPS_IP=189.105.62.56 deploy/vps/admit.sh d "CHU Tlemcen" Tlemcen 34.8828 -1.3167
 
 PD keeps an odd number of voters (1, 3 or 5), so learners are promoted in pairs, in one call:
 `POST https://pd.node-a.saga:7441/members/node-b/promote?with=node-c` (admin certificate, through `vps.sh admin-door` and `ssh -L`).
+
+## Disk
+
+All hospitals share the VPS disk, and `incus admin init --minimal` makes a `dir` storage pool: the 20 GB per hospital
+is not enforced and every snapshot is a full copy of the container (Docker images, database, backups). Keep at most one
+snapshot per container and delete it after the demo; `vps.sh status` prints the disk use. When the disk fills,
+Postgres stops in recovery mode, PD loses quorum and Docker commands hang: free space first (`incus snapshot delete`),
+then `vps.sh up <h>`.
+
+Postgres archives WAL to the backup agent when a 16 MB segment fills and at least once a day (`archive_timeout=86400`
+in `hospital.yml`), next to the daily base backup; an idle hospital can lose up to a day of writes if its disk dies.
+Container logs are capped at 30 MB per service and each deploy removes the previous tag's images.
 
 ## Known gaps
 

@@ -6,6 +6,11 @@ x-certs: &certs
   network_mode: none
   restart: "no"
 
+# Container logs live on the VPS disk that every hospital shares: cap each service at 3 x 10 MB.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
 x-docker-proxy-env: &docker-proxy-env
   CONTAINERS: 1
   POST: 1
@@ -64,7 +69,7 @@ services:
     image: ${SAGA_IMAGES:-saga}/backup:${SAGA_TAG:-dev}
     pull_policy: missing
     container_name: postgres
-    command: ["postgres", "-c", "wal_level=replica", "-c", "archive_mode=on", "-c", "archive_command=saga-backup push %p %f", "-c", "archive_timeout=1800", "-c", "hba_file=/etc/saga/pg_hba.conf"]
+    command: ["postgres", "-c", "wal_level=replica", "-c", "archive_mode=on", "-c", "archive_command=saga-backup push %p %f", "-c", "archive_timeout=86400", "-c", "hba_file=/etc/saga/pg_hba.conf"]
     environment:
       POSTGRES_USER: saga
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
@@ -77,6 +82,7 @@ services:
       retries: 20
     volumes: [pg:/var/lib/postgresql/data, backups:/var/lib/saga/backups, ../postgres/pg_hba.conf:/etc/saga/pg_hba.conf:ro]
     restart: unless-stopped
+    logging: *logging
     networks: [hospital]
 
   migrate:
@@ -133,6 +139,7 @@ services:
       - nats:/data
       - nats-users:/nats-users
     restart: unless-stopped
+    logging: *logging
     networks:
       hospital: { aliases: ["nats.${NODE_ID}.saga"] }
 
@@ -167,6 +174,7 @@ services:
     depends_on: { certs-pd: { condition: service_completed_successfully } }
     ports: ["127.0.0.1:7080:7080", "127.0.0.1:7443:7443"]
     restart: unless-stopped
+    logging: *logging
     networks:
       hospital: { aliases: ["pd.${NODE_ID}.saga"] }
 
@@ -181,6 +189,7 @@ services:
       timeout: 3s
       retries: 20
     restart: unless-stopped
+    logging: *logging
     networks: [hospital]
 
   node:
@@ -226,6 +235,7 @@ services:
       docker-proxy: { condition: service_healthy }
     ports: ["127.0.0.1:8080:8080"]
     restart: unless-stopped
+    logging: *logging
     networks:
       hospital: { aliases: ["grpc.${NODE_ID}.saga"] }
 
@@ -258,6 +268,7 @@ services:
       certs-backup: { condition: service_completed_successfully }
     ports: ["127.0.0.1:9080:9080"]
     restart: unless-stopped
+    logging: *logging
     networks:
       hospital: { aliases: ["backup.${NODE_ID}.saga"] }
 
@@ -269,6 +280,7 @@ services:
     depends_on: { node: { condition: service_healthy } }
     ports: ["127.0.0.1:3000:3080"]
     restart: unless-stopped
+    logging: *logging
     networks: [hospital]
 
   uplink:
@@ -281,6 +293,7 @@ services:
       pd: { condition: service_healthy }
       nats: { condition: service_healthy }
     restart: unless-stopped
+    logging: *logging
     networks: [hospital]
 
 volumes:
