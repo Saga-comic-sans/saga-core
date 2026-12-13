@@ -233,6 +233,7 @@ deploy() {
       up "$h"
       wait_healthy "$h"
       say "hosp-$h healthy on $tag"
+      prune_images "$h" "$tag"
     else
       say "hosp-$h: images pulled; not started (no certificates yet)"
     fi
@@ -240,6 +241,13 @@ deploy() {
   done
   if [[ "${DEPLOY_RELAY:-0}" == 1 ]] || ! incus exec relay -- test -x /usr/local/bin/ngrokd; then relay_up; fi
   status
+}
+
+# prune_images drops the saga images of every other tag in hosp-<h>, then dangling layers. A plain
+# `docker image prune -a` would also drop the trainer image, which only runs on demand.
+prune_images() {
+  local h=$1 tag=$2
+  in_h "$h" sh -c "docker image ls --format '{{.Repository}}:{{.Tag}}' | grep '^$SAGA_IMAGES/' | grep -v ':$tag\$' | xargs -r docker rmi >/dev/null 2>&1; docker image prune -f >/dev/null" || true
 }
 
 build() {
@@ -411,10 +419,12 @@ status() {
   local h n
   for h in a b c d; do
     exists "hosp-$h" || continue
-    n=$(in_h "$h" sh -c 'curl -fsS -m 3 http://127.0.0.1:8080/healthz 2>/dev/null' || true)
+    # No -f: a degraded node answers 503 with the reason in the body.
+    n=$(in_h "$h" sh -c 'curl -sS -m 3 http://127.0.0.1:8080/healthz 2>/dev/null' || true)
     if [[ -z "$n" ]]; then echo "hosp-$h: node not answering"; continue; fi
-    echo "hosp-$h: $(echo "$n" | jq -c '{status, db, cluster: .cluster.source, peers: (.nats.peers | map_values(.nats))}')"
+    echo "hosp-$h: $(echo "$n" | jq -c '{status, db, cluster: .cluster.source, peers: (.nats.peers | map_values(.nats)), outbox}' 2>/dev/null || echo "$n")"
   done
+  echo "disk: $(df -h / | awk 'NR == 2 {print $5 " used, " $4 " free"}')"
   incus exec relay -- systemctl is-active ngrokd >/dev/null 2>&1 && echo "relay: ngrokd active" || echo "relay: ngrokd NOT active"
 }
 
